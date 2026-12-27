@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Part, Placed } from './GeoBuilder';
+import { heroPainting } from './models';
 import { shared } from './materials';
 
 /**
@@ -14,22 +15,23 @@ export const liteLight = { sky: { value: new THREE.Color() }, ground: { value: n
 const GLOW = 2.5;
 
 export class LiteBuffer {
-  private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private bone: number[] = []; private idx: number[] = [];
+  private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private bone: number[] = []; private uv: number[] = []; private skin: number[] = []; private idx: number[] = [];
   get empty() { return this.idx.length === 0; }
-  private push(x: number, y: number, z: number, r: number, g: number, b: number, glow: number, bone: number, n?: THREE.Vector3) {
+  private push(x: number, y: number, z: number, r: number, g: number, b: number, glow: number, bone: number, n?: THREE.Vector3, uv?: ArrayLike<number>, skin?: Uint8Array, at = 0) {
+    if (uv) this.uv.push(uv[at * 2], uv[at * 2 + 1]); else this.uv.push(0, 0); if (skin) for (let k = 0; k < 8; k++) this.skin.push(skin[at * 8 + k]); else this.skin.push(bone, 0, 0, 0, 255, 0, 0, 0);
     // Square roots keep dark colours smooth in one byte. The shader squares them again.
-    const c = (v: number) => Math.min(255, Math.round(Math.sqrt(Math.max(0, v)) * 255)); this.pos.push(x, y, z); this.col.push(c(r), c(g), c(b), Math.min(255, Math.round((glow / GLOW) * 255))); this.bone.push(bone); if (n) this.nor.push(Math.round(n.x * 127), Math.round(n.y * 127), Math.round(n.z * 127), 0); else this.nor.push(0, 0, 0, 0); return this.pos.length / 3 - 1;
+    const c = (v: number) => Math.min(255, Math.round(Math.sqrt(Math.max(0, v)) * 255)); this.pos.push(x, y, z); this.col.push(c(r), c(g), c(b), Math.min(255, Math.round((Math.max(0, glow) / GLOW) * 255))); this.bone.push(bone); if (n) this.nor.push(Math.round(n.x * 127), Math.round(n.y * 127), Math.round(n.z * 127), 0); else this.nor.push(0, 0, 0, 0); return this.pos.length / 3 - 1;
   }
   /** Copies the light version of a ready-made model in. */
   model({ mesh: g, matrix, colors, bone }: Placed) {
     const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(matrix), base = this.pos.length / 3;
-    for (let i = 0; i < g.count; i++) { v.fromArray(g.pos, i * 3).applyMatrix4(matrix); n.fromArray(g.nor, i * 3); if (n.lengthSq() > 0) n.applyMatrix3(nm).normalize(); const c = colors[g.pal[i]], b = c.glow ? 1 : g.shade[i]; this.push(v.x, v.y, v.z, c.color.r * b, c.color.g * b, c.color.b * b, c.glow, bone ?? g.bone[i], n); }
+    for (let i = 0; i < g.count; i++) { v.fromArray(g.pos, i * 3).applyMatrix4(matrix); n.fromArray(g.nor, i * 3); if (n.lengthSq() > 0) n.applyMatrix3(nm).normalize(); const c = colors[g.pal[i]], b = c.glow > 0 ? 1 : g.shade[i]; this.push(v.x, v.y, v.z, c.color.r * b, c.color.g * b, c.color.b * b, c.glow, bone ?? g.bone[i], n, g.uv, bone === undefined ? g.skin : undefined, i); }
     for (const i of g.idx) this.idx.push(base + i);
   }
   /** Copies a lite geometry in, moved and tinted. */
   instance(src: LiteBuffer, m: THREE.Matrix4, tint: THREE.Color) {
     const v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m), base = this.pos.length / 3, t = [Math.sqrt(tint.r), Math.sqrt(tint.g), Math.sqrt(tint.b)];
-    for (let i = 0; i < src.bone.length; i++) { v.fromArray(src.pos, i * 3).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); v.fromArray(src.nor, i * 4); if (v.lengthSq() > 0) v.applyMatrix3(nm).normalize().multiplyScalar(127); this.nor.push(Math.round(v.x), Math.round(v.y), Math.round(v.z), 0); for (let k = 0; k < 3; k++) this.col.push(Math.min(255, Math.round(src.col[i * 4 + k] * t[k]))); this.col.push(src.col[i * 4 + 3]); this.bone.push(0); }
+    for (let i = 0; i < src.bone.length; i++) { v.fromArray(src.pos, i * 3).applyMatrix4(m); this.pos.push(v.x, v.y, v.z); v.fromArray(src.nor, i * 4); if (v.lengthSq() > 0) v.applyMatrix3(nm).normalize().multiplyScalar(127); this.nor.push(Math.round(v.x), Math.round(v.y), Math.round(v.z), 0); for (let k = 0; k < 3; k++) this.col.push(Math.min(255, Math.round(src.col[i * 4 + k] * t[k]))); this.col.push(src.col[i * 4 + 3]); this.bone.push(0); this.uv.push(0, 0); this.skin.push(0, 0, 0, 0, 255, 0, 0, 0); }
     for (const i of src.idx) this.idx.push(base + i);
   }
   /** Simplifies part `k` of a geometry made by `GeoBuilder`. `lift` brightens big dark walls whose lighter bricks are left out. */
@@ -46,7 +48,7 @@ export class LiteBuffer {
     const seen = new Set<string>(); for (let i = 0; i < r.at.length; i += 3) { const [a, b, d] = [r.at[i], r.at[i + 1], r.at[i + 2]]; if (a === b || b === d || a === d) continue; const key = `${a},${b},${d}`; if (seen.has(key)) continue; seen.add(key); this.idx.push(base[a], base[b], base[d]); }
   }
   geometry(bones = false) {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.col), 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.nor), 4, true)); if (bones) g.setAttribute('bone', new THREE.Float32BufferAttribute(this.bone, 1));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.col), 4, true)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.nor), 4, true)); if (bones) { const s = new THREE.InterleavedBuffer(new Uint8Array(this.skin), 8); g.setAttribute('bone', new THREE.InterleavedBufferAttribute(s, 4, 0)); g.setAttribute('weight', new THREE.InterleavedBufferAttribute(s, 4, 4, true)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2)); }
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1)); g.computeBoundingSphere(); return g;
   }
 }
@@ -67,7 +69,7 @@ type Uniforms = Record<string, THREE.IUniform>;
 /** Models are shaded smoothly. Corners without a direction get flat shading, worked out per pixel. */
 export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Uniforms = {}) {
   return new THREE.ShaderMaterial({
-    fog: true, defines: { [kind.toUpperCase()]: '' }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...liteLight, uNight: shared.uNight, uReach: shared.uReach, ...extra },
+    fog: true, defines: { [kind.toUpperCase()]: '' }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...liteLight, uNight: shared.uNight, uReach: shared.uReach, ...(kind === 'character' ? { painting: { value: heroPainting } } : {}), ...extra },
     vertexShader: `
       varying vec3 vP; varying float vFogDepth;
       varying vec3 vN;
@@ -75,11 +77,11 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
         attribute vec4 color; varying vec4 vC;
       #endif
       #ifdef CHARACTER
-        attribute float bone; uniform mat4 uBones[16];
+        attribute vec4 bone, weight; uniform mat4 uBones[16]; varying vec2 vPaint;
       #endif
       void main(){
         #ifdef CHARACTER
-          mat4 b = uBones[int(bone + 0.5)]; vec4 w = b * vec4(position, 1.0); vN = mat3(b) * normal;
+          ivec4 i = ivec4(bone + 0.5); mat4 b = uBones[i.x] * weight.x + uBones[i.y] * weight.y + uBones[i.z] * weight.z + uBones[i.w] * weight.w; vPaint = uv; vec4 w = b * vec4(position, 1.0); vN = mat3(b) * normal;
         #else
           vec4 w = modelMatrix * vec4(position, 1.0); vN = normal;
         #endif
@@ -97,7 +99,7 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
         varying vec4 vC;
       #endif
       #ifdef CHARACTER
-        uniform vec3 tint, uFlash; uniform float uDissolve;
+        uniform vec3 tint, uFlash; uniform float uDissolve; uniform sampler2D painting; varying vec2 vPaint;
       #endif
       uniform float uReach;
       void main(){
@@ -113,7 +115,7 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
         #endif
         #ifdef CHARACTER
           if (uDissolve > 0.0 && fract(sin(dot(floor(vP * 12.0), vec3(12.9, 78.2, 37.7))) * 43758.5) < uDissolve) discard;
-          c *= tint;
+          c *= tint * texture2D(painting, vPaint).rgb * 2.0;
         #endif
         vec3 o = c * (mix(ground, sky, 0.5 * n.y + 0.5) + sun * max(dot(n, dir), 0.0)) * 0.3183 + c * glow * (0.75 + uNight * 0.75);
         #ifdef CHARACTER

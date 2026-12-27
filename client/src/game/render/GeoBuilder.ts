@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { mix, model, type Mesh, type Model, type Paint } from './models';
+import { mix, model, PATTERNS, type Mesh, type Model, type Paint } from './models';
 
 export interface PartOpts {
-  /** 0 = lit normally, 1 = shines with its own colour. */
+  /** 0 = lit normally, 1 = shines with its own colour. Below 0 = polished metal, on characters. */
   glow?: number;
   /** Bone index, for skinned characters. */
   bone?: number;
@@ -16,11 +16,14 @@ export interface PartOpts {
   up?: boolean;
   /** Shade round shapes smoothly instead of showing every face. */
   smooth?: boolean;
+  /** A pattern from the painting, for characters. */
+  tex?: keyof typeof PATTERNS;
 }
 /** A ready-made model inside a merged mesh. The Lowest preset draws its light version instead. */
 export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number }
 /** Where one part starts and ends in a merged mesh. */
 export interface Part { from: number; to: number; smooth: boolean }
+type BoneDef = { name: string; parent: string | null; at: [number, number, number] };
 type V3 = [number, number, number];
 const tmpC = new THREE.Color();
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
@@ -33,7 +36,9 @@ export class GeoBuilder {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
   private glow: number[] = []; private bone: number[] = []; private sway: number[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
-  private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = [];
+  private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = []; private extra: { at: number; uv?: ArrayLike<number>; skin?: Uint8Array }[] = [];
+  /** The bones this body was made for, if it is a character. */
+  bones?: BoneDef[];
   defaults: PartOpts = {};
 
   private rand() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -55,6 +60,7 @@ export class GeoBuilder {
     const { min, max } = src.boundingBox!, h = max.y - min.y || 1;
     const shade = o.shade ?? 0.72, jitter = o.jitter ?? 0.06;
     tmpC.set(color);
+    if (o.tex) { const [x, y, w, h] = PATTERNS[o.tex], uv = src.getAttribute('uv'), out = new Float32Array(at.count * 2); for (let i = 0; i < at.count; i++) { out[i * 2] = x + uv.getX(i) * w; out[i * 2 + 1] = y + uv.getY(i) * h; } this.extra.push({ at: first, uv: out }); }
     for (let i = 0; i < at.count; i += 3) {
       A.fromBufferAttribute(at, i); B.fromBufferAttribute(at, i + 1); C.fromBufferAttribute(at, i + 2);
       const f = [A, B, C].map((v) => shade + (1 - shade) * ((v.y - min.y) / h));
@@ -63,7 +69,7 @@ export class GeoBuilder {
       const j = 1 + (this.rand() - 0.5) * 2 * jitter;
       [A, B, C].forEach((v, k) => {
         this.idx.push(this.pos.length / 3); this.pos.push(v.x, v.y, v.z); if (sn) N.fromBufferAttribute(sn, i + k).applyMatrix3(nm).normalize(); if (o.up) this.nor.push(0, 1, 0); else this.nor.push(N.x, N.y, N.z);
-        const b = o.glow ? 1 : f[k] * j;
+        const b = (o.glow ?? 0) > 0 ? 1 : f[k] * j;
         this.col.push(tmpC.r * b, tmpC.g * b, tmpC.b * b);
         this.glow.push(o.glow ?? 0); this.bone.push(o.bone ?? 0); this.sway.push(o.sway ?? 0);
       });
@@ -73,14 +79,16 @@ export class GeoBuilder {
   }
 
   /** Adds a ready-made model. `bone` overrides the bones stored in it; `sway` bends it in the wind, more towards the top. */
-  model(name: string, paint: Paint = {}, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: number | V3 = 1, opts: { bone?: number; sway?: number } = {}) {
+  model(name: string, paint: Paint = {}, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: number | V3 = 1, opts: { bone?: number; sway?: number; /** A pattern from the painting, for characters. */ tex?: keyof typeof PATTERNS } = {}) {
     const m: Model = model(name), scale = typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s), base = this.pos.length / 3, colors = mix(m, paint), { full } = m;
     const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), scale).premultiply(this.stack[this.stack.length - 1]), nm = new THREE.Matrix3().getNormalMatrix(matrix);
     for (let i = 0; i < full.count; i++) {
-      A.fromArray(full.pos, i * 3); const up = (A.y - m.min[1]) / (m.size[1] || 1); A.applyMatrix4(matrix); N.fromArray(full.nor, i * 3).applyMatrix3(nm).normalize(); const c = colors[full.pal[i]], b = c.glow ? 1 : full.shade[i];
+      A.fromArray(full.pos, i * 3); const up = (A.y - m.min[1]) / (m.size[1] || 1); A.applyMatrix4(matrix); N.fromArray(full.nor, i * 3).applyMatrix3(nm).normalize(); const c = colors[full.pal[i]], b = c.glow > 0 ? 1 : full.shade[i];
       this.pos.push(A.x, A.y, A.z); this.nor.push(N.x, N.y, N.z); this.col.push(c.color.r * b, c.color.g * b, c.color.b * b); this.glow.push(c.glow); this.bone.push(opts.bone ?? full.bone[i]); this.sway.push((opts.sway ?? 0) * up * up);
     }
     for (const i of full.idx) this.idx.push(base + i);
+    if (opts.tex) { const [u0, v0, w, h] = PATTERNS[opts.tex], far = Math.max(...m.size) || 1, uv = new Float32Array(full.count * 2); for (let i = 0; i < full.count; i++) { uv[i * 2] = u0 + (w * (full.pos[i * 3] - m.min[0] + full.pos[i * 3 + 2] - m.min[2])) / far / 2; uv[i * 2 + 1] = v0 + (h * (full.pos[i * 3 + 1] - m.min[1])) / far; } this.extra.push({ at: base, uv }); }
+    if (full.uv) this.extra.push({ at: base, uv: full.uv, skin: opts.bone === undefined ? full.skin : undefined });
     this.models.push({ mesh: m.lite, matrix, colors, bone: opts.bone, size: Math.max(...m.size) * matrix.getMaxScaleOnAxis() });
     return this;
   }
@@ -164,6 +172,8 @@ export class GeoBuilder {
     if (skinned) {
       const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }
+      const uv = new Float32Array(n * 2); for (const e of this.extra) { if (e.uv) uv.set(e.uv, e.at * 2); if (e.skin) for (let i = 0; i < e.skin.length / 8; i++) for (let k = 0; k < 4; k++) { idx[(e.at + i) * 4 + k] = e.skin[i * 8 + k]; w[(e.at + i) * 4 + k] = e.skin[i * 8 + 4 + k] / 255; } }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
       g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
       g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
     } else if (this.sway.some((v) => v > 0)) g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sway, 1));

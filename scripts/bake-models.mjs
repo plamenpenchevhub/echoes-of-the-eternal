@@ -1,5 +1,5 @@
 /**
- * Turns the free glTF models into client/src/assets/models.json. The result is committed, so you only need this to add or change models.
+ * Turns the free glTF models of the world, the wolf and some gear into client/src/assets/models.json. People come from bake-heroes.mjs. The result is committed, so you only need this to add or change models.
  *
  *   npm install --no-save @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer@1 pngjs@7
  *   node scripts/bake-models.mjs <folder with the packs>
@@ -35,7 +35,6 @@ const JOINT = { hips: 'hips', spine: 'spine', head: 'head', armL: 'upperarm.l', 
 /** The packs have toy-like proportions. These stretch the limbs and shrink the head, so the heroes look grown up. `arm` is how far the arms swing down from the T-pose. */
 const SHAPES = {
   medium: { arm: 1.3, leg: [1.12, 1.95, 1.12], torso: [1.12, 1.3, 1.1], limb: [1.12, 1.5, 1.12], head: 0.78, size: 1 },
-  large: { arm: 1.2, leg: [1, 1.25, 1], torso: [1, 1.05, 1], limb: [1, 1.12, 1], head: 1.05, size: 0.58 },
 };
 function rigTransforms(joints, shape) {
   const g = {}, at = (n) => joints[n].clone();
@@ -139,40 +138,11 @@ async function bake(name, file, { full, lite, region = () => undefined, keep = (
 
 /* ---------- Characters ---------- */
 const N = 'nice2dev', A = `${N}/kaykit-adventurers`, S = `${N}/kaykit-skeletons`, H = `${N}/kaykit-hexagon`, D = `${N}/kaykit-dungeon`, F = `${N}/kaykit-forest`, G = `${N}/kaykit-weapons`, X = 'halloween';
-const limb = (v) => (/^fore/.test(v.hb) ? 'gloves' : /^shin/.test(v.hb) ? 'boots' : /^leg/.test(v.hb) ? 'legs' : null);
-const isHead = (v) => v.hb === 'head';
-/** Maps the pack's colour cells to paint regions. `own` lists cells that keep their own colour. */
-const outfit = (cells) => (v) => { const r = cells[v.cell]; if (r === 'keep') return undefined; if (r === 'torso' || r === 'trim') { const l = limb(v); return l && r !== 'trim' ? (l === 'gloves' ? 'bracer' : l) : r; } return r; };
-const body = (v) => !isHead(v) && /_Body$/.test(v.mesh);
-const BODY = { full: 2600, lite: 620, rig: 'medium', keep: body }, HEAD = { full: 1200, lite: 300, rig: 'medium', keep: (v) => isHead(v) && /_Body$/.test(v.mesh) }, HAT = { full: 600, lite: 200, rig: 'medium' }, CAPE = { full: 60, lite: 34, rig: 'medium', region: () => 'cape' };
-await bake('body.plate', `${A}/knight.glb`, { ...BODY, region: outfit({ '0,1': 'accent', '1,1': 'accent', '2,1': 'trim', '3,0': 'torso', '4,0': 'legs', '6,0': 'belt', '7,0': 'torso', '7,1': 'legs' }) });
-await bake('body.robe', `${A}/mage.glb`, { ...BODY, region: outfit({ '0,1': 'cloth', '3,0': 'trim', '4,0': 'trim', '3,2': 'boots', '5,0': 'belt', '7,1': 'cloth', '7,2': 'gloves', '2,2': 'keep', '0,2': 'keep' }) });
-await bake('body.tunic', `${A}/ranger.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? (v.joint.startsWith('hand') ? 'gloves' : 'skin') : v.cell === '0,1' ? 'cape' : v.cell === '3,2' ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '7,2' || v.cell === '1,1' ? 'bracer' : v.cell === '5,0' || v.cell === '6,0' ? 'torso' : v.cell === '7,0' ? 'belt' : 'trim') });
-await bake('body.leather', `${A}/rogue.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? 'gloves' : v.cell === '0,1' ? 'torso' : v.cell === '1,1' ? (v.hb.startsWith('fore') ? 'torso' : 'cape') : v.cell === '3,2' ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '7,2' || (v.cell === '5,0' && v.hb.startsWith('arm')) ? 'bracer' : v.cell === '3,0' ? 'trim' : 'belt') });
-await bake('body.bare', `${A}/barbarian.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? (/spine|hips/.test(v.hb) ? 'chest' : 'skin') : v.cell === '7,2' ? 'gloves' : /3,2|6,1/.test(v.cell) && v.hb.startsWith('shin') ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '5,1' || (v.cell === '6,0' && v.hb.startsWith('fore')) ? 'bracer' : v.cell === '7,0' || v.cell === '6,1' ? 'torso' : v.cell === '3,0' || v.cell === '3,1' ? 'trim' : v.cell === '6,0' ? 'belt' : undefined) });
-await bake('body.work', `${A}/engineer.glb`, { ...BODY, region: (v) => (/^shin/.test(v.hb) ? 'boots' : /^leg/.test(v.hb) ? 'legs' : v.cell === '0,2' ? 'cape' : v.cell === '7,2' ? 'gloves' : v.cell === '5,1' ? 'bracer' : v.cell === '7,0' ? 'torso' : v.cell === '7,1' || v.cell === '1,2' ? 'legs' : v.cell === '0,1' ? 'trim' : 'belt') });
-const face = (v) => (v.cell === '0,0' ? 'skin' : v.cell === '1,0' ? 'hair' : v.cell === '2,0' ? 'eyes' : undefined);
-for (const [n, f] of [['short', 'knight'], ['bald', 'barbarian'], ['beard', 'engineer']]) await bake(`head.${n}`, `${A}/${f}.glb`, { ...HEAD, region: face });
-// Faces without hair, and hair that fits on either face. Brows are hair-coloured too, but small.
-const tall = ({ box }) => box.max.y - box.min.y > 0.1, isHair = (p) => p.region === 'hair' && tall(p);
-await bake('face.f', `${A}/mage.glb`, { ...HEAD, region: face, pick: (p) => !isHair(p) });
-await bake('dome', `${A}/mage.glb`, { ...HEAD, region: face, pick: (p) => p.region === 'skin' && (p.box.max.z < 0.25 || p.box.max.x > 0.2) });
-await bake('face.m', `${A}/knight.glb`, { ...HEAD, region: face, pick: (p) => p.box.max.y < 1.7 && p.box.max.z > 0.1 });
-await bake('hair.long', `${A}/mage.glb`, { ...HEAD, region: face, pick: isHair });
-await bake('hair.swept', `${A}/rogue.glb`, { ...HEAD, region: face, pick: isHair });
-await bake('earrings', `${A}/rogue.glb`, { ...HEAD, lite: 40, region: (v) => face(v) ?? 'ring', pick: (p) => p.region === 'ring' });
-await bake('head.masked', `${A}/rogue-hooded.glb`, { ...HEAD, keep: (v) => isHead(v), region: (v) => face(v) ?? (v.cell === '1,1' ? 'hood' : 'mask') });
-await bake('hood', `${A}/rogue-hooded.glb`, { ...HAT, keep: (v) => isHead(v) && v.cell === '1,1', region: () => 'hood' });
+const HAT = { full: 600, lite: 200, rig: 'medium' };
 await bake('helm.knight', `${A}/knight.glb`, { ...HAT, keep: (v) => /Helmet/.test(v.mesh), region: (v) => (v.cell === '7,0' ? 'accent' : 'helm') });
 await bake('helm.open', `${A}/knight.glb`, { ...HAT, keep: (v) => /Helmet$/.test(v.mesh), region: (v) => (v.cell === '7,0' ? 'accent' : 'helm') });
 await bake('helm.horned', `${S}/skeleton-warrior.glb`, { ...HAT, keep: (v) => /Helmet/.test(v.mesh), region: (v) => (v.cell === '1,1' ? 'horn' : v.cell === '2,2' ? 'accent' : v.cell === '6,2' ? 'accent' : 'helm') });
-await bake('cape', `${A}/knight.glb`, { ...CAPE, keep: (v) => /Cape/.test(v.mesh) });
 await bake('quiver', `${A}/ranger.glb`, { ...HAT, lite: 70, keep: (v) => /Quiver/.test(v.mesh), region: (v) => (v.cell === '0,1' ? 'accent' : 'main') });
-const bones = (v) => (/Eyes|_Head/.test(v.mesh) && v.cell.startsWith('m:') ? 'eyes' : undefined);
-await bake('undead.warrior', `${S}/skeleton-warrior.glb`, { full: 3400, lite: 950, rig: 'medium', keep: (v) => !/Helmet/.test(v.mesh), region: (v) => bones(v) ?? (v.cell === '1,1' ? 'skin' : v.cell === '2,2' ? 'cape' : v.cell === '3,0' ? 'armor' : undefined) });
-await bake('undead.rogue', `${S}/skeleton-rogue.glb`, { full: 3400, lite: 950, rig: 'medium', region: (v) => (v.mesh.endsWith('Cape') ? 'cape' : bones(v) ?? (v.cell === '1,1' ? 'skin' : v.cell === '2,2' ? 'cape' : v.cell === '3,0' ? 'armor' : undefined)) });
-await bake('undead.golem', `${S}/skeleton-golem.glb`, { full: 5200, lite: 1500, rig: 'large', region: (v) => bones(v) ?? (v.cell === '1,1' ? 'skin' : v.cell === '2,2' ? 'cape' : v.cell === '3,0' || v.cell === '3,1' ? 'armor' : undefined) });
-await bake('undead.king', `${S}/necromancer.glb`, { full: 5200, lite: 1500, rig: 'medium', region: (v) => bones(v) ?? (v.cell === '2,2' ? 'torso' : v.cell === '0,0' || v.cell === '4,3' ? 'skin' : v.cell === '1,0' ? 'hair' : v.cell === '3,1' || v.cell === '3,0' ? 'armor' : undefined) });
 
 /* ---------- Wolf ---------- */
 function WOLF_MAP(j, v) {
@@ -187,7 +157,7 @@ await bake('tail.wolf', 'netforge/wolf.glb', { full: 300, lite: 70, soft: true, 
 
 /* ---------- Weapons ---------- */
 const W = { full: 700, lite: 170 };
-for (const [n, f] of [['sword', 'sword-1handed'], ['greatsword', 'sword-2handed-color'], ['staff', 'staff-b'], ['greataxe', 'axe-2handed'], ['bow', 'bow-with-string'], ['axe', 'axe-1handed'], ['hammer', 'hammer-a'], ['spear', 'spear-a'], ['shield', 'shield-badge-color'], ['roundshield', 'shield-round'], ['tome', 'spellbook-closed']])
+for (const [n, f] of [['staff', 'staff-b'], ['spear', 'spear-a'], ['tome', 'spellbook-closed']])
   await bake(n, `${G}/${f}.glb`, { ...W, region: (v) => `c${v.cell.replace(',', '')}` });
 
 /* ---------- World ---------- */
@@ -207,11 +177,6 @@ for (const [n, f, lite] of [['barrel', 'barrel-large', 90], ['crates', 'crates-s
 
 /* ---------- Skeleton positions ---------- */
 const round = (v) => v.toArray().map((x) => +x.toFixed(4)), rigs = {};
-for (const [name, file] of [['medium', `${A}/knight.glb`], ['large', `${S}/skeleton-golem.glb`]]) {
-  const { joints } = await read(file), g = rigTransforms(joints, SHAPES[name]), slot = (s, b) => joints[`handslot.${s}`].clone().sub(g[b].from).applyMatrix4(g[b].L).add(g[b].to);
-  rigs[name] = Object.fromEntries(HUMAN.map((b) => [b, round(b === 'weapon' ? slot('r', 'foreR') : b === 'shield' ? slot('l', 'foreL') : b === 'cape' ? g.spine.to.clone().add(new THREE.Vector3(0, joints.chest.y * 0.55, -0.16)) : b === 'tail' ? g.hips.to.clone().add(new THREE.Vector3(0, 0.05, -0.16)) : g[b].to)]));
-  report.push(`${name} ${JSON.stringify(rigs[name])} `);
-}
 { const { joints: j } = await read('netforge/wolf.glb'), at = { body: 'Torso', neck: 'Neck2', head: 'Head', jaw: 'Head', tail: 'Tail1', fl: 'FrontUpperLeg.L', fr: 'FrontUpperLeg.R', bl: 'BackLeg.L', br: 'BackLeg.R', fl2: 'FrontLowerLeg.L', fr2: 'FrontLowerLeg.R', bl2: 'BackUpperLeg.L', br2: 'BackUpperLeg.R' }; rigs.wolf = Object.fromEntries(WOLF.map((b) => [b, round(j[at[b]].clone().multiplyScalar(WS))])); report.push(JSON.stringify(rigs.wolf)); }
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });

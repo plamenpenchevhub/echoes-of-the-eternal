@@ -26,7 +26,7 @@ transport it has, so solo and online play share all of their code.
 | World building | `client/src/game/world`, shape and colliders in `shared/src/world` |
 | Character controller, camera, rigs, animation | `client/src/game/characters`, `client/src/game/physics` (Rapier) |
 | Combat rules / effects and targeting | `shared/src/sim/combat.ts` / `client/src/game/combat` |
-| 3D models / adding or changing one | `client/src/game/render/models.ts`, `GeoBuilder.model()` / `scripts/bake-models.mjs` |
+| 3D models / adding or changing one | `client/src/game/render/models.ts`, `GeoBuilder.model()` / `scripts/bake-models.mjs` (world, wolf), `scripts/bake-heroes.mjs` (people, clothes, weapons) |
 | Your Path: hooks into combat / abilities and runes / powers / saved part | `shared/src/sim/path.ts` / `casting.ts` / `powers.ts` / `pathSave.ts` |
 | Your Path on screen: window / ground effects / stones | `client/src/components/Path.tsx` / `client/src/game/combat/Zones.ts` / `client/src/game/world/Sacred.ts` |
 | Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |

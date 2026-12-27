@@ -7,7 +7,7 @@ import { characterMaterial, lighting, type CharacterMaterial } from '../render/m
 export type BoneDef = { name: string; parent: string | null; at: [number, number, number] };
 export type Pose = Record<string, [number, number, number]>;
 
-/** A skinned mesh whose parts are rigidly attached to bones. One draw call per character. */
+/** A skinned mesh that follows the game's bones. One draw call per character. */
 export class Rig {
   readonly root = new THREE.Group();
   readonly bones: Record<string, THREE.Bone> = {};
@@ -18,7 +18,7 @@ export class Rig {
   static index(defs: BoneDef[], name: string) { return defs.findIndex((d) => d.name === name); }
 
   /** Height of the first bone at rest. */
-  readonly hips: number;
+  hips: number;
   /** `made` is the hip height the poses were written for, so that crouches and hops fit shorter legs. */
   constructor(readonly defs: BoneDef[], b: GeoBuilder, private made = 0) {
     this.hips = defs[0].at[1];
@@ -42,8 +42,10 @@ export class Rig {
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.4);
     return mesh;
   }
-  /** Swaps the geometry, for example after changing equipment. */
-  setGeometry(b: GeoBuilder) { this.full.dispose(); this.lite?.geometry?.dispose(); if (this.lite) this.lite.geometry = null; this.full = b.build(true); this.dress(); }
+  /** Swaps the geometry, for example after changing equipment. A body made for other joints, such as a woman's instead of a man's, moves the bones too. */
+  setGeometry(b: GeoBuilder) {
+    if (b.bones) { this.hips = b.bones[0].at[1]; b.bones.forEach((d, i) => { const p = b.bones!.find((o) => o.name === d.parent), bone = this.bones[d.name]; this.rest[d.name].set(d.at[0] - (p?.at[0] ?? 0), d.at[1] - (p?.at[1] ?? 0), d.at[2] - (p?.at[2] ?? 0)); bone.position.copy(this.rest[d.name]); this.mesh.skeleton.boneInverses[i].makeTranslation(-d.at[0], -d.at[1], -d.at[2]); }); }
+    this.full.dispose(); this.lite?.geometry?.dispose(); if (this.lite) this.lite.geometry = null; this.full = b.build(true); this.dress(); }
   /** Wears the light version on the Lowest preset. */
   private dress() {
     if (!lighting.plain) { this.mesh.geometry = this.full; this.mesh.material = this.material; return; }
