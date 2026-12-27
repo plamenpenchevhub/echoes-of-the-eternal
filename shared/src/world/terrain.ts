@@ -1,0 +1,139 @@
+import { clamp, dist2, fbm, lerp, smoothstep } from '../math';
+
+/** Eldoria is a 400 x 400 metre square. +x is east, -z is north. */
+export const WORLD_HALF = 200;
+export const CELL = 2;
+export const GRID = (WORLD_HALF * 2) / CELL + 1;
+/** Players may not walk past this distance from the centre on either axis. */
+export const WORLD_BOUND = 188;
+export const WATER_LEVEL = 0.1;
+
+export interface Vec2 { x: number; z: number }
+interface Flat { x: number; z: number; r: number; falloff: number; y: number }
+
+export const PLACES = {
+  village: { x: 0, z: 50 },
+  camp: { x: -100, z: 0 },
+  graveyard: { x: 0, z: -80 },
+  ruins: { x: 105, z: -60 },
+  lake: { x: 95, z: 88 },
+  crypt: { x: 0, z: -108 },
+} as const;
+
+const FLATS: Flat[] = [
+  { ...PLACES.village, r: 46, falloff: 26, y: 3 },
+  { ...PLACES.camp, r: 18, falloff: 16, y: 6 },
+  { ...PLACES.graveyard, r: 27, falloff: 16, y: 3 },
+  { ...PLACES.ruins, r: 15, falloff: 14, y: 9 },
+  { ...PLACES.lake, r: 24, falloff: 24, y: -1.1 },
+  { x: 102, z: 94, r: 2.5, falloff: 5, y: 1 },
+];
+
+export const PATHS: Vec2[][] = [
+  [{ x: 0, z: 34 }, { x: 0, z: 10 }, { x: 5, z: -14 }, { x: -5, z: -38 }, { x: 0, z: -58 }, { x: 0, z: -108 }],
+  [{ x: 1, z: 6 }, { x: -24, z: 10 }, { x: -52, z: 2 }, { x: -78, z: 5 }, { x: -100, z: 0 }],
+  [{ x: 14, z: 50 }, { x: 44, z: 52 }, { x: 62, z: 64 }, { x: 74, z: 76 }],
+  [{ x: 5, z: -14 }, { x: 34, z: -20 }, { x: 64, z: -34 }, { x: 88, z: -46 }, { x: 105, z: -60 }],
+  [{ x: -14, z: 50 }, { x: -44, z: 54 }, { x: -70, z: 66 }, { x: -96, z: 84 }],
+  [{ x: 0, z: 64 }, { x: 6, z: 100 }, { x: -4, z: 130 }, { x: 0, z: 160 }],
+];
+
+/** Crypt rooms, in metres. The floor is carved out of the hill north of the graveyard. */
+export interface Room { x0: number; x1: number; z0: number; z1: number; ceil: number }
+export const CRYPT_ROOMS: Record<'stairs' | 'hall' | 'passage' | 'sanctum', Room> = {
+  stairs: { x0: -3, x1: 3, z0: -124, z1: -107, ceil: 8.5 },
+  hall: { x0: -12, x1: 12, z0: -146, z1: -124, ceil: 6 },
+  passage: { x0: -3, x1: 3, z0: -154, z1: -146, ceil: 2.8 },
+  sanctum: { x0: -16, x1: 16, z0: -184, z1: -154, ceil: 10 },
+};
+const CARVE = 4;
+export const CRYPT_FLOOR = -3;
+const cryptFloorAt = (z: number) => lerp(3, CRYPT_FLOOR, clamp((-109 - z) / 13, 0, 1));
+
+export function distToSegment(px: number, pz: number, a: Vec2, b: Vec2) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const t = clamp(((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
+}
+export function distToPath(x: number, z: number) {
+  let best = Infinity;
+  for (const p of PATHS) for (let i = 0; i < p.length - 1; i++) best = Math.min(best, distToSegment(x, z, p[i], p[i + 1]));
+  return best;
+}
+
+/** Terrain before the crypt is carved out. Also used for the hill that covers the crypt. */
+export function naturalHeight(x: number, z: number): number {
+  let h = 4 + fbm(x * 0.013, z * 0.013, 4) * 11 + fbm(x * 0.07 + 40, z * 0.07, 2) * 0.9;
+  h = Math.max(h, 0.9);
+  for (const f of FLATS) {
+    const d = dist2(x, z, f.x, f.z);
+    if (d < f.r + f.falloff) h = lerp(f.y, h, smoothstep(f.r, f.r + f.falloff, d));
+  }
+  const pd = distToPath(x, z);
+  if (pd < 5) h -= 0.18 * (1 - pd / 5);
+  const edge = Math.max(Math.abs(x), Math.abs(z)) * 0.65 + Math.hypot(x, z) * 0.35;
+  const m = smoothstep(140, 196, edge);
+  if (m > 0) h += Math.pow(m, 1.3) * (38 + fbm(x * 0.03, z * 0.03, 3) * 30);
+  if (z <= -107) {
+    const dx = Math.max(0, Math.abs(x) - 26);
+    const mask = 1 - smoothstep(0, 26, dx);
+    if (mask > 0) h = lerp(h, Math.max(h, 16.5 + fbm(x * 0.08, z * 0.08, 2) * 3), mask);
+  }
+  return h;
+}
+
+export function isCarved(x: number, z: number): boolean {
+  if (z > -107) return false;
+  for (const r of Object.values(CRYPT_ROOMS)) {
+    if (x >= r.x0 - CARVE && x <= r.x1 + CARVE && z >= r.z0 - CARVE && z <= Math.min(r.z1 + CARVE, -107)) return true;
+  }
+  return false;
+}
+
+let grid: Float32Array | null = null;
+/** Height samples, row-major by z then x. Rendering, physics and AI all read this one grid. */
+export function heightGrid(): Float32Array {
+  if (grid) return grid;
+  grid = new Float32Array(GRID * GRID);
+  for (let j = 0; j < GRID; j++) {
+    const z = -WORLD_HALF + j * CELL;
+    for (let i = 0; i < GRID; i++) {
+      const x = -WORLD_HALF + i * CELL;
+      grid[j * GRID + i] = isCarved(x, z) ? cryptFloorAt(z) : naturalHeight(x, z);
+    }
+  }
+  return grid;
+}
+
+/** Walkable ground height. Interpolates the same triangles the mesh uses. */
+export function heightAt(x: number, z: number): number {
+  const g = heightGrid();
+  const fx = clamp((x + WORLD_HALF) / CELL, 0, GRID - 1.001);
+  const fz = clamp((z + WORLD_HALF) / CELL, 0, GRID - 1.001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const a = g[j * GRID + i], b = g[j * GRID + i + 1], c = g[(j + 1) * GRID + i], d = g[(j + 1) * GRID + i + 1];
+  // Cell is split along the b-c diagonal.
+  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+}
+
+export function slopeAt(x: number, z: number): number {
+  const e = 1.2;
+  return Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
+}
+
+export function insideCrypt(x: number, y: number, z: number): boolean {
+  if (y > 11 || z > -108) return false;
+  return Object.values(CRYPT_ROOMS).some((r) => x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1);
+}
+
+export function zoneAt(x: number, y: number, z: number): string {
+  if (insideCrypt(x, y, z)) return z < -152 ? "Guardian's Sanctum" : 'Crypt of the Forgotten';
+  const near = (p: Vec2, r: number) => dist2(x, z, p.x, p.z) < r;
+  if (near(PLACES.village, 46)) return near(PLACES.village, 15) ? 'Hollowmere Square' : 'Hollowmere Village';
+  if (near(PLACES.camp, 27)) return 'Ashfang Camp';
+  if (near(PLACES.graveyard, 32)) return 'Field of Quiet Stones';
+  if (near(PLACES.ruins, 24)) return 'Ruins of Vael';
+  if (near(PLACES.lake, 42)) return 'Mirrormere';
+  if (Math.max(Math.abs(x), Math.abs(z)) > 158) return 'The Grimspine';
+  return 'Gloamwood';
+}

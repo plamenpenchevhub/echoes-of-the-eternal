@@ -1,0 +1,24 @@
+{
+  "name": "@echoes/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:solo": "vite build --mode solo",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@echoes/shared": "^0.1.0",
+    "@fontsource/alegreya": "^6.0.1",
+    "@fontsource/alegreya-sans": "^6.0.1",
+    "@fontsource/grenze-gotisch": "^6.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "three": "^0.188.0",
+    "zustand": "^5.1.1"
+  }
+}

@@ -1,0 +1,83 @@
+import type { AbilityId } from '@echoes/shared';
+
+type Env = { a?: number; d: number; v: number };
+/** Every sound is synthesised at run time with the Web Audio API. There are no audio files. */
+export class AudioEngine {
+  private ctx: AudioContext | null = null; private master!: GainNode; private sfx!: GainNode; private music!: GainNode; private amb!: GainNode; private noise!: AudioBuffer; private verb!: ConvolverNode;
+  private vol = { master: 0.7, sfx: 0.8, music: 0.5 }; private nextNote = 0; private step = 0; private mood: 'calm' | 'crypt' | 'fight' = 'calm'; private windFilter: BiquadFilterNode | null = null;
+  private listener = { x: 0, z: 0 };
+
+  /** Browsers only allow sound after a click or key press. */
+  unlock() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
+    try { this.ctx = new AudioContext(); } catch { return; }
+    const c = this.ctx; this.master = c.createGain(); const comp = c.createDynamicsCompressor(); this.master.connect(comp).connect(c.destination);
+    this.sfx = c.createGain(); this.music = c.createGain(); this.amb = c.createGain(); this.sfx.connect(this.master); this.music.connect(this.master); this.amb.connect(this.master);
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.verb = c.createConvolver(); const ir = c.createBuffer(2, c.sampleRate * 2.6, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / b.length, 2.8); } this.verb.buffer = ir;
+    const wet = c.createGain(); wet.gain.value = 0.5; this.verb.connect(wet); wet.connect(this.master);
+    const wind = c.createBufferSource(); wind.buffer = this.noise; wind.loop = true; this.windFilter = c.createBiquadFilter(); this.windFilter.type = 'bandpass'; this.windFilter.frequency.value = 320; this.windFilter.Q.value = 0.8; const wg = c.createGain(); wg.gain.value = 0.05; wind.connect(this.windFilter).connect(wg).connect(this.amb); wind.start();
+    this.nextNote = c.currentTime + 0.5; this.applyVolume();
+  }
+  setVolume(master: number, sfx: number, music: number) { this.vol = { master, sfx, music }; this.applyVolume(); }
+  private applyVolume() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.music.gain.setTargetAtTime(this.vol.music * 0.5, t, 0.05); this.amb.gain.setTargetAtTime(this.vol.sfx, t, 0.05); }
+  setListener(x: number, z: number) { this.listener = { x, z }; }
+  setMood(m: 'calm' | 'crypt' | 'fight') { this.mood = m; }
+  suspend(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
+
+  private out(at?: { x: number; z: number }, wet = 0): GainNode | null {
+    if (!this.ctx) return null; const g = this.ctx.createGain(); let v = 1; if (at) { const d = Math.hypot(at.x - this.listener.x, at.z - this.listener.z); v = Math.max(0, 1 - d / 38) ** 1.6; if (v < 0.02) return null; } g.gain.value = v; g.connect(this.sfx); if (wet) { const w = this.ctx.createGain(); w.gain.value = wet; g.connect(w).connect(this.verb); } return g;
+  }
+  private tone(to: AudioNode, type: OscillatorType, f0: number, f1: number, e: Env, delay = 0) { const c = this.ctx!, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + e.d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(e.v, t + (e.a ?? 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, t + e.d); o.connect(g).connect(to); o.start(t); o.stop(t + e.d + 0.05); }
+  private hiss(to: AudioNode, type: BiquadFilterType, f0: number, f1: number, q: number, e: Env, delay = 0) { const c = this.ctx!, t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + e.d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(e.v, t + (e.a ?? 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, t + e.d); s.connect(f).connect(g).connect(to); s.start(t, Math.random()); s.stop(t + e.d + 0.05); }
+
+  swing(at?: { x: number; z: number }) { const o = this.out(at); if (o) this.hiss(o, 'bandpass', 700, 2600, 1.4, { a: 0.05, d: 0.2, v: 0.35 }); }
+  hit(at: { x: number; z: number }, crit = false, bone = false) { const o = this.out(at); if (!o) return; this.tone(o, 'sine', 170, 55, { d: 0.14, v: 0.5 }); this.hiss(o, bone ? 'highpass' : 'lowpass', bone ? 2200 : 1500, bone ? 900 : 280, 1, { d: 0.12, v: 0.4 }); if (crit) this.tone(o, 'square', 1300, 420, { d: 0.12, v: 0.09 }); }
+  hurt() { const o = this.out(); if (!o) return; this.tone(o, 'sawtooth', 190, 80, { d: 0.18, v: 0.2 }); this.hiss(o, 'lowpass', 900, 200, 1, { d: 0.16, v: 0.5 }); }
+  bow(at: { x: number; z: number }) { const o = this.out(at); if (o) { this.tone(o, 'triangle', 420, 120, { d: 0.12, v: 0.3 }); this.hiss(o, 'bandpass', 1800, 3600, 3, { d: 0.25, v: 0.18 }); } }
+  growl(at: { x: number; z: number }) { const o = this.out(at); if (o) { this.tone(o, 'sawtooth', 96, 62, { a: 0.08, d: 0.55, v: 0.2 }); this.tone(o, 'sawtooth', 101, 70, { a: 0.08, d: 0.5, v: 0.14 }); } }
+  rattle(at: { x: number; z: number }) { const o = this.out(at, 0.3); if (o) for (let i = 0; i < 5; i++) this.hiss(o, 'bandpass', 1500 + Math.random() * 1500, 1200, 8, { d: 0.05, v: 0.4 }, i * 0.055 + Math.random() * 0.02); }
+  boss() { const o = this.out(undefined, 0.9); if (o) { this.tone(o, 'sawtooth', 58, 34, { a: 0.2, d: 2, v: 0.4 }); this.tone(o, 'square', 87, 41, { a: 0.3, d: 1.7, v: 0.13 }); this.hiss(o, 'lowpass', 400, 80, 1, { a: 0.2, d: 1.6, v: 0.5 }); } }
+  boom(at: { x: number; z: number }) { const o = this.out(at, 0.5); if (o) { this.tone(o, 'sine', 120, 32, { d: 0.5, v: 0.8 }); this.hiss(o, 'lowpass', 1100, 90, 1, { d: 0.45, v: 0.6 }); } }
+  footstep(surface: 'soft' | 'stone', v = 1) { const o = this.out(undefined, surface === 'stone' ? 0.12 : 0); if (o) this.hiss(o, 'bandpass', surface === 'stone' ? 1400 : 560, surface === 'stone' ? 700 : 260, 1.1, { d: 0.075, v: 0.14 * v }); }
+  jump() { const o = this.out(); if (o) this.hiss(o, 'bandpass', 420, 900, 1, { a: 0.03, d: 0.14, v: 0.2 }); }
+  dodge() { const o = this.out(); if (o) this.hiss(o, 'bandpass', 500, 2100, 1.2, { a: 0.08, d: 0.32, v: 0.4 }); }
+  ability(id: AbilityId, at: { x: number; z: number }) {
+    const o = this.out(at, 0.35); if (!o) return;
+    switch (id) {
+      case 'holy_strike': this.hiss(o, 'bandpass', 900, 3200, 1.5, { a: 0.03, d: 0.2, v: 0.4 }); this.tone(o, 'triangle', 660, 990, { d: 0.35, v: 0.2 }); this.tone(o, 'sine', 1320, 1980, { d: 0.4, v: 0.08 }, 0.03); break;
+      case 'shield_bash': this.tone(o, 'square', 230, 90, { d: 0.16, v: 0.25 }); this.tone(o, 'triangle', 860, 500, { d: 0.5, v: 0.2 }); this.hiss(o, 'lowpass', 2000, 200, 1, { d: 0.18, v: 0.5 }); break;
+      case 'divine_shield': case 'healing_light': [523, 659, 784, 1046].forEach((f, i) => this.tone(o, 'sine', f, f, { a: 0.04, d: 0.8, v: 0.13 }, i * 0.07)); break;
+      case 'consecration': [196, 294, 392, 587].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.05, d: 1.2, v: 0.15 }, i * 0.03)); this.hiss(o, 'lowpass', 500, 1800, 1, { a: 0.2, d: 0.8, v: 0.25 }); break;
+      case 'arcane_bolt': this.tone(o, 'sawtooth', 880, 220, { d: 0.2, v: 0.1 }); this.tone(o, 'sine', 1500, 500, { d: 0.25, v: 0.16 }); break;
+      case 'fireball': this.hiss(o, 'lowpass', 400, 2200, 1, { a: 0.06, d: 0.5, v: 0.6 }); this.tone(o, 'sawtooth', 130, 65, { d: 0.4, v: 0.16 }); break;
+      case 'frost_nova': this.hiss(o, 'highpass', 2500, 6500, 1, { d: 0.6, v: 0.24 }); [1568, 2093, 2637, 3136].forEach((f, i) => this.tone(o, 'sine', f, f * 0.97, { d: 0.5, v: 0.07 }, i * 0.04)); break;
+      case 'lightning_strike': this.hiss(o, 'highpass', 5000, 700, 1, { d: 0.3, v: 0.7 }); this.tone(o, 'sawtooth', 90, 28, { d: 1, v: 0.5 }); this.hiss(o, 'lowpass', 900, 60, 1, { d: 1.4, v: 0.6 }, 0.06); break;
+      case 'arcane_shield': [330, 495, 742].forEach((f, i) => this.tone(o, 'triangle', f, f * 1.5, { a: 0.05, d: 0.6, v: 0.13 }, i * 0.05)); break;
+    }
+  }
+  ui(kind: 'open' | 'close' | 'click' | 'coin' | 'item' | 'equip' | 'potion' | 'error' | 'accept' | 'progress' | 'complete' | 'level' | 'death') {
+    const o = this.out(undefined, kind === 'complete' || kind === 'level' || kind === 'death' ? 0.5 : 0); if (!o) return; const seq = (n: number[], gap: number, d: number, v: number, type: OscillatorType = 'triangle') => n.forEach((f, i) => this.tone(o, type, f, f, { a: 0.01, d, v }, i * gap));
+    switch (kind) {
+      case 'open': this.hiss(o, 'bandpass', 900, 1700, 1, { d: 0.12, v: 0.14 }); break; case 'close': this.hiss(o, 'bandpass', 1500, 700, 1, { d: 0.12, v: 0.12 }); break; case 'click': this.tone(o, 'triangle', 700, 520, { d: 0.05, v: 0.12 }); break;
+      case 'coin': seq([1760, 2349, 2093], 0.05, 0.16, 0.09, 'sine'); break; case 'item': seq([587, 880], 0.06, 0.2, 0.12); break; case 'equip': this.tone(o, 'square', 320, 180, { d: 0.09, v: 0.1 }); this.hiss(o, 'highpass', 3200, 1800, 1, { d: 0.12, v: 0.16 }); break; case 'potion': [300, 420, 360, 520].forEach((f, i) => this.tone(o, 'sine', f, f * 1.5, { d: 0.09, v: 0.2 }, i * 0.08)); break;
+      case 'error': seq([220, 185], 0.08, 0.12, 0.1, 'square'); break; case 'accept': seq([392, 523, 659], 0.09, 0.4, 0.15); break; case 'progress': seq([784, 988], 0.07, 0.25, 0.1); break; case 'complete': seq([392, 523, 659, 784, 1046], 0.1, 0.9, 0.15); break; case 'level': seq([262, 392, 523, 659, 784, 1046, 1318], 0.075, 1.3, 0.16); break; case 'death': seq([330, 262, 220, 165], 0.26, 1.2, 0.18); break;
+    }
+  }
+  /** Slow modal score: D dorian outside, phrygian in the crypt, with drums while fighting. */
+  update() {
+    const c = this.ctx; if (!c || c.state !== 'running') return; if (this.windFilter) this.windFilter.frequency.setTargetAtTime(this.mood === 'crypt' ? 140 : 300 + Math.sin(c.currentTime * 0.23) * 140, c.currentTime, 0.6);
+    if (this.nextNote < c.currentTime - 1) this.nextNote = c.currentTime + 0.05;
+    while (this.nextNote < c.currentTime + 0.25) { this.compose(this.nextNote - c.currentTime); this.nextNote += this.mood === 'fight' ? 0.27 : 0.46; this.step++; }
+  }
+  private compose(at: number) {
+    const s = this.step % 32, bar = Math.floor(this.step / 32) % 4, root = this.mood === 'crypt' ? [73.4, 77.8, 69.3, 73.4][bar] : [73.4, 87.3, 65.4, 98][bar], scale = this.mood === 'crypt' ? [1, 1.059, 1.189, 1.335, 1.498, 1.587] : [1, 1.122, 1.189, 1.335, 1.498, 1.682, 1.782];
+    const g = this.ctx!.createGain(); g.gain.value = 0.55; g.connect(this.music); const w = this.ctx!.createGain(); w.gain.value = 0.5; g.connect(w).connect(this.verb);
+    if (s % 16 === 0) for (const [m, v] of [[1, 0.16], [1.498, 0.09], [2, 0.08], [this.mood === 'crypt' ? 2.12 : 2.378, 0.05]]) this.tone(g, 'sawtooth', root * m, root * m, { a: 1.6, d: this.mood === 'fight' ? 4.6 : 7.6, v: v * 0.42 }, at);
+    if (this.mood === 'fight') { if (s % 8 === 0 || s % 8 === 3 || s % 8 === 6) this.tone(g, 'sine', 95, 42, { d: 0.28, v: 0.6 }, at); if (s % 4 === 2) this.hiss(g, 'bandpass', 1300, 800, 1, { d: 0.09, v: 0.18 }, at); if (s % 2 === 0) this.tone(g, 'sawtooth', root * [1, 1, 1.189, 1, 1.335, 1, 1.189, 0.89][(s / 2) % 8], root, { d: 0.2, v: 0.12 }, at); return; }
+    const pat = [0, 4, 2, -1, 3, -1, 1, -1, 4, 2, -1, 0, -1, 5, -1, 2], n = pat[(s + bar * 3) % 16];
+    if (n >= 0 && (s % 2 === 0 || Math.random() < 0.45)) { const f = root * 4 * scale[n % scale.length]; this.tone(g, 'triangle', f, f, { a: 0.008, d: 1.7, v: 0.085 }, at); this.tone(g, 'sine', f * 2.01, f * 2, { a: 0.005, d: 0.7, v: 0.025 }, at); }
+  }
+  dispose() { void this.ctx?.close(); this.ctx = null; }
+}
+export const audio = new AudioEngine();

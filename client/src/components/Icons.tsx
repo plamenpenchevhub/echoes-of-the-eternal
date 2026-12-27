@@ -1,0 +1,52 @@
+import type { AbilityId, IconKind } from '@echoes/shared';
+import { ITEMS } from '@echoes/shared';
+import { useId, type ReactNode } from 'react';
+
+/** Original vector icons. Items are tinted with their own colours, so one shape serves many items. */
+const ITEM_SHAPES: Record<IconKind, (c: string, a: string) => ReactNode> = {
+  sword: (c, a) => <><path d="M50 6l8 0 0 8-31 34-9-9z" fill={c} /><path d="M54 10L23 43" stroke="#fff" strokeOpacity=".55" strokeWidth="2.5" /><path d="M13 35l16 16-4 4-16-16z" fill={a} /><path d="M17 43l5 5-10 11-7-7z" fill="#4a3226" /><circle cx="9" cy="55" r="4" fill={a} /></>,
+  staff: (c, a) => <><path d="M12 60L42 24" stroke={c} strokeWidth="6" strokeLinecap="round" /><path d="M38 28c-6-10 0-20 10-22-3 6 0 9 4 9 5 0 8-2 9-5 1 12-9 22-20 20z" fill={c} /><path d="M49 9l6 10-6 10-6-10z" fill={a} /><path d="M49 9l2 10-2 10-6-10z" fill="#fff" fillOpacity=".45" /></>,
+  shield: (c, a) => <><path d="M32 5c8 5 16 6 23 6 1 23-6 39-23 48C15 50 8 34 9 11c7 0 15-1 23-6z" fill={a} /><path d="M32 11c6 4 12 5 18 5 0 19-5 31-18 38-13-7-18-19-18-38 6 0 12-1 18-5z" fill={c} /><path d="M32 11v43M15 28h34" stroke={a} strokeWidth="3" /><circle cx="32" cy="28" r="7" fill={a} /></>,
+  tome: (c, a) => <><path d="M12 10h34a6 6 0 016 6v40H18a6 6 0 01-6-6z" fill={c} /><path d="M16 50h36v6H18a3 3 0 010-6z" fill="#efe4c6" /><path d="M32 17l8 13-8 13-8-13z" fill={a} /><path d="M12 10h6v40h-6z" fill="#000" fillOpacity=".25" /></>,
+  helm: (c, a) => <><path d="M12 38C10 18 20 8 32 8s22 10 20 30v16H40V38h-4v16h-8V38h-4v16H12z" fill={c} /><path d="M29 8h6v26h-6zM12 32h40v5H12z" fill={a} /><path d="M12 24C4 20 3 12 5 6c4 6 9 8 13 9zM52 24c8-4 9-12 7-18-4 6-9 8-13 9z" fill={a} /></>,
+  hood: (c, a) => <><path d="M32 5C16 9 9 26 10 54l12 5V36c0-8 4-13 10-13s10 5 10 13v23l12-5C55 26 48 9 32 5z" fill={c} /><path d="M22 59V36c0-8 4-13 10-13s10 5 10 13v23" fill="none" stroke={a} strokeWidth="3" /><path d="M23 40c0-9 4-14 9-14s9 5 9 14l-9 10z" fill="#120c18" /></>,
+  pauldron: (c, a) => <><path d="M6 42C6 22 18 12 34 12s24 12 24 26c-8-4-14-3-18 2-6-4-12-2-16 4-6-4-12-4-18-2z" fill={c} /><path d="M10 44l5 11 5-10 6 9 4-10 6 7 4-10 7 4 2-8" fill="none" stroke={a} strokeWidth="4" strokeLinejoin="round" /><path d="M16 28c5-7 12-9 20-9" stroke="#fff" strokeOpacity=".35" strokeWidth="3" fill="none" /></>,
+  chest: (c, a) => <><path d="M16 8l10 5h12l10-5 9 12-7 8v28H14V28l-7-8z" fill={c} /><path d="M32 14v42M16 40h32" stroke={a} strokeWidth="3.5" /><path d="M22 13c2 8 18 8 20 0" stroke={a} strokeWidth="3" fill="none" /><path d="M20 24c4 4 8 4 12 2 4 2 8 2 12-2" stroke="#fff" strokeOpacity=".35" strokeWidth="2.5" fill="none" /></>,
+  robe: (c, a) => <><path d="M22 6h20l12 18-8 6 8 28H10l8-28-8-6z" fill={c} /><path d="M27 6l5 12 5-12M32 18v40" stroke={a} strokeWidth="3" fill="none" /><path d="M11 53h42" stroke={a} strokeWidth="4" /><path d="M22 34l2 4 4 1-4 2-2 4-2-4-4-2 4-1zM43 38l1.5 3 3 1-3 1.5-1.5 3-1.5-3-3-1.5 3-1z" fill={a} /></>,
+  gloves: (c, a) => <><path d="M16 58V34l-6-8 5-5 6 6V11c0-5 6-5 6 0v12-15c0-5 7-5 7 0v15-12c0-5 6-5 6 0v14-8c0-4 6-4 6 0v22l-5 10v9z" fill={c} /><path d="M14 48h29v6H14z" fill={a} /></>,
+  legs: (c, a) => <><path d="M14 6h36l4 52H38l-6-34-6 34H10z" fill={c} /><path d="M13 6h38v8H13z" fill={a} /><path d="M14 36h12M38 36h13" stroke={a} strokeWidth="3" /></>,
+  boots: (c, a) => <><path d="M14 6h17v30c8 4 22 6 24 14v8H14z" fill={c} /><path d="M12 6h21v8H12zM14 54h41v5H14z" fill={a} /><path d="M31 24h-8M31 31h-8" stroke={a} strokeWidth="3" /></>,
+  ring: (c, a) => <><circle cx="32" cy="39" r="17" fill="none" stroke={a} strokeWidth="7" /><path d="M22 18l5-10h10l5 10-10 11z" fill={c} /><path d="M27 8l5 21 5-21" fill="#fff" fillOpacity=".4" /></>,
+  amulet: (c, a) => <><path d="M12 5c0 20 10 28 20 29 10-1 20-9 20-29" fill="none" stroke={a} strokeWidth="3.5" /><circle cx="32" cy="43" r="14" fill={a} /><circle cx="32" cy="43" r="9.5" fill={c} /><path d="M28 38a7 7 0 015-2" stroke="#fff" strokeWidth="3" fill="none" /></>,
+  potion: (c, a) => <><path d="M26 6h12v14c10 5 15 12 15 21 0 11-9 18-21 18S11 52 11 41c0-9 5-16 15-21z" fill="#dfe8f0" fillOpacity=".35" /><path d="M14 38c6-4 12 3 18 0s12-3 18 0c2 12-7 18-18 18S12 50 14 38z" fill={c} /><circle cx="26" cy="47" r="3" fill={a} /><circle cx="37" cy="44" r="2" fill={a} /><path d="M24 4h16v7H24z" fill="#7a5238" /><path d="M20 30c-3 3-4 6-4 10" stroke="#fff" strokeOpacity=".7" strokeWidth="3" fill="none" /></>,
+  pelt: (c, a) => <><path d="M18 6l6 8h16l6-8 2 14 10 2-8 12 2 18-12-4-8 12-8-12-12 4 2-18L6 22l10-2z" fill={c} /><path d="M32 16v32M22 24l4 8M42 24l-4 8" stroke={a} strokeWidth="3" /></>,
+  bone: (c, a) => <path d="M12 44a7 7 0 118-8l20-20a7 7 0 1112 6 7 7 0 11-8 8L24 50a7 7 0 11-12-6z" fill={c} stroke={a} strokeWidth="2" />,
+  dust: (c, a) => <><path d="M20 20h24l8 30c0 8-40 8-40 0z" fill="#6d5238" /><path d="M18 14h28l-4 8H22z" fill="#8a6a48" /><path d="M20 21h24" stroke={a} strokeWidth="3" /><path d="M24 14c-2-8 18-8 16 0z" fill={c} /><circle cx="32" cy="38" r="8" fill={c} /><circle cx="29" cy="37" r="2" fill="#2a2230" /><circle cx="35" cy="37" r="2" fill="#2a2230" /></>,
+  badge: (c, a) => <><path d="M32 4L18 20M32 4l14 16" stroke="#6a4a30" strokeWidth="3" /><path d="M18 20h28c0 18-6 30-14 40-8-10-14-22-14-40z" fill={c} /><path d="M24 24h9c1 10 0 20-3 28-4-8-6-18-6-28z" fill={a} /></>,
+  heart: (c, a) => <><path d="M32 6l14 14-4 24-10 14-10-14-4-24z" fill={c} /><path d="M32 6l4 16-4 36-10-14-4-24z" fill="#fff" fillOpacity=".4" /><ellipse cx="32" cy="32" rx="27" ry="9" fill="none" stroke={a} strokeWidth="3" transform="rotate(-24 32 32)" /></>,
+};
+
+const ABILITY_ART: Record<AbilityId, { bg: [string, string]; art: ReactNode }> = {
+  holy_strike: { bg: ['#f0b73a', '#6a2a12'], art: <><path d="M47 8l8 0 0 8-26 28-8-8z" fill="#fff6d8" /><path d="M16 34l14 14-4 4-14-14zM17 43l5 5-9 9-5-5z" fill="#8a4a1c" /><path d="M10 20c10-12 26-12 34-8M54 26c4 12-2 24-12 30" stroke="#fff2b8" strokeWidth="4" fill="none" strokeLinecap="round" /></> },
+  shield_bash: { bg: ['#8a93a8', '#2a2438'], art: <><path d="M26 12c7 4 13 5 19 5 1 17-5 29-19 36C12 46 7 34 8 17c6 0 12-1 18-5z" fill="#d9a94a" /><path d="M26 18c5 3 9 4 13 4 0 13-4 20-13 25-9-5-13-12-13-25 4 0 8-1 13-4z" fill="#46628f" /><path d="M46 12l12-6-6 12 8 2-10 5 6 10-11-6" fill="#fff0b8" /></> },
+  divine_shield: { bg: ['#ffd76a', '#7a3f10'], art: <><circle cx="32" cy="32" r="24" fill="none" stroke="#fff6d0" strokeWidth="3" /><path d="M32 12c6 4 12 5 17 5 0 17-5 27-17 34-12-7-17-17-17-34 5 0 11-1 17-5z" fill="#fff2c0" /><path d="M29 22h6v7h7v6h-7v11h-6V35h-7v-6h7z" fill="#c9862a" /></> },
+  consecration: { bg: ['#f3a53a', '#4a1420'], art: <><ellipse cx="32" cy="46" rx="25" ry="10" fill="none" stroke="#fff0b0" strokeWidth="3.5" /><ellipse cx="32" cy="46" rx="14" ry="5" fill="#ffe28a" /><path d="M18 42c-4-12 4-16 2-26 8 6 8 16 4 26zM30 40c-4-14 4-20 2-32 10 8 10 20 4 32zM43 42c-3-10 3-14 2-22 6 6 7 14 3 22z" fill="#fff6cf" /></> },
+  healing_light: { bg: ['#8fe07a', '#1f5a3c'], art: <><path d="M32 4v20M12 12l10 14M52 12L42 26" stroke="#fdffd8" strokeWidth="4" strokeLinecap="round" /><path d="M32 58C14 46 10 36 16 29c5-5 12-3 16 4 4-7 11-9 16-4 6 7 2 17-16 29z" fill="#fff8cf" /></> },
+  arcane_bolt: { bg: ['#a06bff', '#1d1450'], art: <><path d="M8 54c8-20 20-28 34-34" stroke="#d9c2ff" strokeWidth="5" fill="none" strokeLinecap="round" /><path d="M14 58c10-12 18-18 28-24" stroke="#8fd0ff" strokeWidth="3" fill="none" strokeLinecap="round" /><path d="M46 6l5 10 10 4-10 5-5 11-5-11-11-5 11-4z" fill="#fff" /></> },
+  fireball: { bg: ['#ff9a3a', '#6a1010'], art: <><path d="M6 58C10 34 22 20 40 14c-4 6-2 8 4 8 10 0 14 8 12 18-3 14-18 20-28 14-6-4-12-2-22 4z" fill="#ffd45e" /><circle cx="41" cy="35" r="12" fill="#fff4c4" /><circle cx="43" cy="33" r="6" fill="#ff8a2a" /></> },
+  frost_nova: { bg: ['#8fe3ff', '#123a6a'], art: <g stroke="#f2fdff" strokeWidth="4" strokeLinecap="round" fill="none">{[0, 60, 120].map((r) => <g key={r} transform={`rotate(${r} 32 32)`}><path d="M32 6v52M24 12l8 8 8-8M24 52l8-8 8 8" /></g>)}</g> },
+  lightning_strike: { bg: ['#7fa6ff', '#141a4a'], art: <><path d="M38 3L16 34h13l-7 27 27-36H35z" fill="#fffbe0" stroke="#bcd2ff" strokeWidth="2" /><path d="M10 14l-4 10h6l-3 10M56 34l-4 8h5l-3 10" stroke="#cfe0ff" strokeWidth="3" fill="none" /></> },
+  arcane_shield: { bg: ['#b06bff', '#24104a'], art: <><path d="M32 6l22 13v26L32 58 10 45V19z" fill="none" stroke="#ead9ff" strokeWidth="4" /><path d="M32 16l13 8v16l-13 8-13-8V24z" fill="#d9c2ff" fillOpacity=".55" /><path d="M32 22l4 7 7 3-7 3-4 7-4-7-7-3 7-3z" fill="#fff" /></> },
+};
+
+export function ItemIcon({ id }: { id: string }) {
+  const it = ITEMS[id], g = useId(); if (!it) return null;
+  return <svg viewBox="0 0 64 64" className="icon" aria-hidden><defs><radialGradient id={g} cx=".35" cy=".25" r=".95"><stop offset="0" stopColor="#453a55" /><stop offset="1" stopColor="#15101c" /></radialGradient></defs><rect width="64" height="64" fill={`url(#${g})`} /><g transform="translate(6 6) scale(.81)">{ITEM_SHAPES[it.icon](it.color, it.accent)}</g></svg>;
+}
+export function AbilityIcon({ id }: { id: AbilityId }) {
+  const a = ABILITY_ART[id], g = useId();
+  return <svg viewBox="0 0 64 64" className="icon" aria-hidden><defs><radialGradient id={g} cx=".4" cy=".3" r=".9"><stop offset="0" stopColor={a.bg[0]} /><stop offset="1" stopColor={a.bg[1]} /></radialGradient></defs><rect width="64" height="64" fill={`url(#${g})`} /><g transform="translate(3 3) scale(.9)">{a.art}</g></svg>;
+}
+export const Coin = () => <svg viewBox="0 0 20 20" className="coin" aria-label="gold"><circle cx="10" cy="10" r="8.5" fill="#e8b13a" stroke="#7a4f12" strokeWidth="1.5" /><path d="M10 5l3 5-3 5-3-5z" fill="#fff0b0" /></svg>;
+const EMPTY: Record<string, ReactNode> = { head: ITEM_SHAPES.helm('#3a3144', '#4b4056'), shoulders: ITEM_SHAPES.pauldron('#3a3144', '#4b4056'), chest: ITEM_SHAPES.chest('#3a3144', '#4b4056'), hands: ITEM_SHAPES.gloves('#3a3144', '#4b4056'), legs: ITEM_SHAPES.legs('#3a3144', '#4b4056'), feet: ITEM_SHAPES.boots('#3a3144', '#4b4056'), mainhand: ITEM_SHAPES.sword('#3a3144', '#4b4056'), offhand: ITEM_SHAPES.shield('#3a3144', '#4b4056'), amulet: ITEM_SHAPES.amulet('#3a3144', '#4b4056'), ring: ITEM_SHAPES.ring('#3a3144', '#4b4056') };
+export const EmptySlot = ({ slot }: { slot: string }) => <svg viewBox="0 0 64 64" className="icon" aria-hidden><g transform="translate(9 9) scale(.72)">{EMPTY[slot]}</g></svg>;

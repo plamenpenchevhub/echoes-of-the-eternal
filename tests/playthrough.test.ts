@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ALTAR, CHESTS, CLASS_ABILITIES, CRATES, createCharacter, dist2, GameSim, heightAt, ITEMS, lineBlocked, NPC_BY_ID, QUESTS, resolveCircle, sanitizeSave, type ClassId, type EnemyType, type QuestId, type SimEvent } from '../shared/src/index';
+
+/** Plays the whole storyline through the same commands a browser client sends. */
+class Bot {
+  sim: GameSim; id = 'bot'; events: SimEvent[] = []; deaths = 0; seconds = 0;
+  constructor(public cls: ClassId, seed: number) {
+    this.sim = new GameSim(seed);
+    this.sim.addPlayer(createCharacter(this.id, 'Botwin', cls, { skin: 0, hair: 0, hairStyle: 0 }));
+  }
+  get p() { return this.sim.players.get(this.id)!; }
+  tick() {
+    this.sim.step(1 / 20); this.seconds += 1 / 20;
+    for (const o of this.sim.drain()) this.events.push(o.ev);
+    if (this.p.dead) { this.deaths++; this.sim.handle(this.id, { c: 'respawn' }); }
+  }
+  step(x: number, z: number, speed = 7) {
+    const p = this.p, d = dist2(p.x, p.z, x, z), s = Math.min(d, speed / 20);
+    if (d < 0.05) return;
+    const r = resolveCircle(p.x + ((x - p.x) / d) * s, p.y, p.z + ((z - p.z) / d) * s, 0.4);
+    this.sim.handle(this.id, { c: 'move', x: r.x, y: heightAt(r.x, r.z), z: r.z, yaw: 0, g: true });
+  }
+  goto(x: number, z: number, r = 2) {
+    let last = dist2(this.p.x, this.p.z, x, z), stuck = 0;
+    for (let i = 0; i < 20 * 120 && dist2(this.p.x, this.p.z, x, z) > r; i++) {
+      const p = this.p, a = Math.atan2(x - p.x, z - p.z) + (stuck > 0 ? 1.4 : 0);
+      this.step(stuck > 0 ? p.x + Math.sin(a) * 3 : x, stuck > 0 ? p.z + Math.cos(a) * 3 : z);
+      this.tick();
+      if (stuck > 0) stuck--;
+      else if (i % 10 === 9) { const d = dist2(this.p.x, this.p.z, x, z); if (last - d < 1) stuck = 14; last = d; }
+    }
+    assert.ok(dist2(this.p.x, this.p.z, x, z) <= r + 0.1, `could not reach ${x},${z}; stopped at ${this.p.x.toFixed(1)},${this.p.z.toFixed(1)}`);
+  }
+  route(...pts: [number, number][]) { for (const [x, z] of pts) this.goto(x, z, 2.5); }
+  potion(kind: 'heal' | 'mana') { const i = this.p.save.bag.findIndex((s) => s && ITEMS[s.id][kind]); if (i >= 0) this.sim.handle(this.id, { c: 'use', index: i }); }
+  kill(type: EnemyType, need: number) {
+    for (let n = 0; n < need; ) {
+      const e = [...this.sim.enemies.values()].filter((e) => e.type === type && e.state !== 'dead').sort((a, b) => dist2(this.p.x, this.p.z, a.x, a.z) - dist2(this.p.x, this.p.z, b.x, b.z))[0];
+      if (!e) { this.tick(); continue; }
+      // A careful player tops up before the next fight.
+      while (this.p.save.hp < this.p.stats.maxHp * 0.85 && this.sim.time > this.p.combatUntil) this.tick();
+      const t0 = this.seconds, d0 = this.deaths;
+      while (e.state !== 'dead' && this.seconds - t0 < 240 && this.deaths === d0) {
+        const p = this.p, d = dist2(p.x, p.z, e.x, e.z), want = this.cls === 'templar' ? 2.4 : 16;
+        const danger = this.sim.hazards.find((h) => h.visible && dist2(p.x, p.z, h.x, h.z) < h.r + 0.4);
+        if (danger && this.sim.time > danger.at - 1.1) {
+          const a = danger.shape === 'cone' ? danger.yaw + Math.PI / 2 : Math.atan2(p.x - danger.x, p.z - danger.z + 0.01);
+          this.step(p.x + Math.sin(a) * 4, p.z + Math.cos(a) * 4);
+          if (danger.at - this.sim.time < 0.3) this.sim.handle(this.id, { c: 'dodge' });
+        } else if (d - this.sim.def(e).radius > want || lineBlocked(p.x, p.y, p.z, e.x, e.y, e.z)) this.step(e.x, e.z);
+        this.sim.handle(this.id, { c: 'target', id: e.id });
+        const hurt = p.save.hp < p.stats.maxHp * 0.5;
+        if (hurt) this.potion('heal');
+        if (p.save.mp < 20) this.potion('mana');
+        for (const a of [...CLASS_ABILITIES[this.cls]].reverse()) {
+          if (a.unlock > p.save.level || p.save.mp < a.mana) continue;
+          if (a.id === 'healing_light' && !hurt) continue;
+          if (a.target === 'self' && a.id !== 'healing_light' && d > 7) continue;
+          this.sim.handle(this.id, { c: 'ability', id: a.id, target: e.id });
+        }
+        this.tick();
+      }
+      if (e.state === 'dead') {
+        n++;
+        if (this.p.loot.has(`corpse:${e.id}`)) { this.goto(e.x, e.z, 3.5); this.sim.handle(this.id, { c: 'interact', kind: 'corpse', id: String(e.id) }); this.sim.handle(this.id, { c: 'loot', source: `corpse:${e.id}`, index: 'all' }); }
+        this.gear();
+      } else if (this.deaths > 12) assert.fail(`${this.cls} died too often fighting ${type}`);
+    }
+  }
+  gear() {
+    this.p.save.bag.forEach((s, i) => {
+      const it = s && ITEMS[s.id];
+      if (!it?.slot || (it.cls && it.cls !== this.cls) || (it.level ?? 1) > this.p.save.level) return;
+      const now = this.p.save.equipment[it.slot];
+      const score = (d?: (typeof ITEMS)[string]) => (d ? (d.armor ?? 0) + (d.weapon ?? 0) * 3 + (d.sta ?? 0) + (d.str ?? 0) + (d.int ?? 0) : -1);
+      if (score(it) > score(now ? ITEMS[now] : undefined)) this.sim.handle(this.id, { c: 'equip', index: i });
+    });
+    for (const a of CLASS_ABILITIES[this.cls]) this.sim.handle(this.id, { c: 'rank', ability: a.id });
+  }
+  talk(npc: string) { const n = NPC_BY_ID[npc]; this.goto(n.x, n.z, 3); this.sim.handle(this.id, { c: 'interact', kind: 'npc', id: npc }); this.tick(); }
+  turnin(q: QuestId) {
+    assert.equal(this.p.save.quests[q]?.status, 'ready', `${q} should be ready: ${JSON.stringify(this.p.save.quests[q])}`);
+    this.talk(QUESTS[q].turnIn); this.sim.handle(this.id, { c: 'turnin', quest: q }); this.gear();
+    assert.equal(this.p.save.quests[q]?.status, 'done');
+  }
+  accept(q: QuestId) { this.talk(QUESTS[q].giver); this.sim.handle(this.id, { c: 'accept', quest: q }); assert.equal(this.p.save.quests[q]?.status, 'active'); }
+}
+
+for (const cls of ['templar', 'arcanist'] as const) for (const seed of [11, 42, 99]) {
+  test(`${cls} can finish the whole storyline (seed ${seed})`, () => {
+    const b = new Bot(cls, seed), log: string[] = [];
+    const mark = (s: string) => log.push(`${s} L${b.p.save.level} ${Math.round(b.seconds)}s d${b.deaths}`);
+    b.route([8, 33]); b.sim.handle(b.id, { c: 'jump' }); b.sim.handle(b.id, { c: 'dodge' });
+    const dummy = [...b.sim.enemies.values()].find((e) => e.type === 'dummy')!;
+    b.goto(dummy.x, dummy.z, 2.5);
+    for (let i = 0; i < 80; i++) { b.sim.handle(b.id, { c: 'ability', id: CLASS_ABILITIES[cls][0].id, target: dummy.id }); b.tick(); }
+    b.route([4, 36]); b.talk('maren'); b.turnin('q1'); b.accept('q2'); mark('q1');
+    b.route([4, 36], [0, 20], [0, 0], [30, 0]); b.kill('wolf', 5); b.route([26, 0], [0, 0], [0, 20], [4, 36]); b.turnin('q2'); mark('q2');
+    b.route([-9, 45]); b.accept('q3'); b.route([-9, 45], [0, 32], [0, 8], [-24, 10], [-52, 2], [-76, 4]);
+    b.kill('bandit', 4);
+    for (const i of [2, 0, 1]) { b.goto(CRATES[i].x, CRATES[i].z, 3); b.sim.handle(b.id, { c: 'interact', kind: 'crate', id: String(i) }); }
+    const back: [number, number][] = [[-84, 2], [-76, 4], [-52, 2], [-24, 10], [0, 8], [0, 30]];
+    b.route(...back, [-9, 45]); b.turnin('q3'); mark('q3');
+    b.route([-9, 58], [-7, 70]); b.accept('q4'); b.route([-7, 66], [8, 52], [6, 38], [0, 30], [0, 8], [5, -14], [-5, -38], [0, -56]);
+    b.kill('skeleton', 5); b.route([0, -60], [-5, -38], [5, -14], [0, 8], [0, 30], [6, 38], [8, 52], [-7, 66]); b.turnin('q4'); mark('q4');
+    b.route([-7, 66], [8, 52], [6, 42]); b.accept('q5'); b.route([6, 38], [0, 30], [0, 8], [5, -14], [-5, -38], [0, -56], [0, -104], [0, -122], [0, -127]);
+    b.kill('guardian', 1); mark('boss');
+    b.goto(ALTAR.x, ALTAR.z, 3.4); b.sim.handle(b.id, { c: 'interact', kind: 'artifact', id: '0' });
+    b.route([0, -156], [0, -147], [0, -125], [0, -106], [0, -60], [-5, -38], [5, -14], [0, 8], [0, 30], [5, 38]); b.turnin('q5'); mark('q5');
+    console.log(`${cls}/${seed}: ${log.join(' | ')} | gold ${b.p.save.gold} hp ${b.p.stats.maxHp}`);
+    assert.ok(b.p.save.level >= 6); assert.ok(b.deaths <= 6);
+    const again = sanitizeSave(JSON.parse(JSON.stringify(b.sim.exportSave(b.id))));
+    assert.deepEqual(again?.quests, b.p.save.quests); assert.deepEqual(again?.equipment, b.p.save.equipment); assert.equal(again?.level, b.p.save.level);
+  });
+}
+
+test('the simulation refuses to be cheated', () => {
+  const b = new Bot('templar', 5), wolf = [...b.sim.enemies.values()].find((e) => e.type === 'wolf')!;
+  b.sim.handle(b.id, { c: 'move', x: wolf.x, y: wolf.y, z: wolf.z, yaw: 0, g: true });
+  assert.ok(dist2(b.p.x, b.p.z, wolf.x, wolf.z) > 20, 'teleporting is rejected');
+  b.sim.handle(b.id, { c: 'ability', id: 'holy_strike', target: wolf.id });
+  assert.equal(wolf.hp, wolf.maxHp, 'out of range hits are rejected');
+  b.sim.handle(b.id, { c: 'turnin', quest: 'q5' }); b.sim.handle(b.id, { c: 'interact', kind: 'chest', id: 'vael' }); b.sim.handle(b.id, { c: 'loot', source: 'chest:vael', index: 'all' });
+  b.sim.handle(b.id, { c: 'buy', npc: 'hakon', item: 'oathkeeper' }); b.sim.handle(b.id, { c: 'equip', index: 999 }); b.sim.handle(b.id, { c: 'ability', id: 'constructor' as never, target: null });
+  assert.equal(b.p.save.gold, 0); assert.equal(b.p.save.level, 1);
+});
+
+test('every chest, crate and spawn stands on open ground', () => {
+  const sim = new GameSim(1);
+  for (const c of [...CHESTS, ...CRATES]) { const r = resolveCircle(c.x, heightAt(c.x, c.z), c.z, 0.4); assert.ok(!r.hit, `blocked: ${JSON.stringify([c.x, c.z])}`); }
+  for (const e of sim.enemies.values()) { const r = resolveCircle(e.x, e.y, e.z, 0.4); assert.ok(!r.hit, `spawn blocked: ${e.type} ${e.x},${e.z}`); }
+});

@@ -1,0 +1,135 @@
+import * as THREE from 'three';
+import { heightAt, TAU, type School, type SimEvent } from '@echoes/shared';
+import { Particles } from './Particles';
+
+export const SCHOOL_COLOR: Record<School, string> = { physical: '#ffe2b8', holy: '#ffd76a', arcane: '#c08bff', fire: '#ff7a2e', frost: '#8fe3ff', storm: '#a9c8ff', shadow: '#3dffc4' };
+type Ev<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;
+interface Timed { t: number; life: number; update(k: number, dt: number): void; end(): void }
+
+const decalShader = {
+  vertexShader: 'varying vec2 vP; void main(){ vP = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  // vP.x is 0..1 from centre to rim, vP.y is 0..1 along the arc
+  fragmentShader: `varying vec2 vP; uniform vec3 color; uniform float fill, alpha, mode, uTime, cone;
+    void main(){ float r = vP.x, rim = smoothstep(0.93, 0.97, r); float a;
+      if (mode < 0.5) { a = 0.16 + rim * 0.8 + step(r, fill) * 0.26 + smoothstep(fill - 0.07, fill, r) * step(r, fill) * 0.5; if (cone > 0.5) a += smoothstep(0.03, 0.0, min(vP.y, 1.0 - vP.y)) * 0.7; }
+      else { float s = vP.y * 6.28318; float ringA = smoothstep(0.02, 0.0, abs(r - 0.94)) + smoothstep(0.012, 0.0, abs(r - 0.86)) + smoothstep(0.015, 0.0, abs(r - 0.42));
+        float glyph = step(0.55, fract(s * 3.8197 + uTime * 0.1)) * step(0.88, r) * step(r, 0.92); float star = smoothstep(0.03, 0.0, abs(r - 0.42 / max(0.42, cos(mod(s + uTime * 0.25, 1.0472) - 0.5236)) ) ) * step(r, 0.86) * 0.8;
+        a = ringA + glyph + star + 0.12 + 0.1 * sin(uTime * 5.0 + r * 9.0); }
+      gl_FragColor = vec4(color * (1.0 + rim * 0.6), a * alpha);
+      #include <colorspace_fragment>
+    }`,
+};
+
+/** Disc, wedge or strip that hugs the terrain. */
+function groundGeometry(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, inner = 0) {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [], nr = shape === 'line' ? 1 : 7, na = shape === 'line' ? 16 : shape === 'circle' ? 44 : 22, base = heightAt(x, z), flat = Math.abs(y - base) > 3;
+  for (let j = 0; j <= na; j++) for (let i = 0; i <= nr; i++) {
+    let px: number, pz: number; const u = i / nr, v = j / na;
+    if (shape === 'line') { const s = (u - 0.5) * arc * 2, d = v * r; px = x + Math.sin(yaw) * d + Math.cos(yaw) * s; pz = z + Math.cos(yaw) * d - Math.sin(yaw) * s; }
+    else { const a = shape === 'circle' ? v * TAU : yaw - arc + v * arc * 2, d = r * (inner + (1 - inner) * u); px = x + Math.sin(a) * d; pz = z + Math.cos(a) * d; }
+    pos.push(px, (flat ? y : heightAt(px, pz)) + 0.09, pz); uv.push(shape === 'line' ? 0.5 : inner + (1 - inner) * u, v);
+  }
+  for (let j = 0; j < na; j++) for (let i = 0; i < nr; i++) { const a = j * (nr + 1) + i, b = a + 1, c = a + nr + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+
+/** Everything that flashes, burns or warns. Driven only by simulation events. */
+export class Effects {
+  readonly group = new THREE.Group();
+  readonly particles = new Particles();
+  readonly flashLight = new THREE.PointLight(0xffffff, 0, 22, 1.8);
+  private active: Timed[] = []; private telegraphs = new Map<number, Timed>(); private time = 0;
+  /** Resolves a living entity to a point on its body. */
+  locate: (id: string | number, height?: number) => THREE.Vector3 | null = () => null;
+
+  constructor(scene: THREE.Scene) { this.group.add(this.particles.points, this.flashLight); scene.add(this.group); }
+
+  private add(life: number, update: Timed['update'], end: () => void = () => {}): Timed { const t = { t: 0, life, update, end }; this.active.push(t); return t; }
+  private mesh(g: THREE.BufferGeometry, m: THREE.Material, order = 3) { const o = new THREE.Mesh(g, m); o.renderOrder = order; o.frustumCulled = false; this.group.add(o); return o; }
+  private drop(o: THREE.Mesh | THREE.Line) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+  private glow(color: THREE.ColorRepresentation, opacity = 1) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); }
+  flash(x: number, y: number, z: number, color: THREE.ColorRepresentation, power: number, life = 0.25) { this.flashLight.color.set(color); this.flashLight.position.set(x, y, z); this.add(life, (k) => { this.flashLight.intensity = power * (1 - k); }, () => { this.flashLight.intensity = 0; }); }
+
+  private decal(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, color: string, life: number, mode: 0 | 1): Timed {
+    const u = { color: { value: new THREE.Color(color) }, fill: { value: 0 }, alpha: { value: 0 }, mode: { value: mode }, uTime: { value: 0 }, cone: { value: shape === 'circle' ? 0 : 1 } };
+    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
+    return this.add(life, (k) => { u.fill.value = k; u.uTime.value = this.time; u.alpha.value = Math.min(1, k * 8) * (mode ? Math.min(1, (1 - k) * 6) : 1) * 0.9; }, () => this.drop(m));
+  }
+  telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0); this.telegraphs.set(e.id, this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0)); }
+  telegraphEnd(id: number) { const t = this.telegraphs.get(id); if (t) { t.t = t.life; this.telegraphs.delete(id); } }
+
+  projectile(e: Ev<'projectile'>) {
+    const from = new THREE.Vector3(...e.from), to = new THREE.Vector3(...e.to), at = new THREE.Vector3(), prev = from.clone();
+    let m: THREE.Mesh; const color = e.kind === 'fireball' ? '#ff8a35' : e.kind === 'arrow' ? '#cfe8a0' : e.kind === 'wand' ? '#9f8bff' : '#c98bff';
+    if (e.kind === 'arrow') { m = this.mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e8dcc0' })); m.lookAt(to.clone().sub(from).add(m.position)); }
+    else m = this.mesh(new THREE.IcosahedronGeometry(e.kind === 'fireball' ? 0.3 : e.kind === 'wand' ? 0.13 : 0.19, 1), this.glow(new THREE.Color(color).multiplyScalar(1.6)), 4);
+    const c = new THREE.Color(color);
+    this.add(e.time, (k) => {
+      if (e.target !== null) { const p = this.locate(e.target, 0.55); if (p) to.copy(p); }
+      at.lerpVectors(from, to, k); if (e.kind === 'fireball') at.y += Math.sin(k * Math.PI) * 0.7; m.position.copy(at); if (e.kind !== 'arrow') { m.rotation.x += 0.3; m.rotation.y += 0.2; }
+      const d = at.distanceTo(prev), n = Math.ceil(d * (e.kind === 'fireball' ? 7 : e.kind === 'arrow' ? 1.5 : 5) * this.particles.density);
+      for (let i = 0; i < n; i++) { const u = i / n, j = e.kind === 'fireball' ? 0.3 : 0.1; this.particles.emit(prev.x + (at.x - prev.x) * u + (Math.random() - 0.5) * j, prev.y + (at.y - prev.y) * u + (Math.random() - 0.5) * j, prev.z + (at.z - prev.z) * u + (Math.random() - 0.5) * j, 0, e.kind === 'fireball' ? 0.8 : 0.1, 0, c.r, c.g, c.b, e.kind === 'fireball' ? 0.4 : 0.2, e.kind === 'fireball' ? 0.4 : 0.28); }
+      prev.copy(at);
+    }, () => { this.drop(m); if (e.kind !== 'arrow') { this.particles.burst({ x: at.x, y: at.y, z: at.z, n: e.kind === 'fireball' ? 46 : 14, color, color2: e.kind === 'fireball' ? '#ffd86a' : '#ffffff', speed: e.kind === 'fireball' ? 6 : 3.4, size: e.kind === 'fireball' ? 0.42 : 0.2, life: 0.5 }); this.flash(at.x, at.y, at.z, color, e.kind === 'fireball' ? 60 : 16); } });
+  }
+
+  impact(x: number, z: number, r: number, school: School, y = heightAt(x, z)) {
+    const c = SCHOOL_COLOR[school]; this.shockwave(x, y, z, r * 1.15, c, 0.45);
+    this.particles.burst({ x, y: y + 0.3, z, n: 20 + r * 12, color: c, color2: '#ffffff', speed: 3 + r, up: 2.5, spread: r * 0.9, size: 0.34, life: 0.7, gravity: 6 }); this.flash(x, y + 1.5, z, c, 50, 0.3);
+  }
+  shockwave(x: number, y: number, z: number, r: number, color: string, life: number) {
+    const m = this.mesh(new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2), this.glow(color)); m.position.set(x, y + 0.22, z);
+    this.add(life, (k) => { const s = r * (1 - (1 - k) ** 3); m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.95; }, () => this.drop(m));
+  }
+  /** Bright crescent that follows a weapon swing. */
+  slash(p: THREE.Vector3, yaw: number, color: string, scale = 1, tilt = 0.35) {
+    const m = this.mesh(new THREE.RingGeometry(0.72, 1.12, 20, 1, 0, 2.5).rotateX(-Math.PI / 2), this.glow(color)); m.position.set(p.x, p.y, p.z); m.scale.setScalar(1.7 * scale);
+    this.add(0.2, (k) => { m.rotation.set(0, yaw + 0.9 - k * 2.6 - 1.4, 0, 'YXZ'); m.rotation.z = tilt; (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.8; }, () => this.drop(m));
+  }
+  lightning(p: THREE.Vector3) {
+    for (let b = 0; b < 3; b++) {
+      const pts: THREE.Vector3[] = []; let x = p.x + (b ? (Math.random() - 0.5) * 6 : 0.6), z = p.z + (b ? (Math.random() - 0.5) * 6 : -0.5); const n = 14, top = 24;
+      for (let i = 0; i <= n; i++) { const u = i / n; pts.push(new THREE.Vector3(x + (p.x - x) * u * u + (i && i < n ? (Math.random() - 0.5) * 1.5 : 0), p.y + top * (1 - u), z + (p.z - z) * u * u + (i && i < n ? (Math.random() - 0.5) * 1.5 : 0))); }
+      const m = this.mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0), 28, b ? 0.045 : 0.13, 4), this.glow(b ? '#8fb4ff' : '#eaf2ff'), 4);
+      this.add(0.34, (k) => { m.visible = k < 0.25 || (k > 0.36 && k < 0.7); (m.material as THREE.MeshBasicMaterial).opacity = 1 - k; }, () => this.drop(m));
+    }
+    this.flash(p.x, p.y + 3, p.z, '#bcd2ff', 260, 0.35); this.particles.burst({ x: p.x, y: p.y + 0.4, z: p.z, n: 60, color: '#a9c8ff', color2: '#ffffff', speed: 9, size: 0.3, life: 0.5, gravity: 9 }); this.shockwave(p.x, p.y - 0.8, p.z, 3.4, '#a9c8ff', 0.4);
+  }
+  frostNova(x: number, y: number, z: number, r: number) {
+    this.shockwave(x, y, z, r, '#9be8ff', 0.5); this.particles.burst({ x, y: y + 0.4, z, n: 90, color: '#8fe3ff', color2: '#ffffff', speed: r * 2.1, ring: true, size: 0.4, life: 0.6, gravity: 0, drag: 2.6 }); this.flash(x, y + 1, z, '#8fe3ff', 90, 0.4);
+    // Ice shards rise out of the ground
+    const g = new THREE.ConeGeometry(0.24, 1.5, 4), im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: '#bfeeff', emissive: '#3f9fd0', transparent: true, opacity: 0.86, flatShading: true }), 30), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const spots = Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * TAU + Math.random() * 0.2, d = r * (0.35 + (i % 3) * 0.29); return { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, a, d: d / r, s: 0.6 + Math.random() * 0.8 }; }); im.frustumCulled = false; this.group.add(im);
+    this.add(1.5, (k) => { spots.forEach((s, i) => { const u = Math.min(1, Math.max(0, (k * 1.5 - s.d * 0.25) / 0.12)), f = 1 - Math.max(0, (k - 0.7) / 0.3); q.setFromEuler(e.set(Math.cos(s.a) * 0.45, 0, -Math.sin(s.a) * 0.45)); im.setMatrixAt(i, mt.compose(new THREE.Vector3(s.x, heightAt(s.x, s.z) - 0.6 + u * 1.1 * f, s.z), q, new THREE.Vector3(s.s, s.s * u, s.s))); }); im.instanceMatrix.needsUpdate = true; }, () => { this.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
+  }
+  consecration(x: number, y: number, z: number, r: number, life: number) { this.decal('circle', x, z, r, 0, 0, y, '#ffcf55', life, 1); this.shockwave(x, y, z, r, '#ffe08a', 0.5); this.add(life, (_k, dt) => { if (Math.random() < dt * 34 * this.particles.density) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * r; this.particles.emit(x + Math.sin(a) * d, y + 0.15, z + Math.cos(a) * d, 0, 1.6 + Math.random(), 0, 1, 0.78, 0.3, 0.3, 1); } }); }
+  column(id: string | number, color: string, color2: string, life = 0.9) {
+    const g = new THREE.CylinderGeometry(0.55, 0.95, 4.2, 24, 8, true).translate(0, 2.1, 0), h = g.attributes.position, fade = new Float32Array(h.count * 3); for (let i = 0; i < h.count; i++) fade.fill((1 - h.getY(i) / 4.2) ** 1.8, i * 3, i * 3 + 3);
+    g.setAttribute('color', new THREE.BufferAttribute(fade, 3)); const beam = this.glow(color, 0.4); beam.vertexColors = true; const m = this.mesh(g, beam); const p0 = this.locate(id, 0); if (p0) { m.position.copy(p0); this.shockwave(p0.x, p0.y, p0.z, 2.2, color, 0.5); this.flash(p0.x, p0.y + 1.5, p0.z, color, 40, 0.5); }
+    this.add(life, (k, dt) => { const p = this.locate(id, 0); if (p) { m.position.copy(p); for (let i = 0; i < 90 * dt * this.particles.density; i++) { const a = Math.random() * TAU, c = new THREE.Color(Math.random() < 0.5 ? color : color2); this.particles.emit(p.x + Math.sin(a) * 0.75, p.y + Math.random() * 0.8, p.z + Math.cos(a) * 0.75, 0, 2.6 + Math.random() * 1.6, 0, c.r, c.g, c.b, 0.24, 0.8); } } const s = 1 - k * 0.5; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.3; }, () => this.drop(m));
+  }
+  update(dt: number, viewHeight: number) {
+    this.time += dt; this.particles.setScale(viewHeight * 0.9);
+    for (let i = this.active.length - 1; i >= 0; i--) { const a = this.active[i]; a.t += dt; if (a.t >= a.life) { this.active.splice(i, 1); a.update(1, dt); a.end(); } else a.update(a.t / a.life, dt); }
+    this.particles.update(dt);
+  }
+  clear() { for (const a of this.active) a.end(); this.active = []; this.telegraphs.clear(); }
+}
+
+/** Soft glowing bubble used by Divine Shield and Arcane Shield. */
+export function shieldMesh() {
+  const u = { color: { value: new THREE.Color() }, uTime: { value: 0 }, power: { value: 0 } };
+  const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 3), new THREE.ShaderMaterial({
+    uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec3 vN, vV, vO; void main(){ vO = position; vec4 m = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
+    fragmentShader: 'varying vec3 vN, vV, vO; uniform vec3 color; uniform float uTime, power; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.4); vec2 g = vec2(atan(vO.x, vO.z) * 4.0, vO.y * 4.0); g.x += mod(floor(g.y), 2.0) * 0.5; vec2 c = abs(fract(g) - 0.5); float hex = smoothstep(0.42, 0.5, max(c.x, c.y)); float a = f * 1.1 + hex * 0.22 + 0.05 + 0.12 * smoothstep(0.1, 0.0, abs(fract(vO.y * 0.4 - uTime * 0.5) - 0.5)); gl_FragColor = vec4(color, a * power);\n#include <colorspace_fragment>\n}',
+  }));
+  m.renderOrder = 4; m.visible = false; m.scale.y = 1.12;
+  return { mesh: m, update(dt: number, kind: 'none' | 'divine' | 'arcane') { u.uTime.value += dt; const on = kind !== 'none'; if (on) u.color.value.set(kind === 'divine' ? '#ffce55' : '#a06bff'); u.power.value += ((on ? 1 : 0) - u.power.value) * Math.min(1, dt * 9); m.visible = u.power.value > 0.02; m.rotation.y += dt * 0.5; } };
+}
+/** Ground ring under the selected target. */
+export function selectionRing() {
+  const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.frustumCulled = false; m.renderOrder = 3; m.visible = false;
+  let last = '';
+  return { mesh: m, update(x: number, y: number, z: number, r: number, color: string, show: boolean) { m.visible = show; if (!show) return; const k = `${x.toFixed(2)},${z.toFixed(2)},${r}`; if (k !== last) { last = k; m.geometry.dispose(); m.geometry = groundGeometry('circle', x, z, r, 0, 0, y, 0.86); } m.material.color.set(color); } };
+}

@@ -1,0 +1,42 @@
+import * as THREE from 'three';
+import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, dist2, ENEMIES, INTERACT_RANGE, type SelfState } from '@echoes/shared';
+import type { Hint } from '../../stores/game';
+import type { EntityViews } from '../enemies/EntityViews';
+import type { Props } from '../world/Props';
+
+export type Pick = { kind: 'enemy'; id: number } | Hint;
+const ray = new THREE.Ray(), p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), q = new THREE.Vector3();
+const caster = new THREE.Raycaster();
+
+/** Everything a click can land on, tested as upright capsules so thin targets stay easy to hit. */
+function* candidates(views: EntityViews, props: Props, self: SelfState | null): Generator<{ pick: Pick; x: number; y: number; z: number; h: number; r: number }> {
+  for (const v of views.enemies.values()) {
+    const d = ENEMIES[v.snap.type]; if (!v.rig.root.visible) continue;
+    if (v.snap.state !== 'dead') yield { pick: { kind: 'enemy', id: v.snap.id }, x: v.x, y: v.y, z: v.z, h: d.height, r: d.radius + 0.3 };
+    else if (self?.lootable.includes(v.snap.id)) yield { pick: { kind: 'corpse', id: String(v.snap.id), label: `Loot ${d.name}` }, x: v.x, y: v.y, z: v.z, h: 0.7, r: d.radius + 0.75 };
+  }
+  for (const n of props.npcs) yield { pick: { kind: 'npc', id: n.def.id, label: `Talk to ${n.def.name}` }, x: n.def.x, y: n.y, z: n.def.z, h: 1.9, r: 0.65 };
+  for (const c of CHESTS) { const left = self?.save.chests[c.id]; if (!left || left.length) yield { pick: { kind: 'chest', id: c.id, label: `Open ${c.name}` }, x: c.x, y: 0, z: c.z, h: 0.9, r: 0.8 }; }
+  for (let i = 0; i < CRATES.length; i++) if (props.crateVisible(i, self)) yield { pick: { kind: 'crate', id: String(i), label: 'Take supply crate' }, x: CRATES[i].x, y: 0, z: CRATES[i].z, h: 0.9, r: 0.75 };
+  const q5 = self?.save.quests.q5; if (q5?.status === 'active' && q5.progress[2] < 1) yield { pick: { kind: 'artifact', id: '0', label: 'Take the Heart of the Eternal' }, x: ALTAR.x, y: CRYPT_FLOOR + 1, z: ALTAR.z, h: 1.6, r: 1 };
+}
+
+export function pickAt(cam: THREE.Camera, nx: number, ny: number, views: EntityViews, props: Props, self: SelfState | null, ground: (x: number, z: number) => number): Pick | null {
+  caster.setFromCamera(new THREE.Vector2(nx, ny), cam); ray.copy(caster.ray); let best: Pick | null = null, near = 70;
+  for (const c of candidates(views, props, self)) {
+    const y = c.y || ground(c.x, c.z); a.set(c.x, y + 0.15, c.z); b.set(c.x, y + c.h, c.z); const d = Math.sqrt(Math.max(0, ray.distanceSqToSegment(a, b, p, q))), t = p.distanceTo(ray.origin);
+    if (d < c.r && t < near) { near = t; best = c.pick; }
+  }
+  return best;
+}
+/** The closest thing E would act on. */
+export function nearest(pos: THREE.Vector3, views: EntityViews, props: Props, self: SelfState | null): Hint | null {
+  let best: Hint | null = null, near = INTERACT_RANGE;
+  for (const c of candidates(views, props, self)) { if (c.pick.kind === 'enemy') continue; const d = dist2(pos.x, pos.z, c.x, c.z) - (c.pick.kind === 'corpse' ? 0.5 : 0); if (d < near) { near = d; best = c.pick; } }
+  return best;
+}
+export function cycleTarget(pos: THREE.Vector3, yaw: number, views: EntityViews, current: number | null): number | null {
+  const list = [...views.enemies.values()].filter((v) => v.snap.state !== 'dead' && v.rig.root.visible && dist2(pos.x, pos.z, v.x, v.z) < 36 && Math.abs(v.y - pos.y) < 7)
+    .map((v) => { const d = dist2(pos.x, pos.z, v.x, v.z), ang = Math.abs(((Math.atan2(v.x - pos.x, v.z - pos.z) - yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI); return { id: v.snap.id, s: d + ang * 9 + (v.snap.type === 'dummy' ? 6 : 0) - (v.snap.state === 'chase' || v.snap.state === 'windup' ? 14 : 0) }; }).sort((m, n) => m.s - n.s);
+  if (!list.length) return null; const i = list.findIndex((l) => l.id === current); return list[(i + 1) % Math.min(list.length, 6)]?.id ?? list[0].id;
+}

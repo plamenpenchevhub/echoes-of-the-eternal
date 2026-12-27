@@ -1,0 +1,56 @@
+# Architecture
+
+## One simulation, two homes
+
+`GameSim` (`shared/src/sim/GameSim.ts`) holds every player and enemy, and is the only code that changes
+health, inventory, gold or quests. It has no browser or Node dependencies.
+
+```
+             Command                          Command (Socket.IO)
+ Engine ───────────────▶ LocalTransport   Engine ───────────────▶ gateway ─▶ Realm
+   ▲       Frame           └ GameSim         ▲        Frame                   └ GameSim
+   └─────────────────────────┘               └───────────────────────────────────┘
+          solo play                                   online play
+```
+
+A `Command` is a request ("use ability", "equip slot 3"). A `Frame` carries a snapshot of nearby players and
+enemies, your private state when it changed, and events for effects and sound. The engine does not know which
+transport it has, so solo and online play share all of their code.
+
+## Where things live
+
+| Area | Code |
+| --- | --- |
+| Core loop, input | `client/src/game/core` |
+| Rendering, sky, materials, quality presets, name plates | `client/src/game/render` |
+| World building | `client/src/game/world`, shape and colliders in `shared/src/world` |
+| Character controller, camera, rigs, animation | `client/src/game/characters`, `client/src/game/physics` (Rapier) |
+| Combat rules / effects and targeting | `shared/src/sim/combat.ts` / `client/src/game/combat` |
+| Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |
+| Quests, inventory, character stats | `shared/src/sim`, numbers and texts in `shared/src/data` |
+| Interface | `client/src/components`, `client/src/stores`, `client/src/styles` |
+| Sound | `client/src/game/audio` |
+| Local saves / database | `client/src/game/persistence` / `server/src/database` |
+
+## Adding content
+
+- **Item:** add it to `shared/src/data/items.ts`, then to a shop, chest, quest or loot table.
+- **Quest:** add it to `shared/src/data/quests.ts`. The journal, tracker, markers and dialogue read from there.
+- **Enemy placement:** `SPAWNS` in `shared/src/data/enemies.ts`. `npm test` fails if a spawn is inside a wall.
+- **Building or tree:** `shared/src/world/layout.ts` places it and gives it a collider. `Buildings.ts` draws it.
+
+## Performance
+
+Trees, rocks and grass are instanced in patches. Buildings are merged into tiles. Each character is one mesh.
+The crypt is only drawn near the graveyard. Scenery between the camera and the player dissolves. The interface
+updates ten times a second, not every frame. A typical High view is 30 to 330 draw calls.
+
+Nearly all frame time is pixel work, so that is where the savings are. `AutoQuality.ts` moves along a list of presets and
+resolutions to hold the frame rate. `Post.ts` does glow at quarter size and everything else in one full-size pass. Low works
+out light per corner instead of per pixel. Each preset has a cap on the number of pixels, so big screens cost no more.
+
+Lowest is for old graphics hardware such as Intel HD 4000. A player's graphics test on that chip showed that
+its speed follows the number of corners, not the size of the picture. So `Lite.ts` derives a light version of every model: small
+parts dropped, corners shared, colour in four bytes, flat shading per pixel. `LiteWorld.ts` builds the scenery from those, with an
+even lighter copy for distant squares. Lower steps of Auto also shorten the view. Low and Lowest pass bones as uniforms instead of a texture. `GraphicsTest.ts` times the real game with
+one part left out at a time, for computers we cannot test on.

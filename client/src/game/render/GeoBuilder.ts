@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+
+export interface PartOpts {
+  /** 0 = lit normally, 1 = shines with its own colour. */
+  glow?: number;
+  /** Bone index, for skinned characters. */
+  bone?: number;
+  /** Brightness at the bottom of the part. The gradient gives surfaces a hand-painted look. */
+  shade?: number;
+  /** Random brightness per triangle. */
+  jitter?: number;
+  /** 0..1 how much wind moves the part. */
+  sway?: number;
+  /** Light the part as if it faced the sky. Keeps thin grass from turning black. */
+  up?: boolean;
+}
+type V3 = [number, number, number];
+const tmpC = new THREE.Color();
+const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
+
+/**
+ * Collects simple primitives into one flat-shaded, vertex-coloured mesh.
+ * Every model in the game is made with it, so a house or a character costs one draw call.
+ */
+export class GeoBuilder {
+  private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
+  private glow: number[] = []; private bone: number[] = []; private sway: number[] = [];
+  private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
+  private seed = 1; private parts: number[] = [];
+  defaults: PartOpts = {};
+
+  private rand() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+  get empty() { return this.pos.length === 0; }
+
+  push(x: number, y: number, z: number, ry = 0, s = 1, rx = 0, rz = 0) {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, s, s));
+    this.stack.push(this.stack[this.stack.length - 1].clone().multiply(m));
+    return this;
+  }
+  pop() { this.stack.pop(); return this; }
+
+  add(g: THREE.BufferGeometry, color: string | number, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], opts: PartOpts = {}) {
+    const o = { ...this.defaults, ...opts }; this.parts.push(this.pos.length / 3);
+    const src = g.index ? g.toNonIndexed() : g;
+    const at = src.getAttribute('position');
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(this.stack[this.stack.length - 1]);
+    src.computeBoundingBox();
+    const { min, max } = src.boundingBox!, h = max.y - min.y || 1;
+    const shade = o.shade ?? 0.72, jitter = o.jitter ?? 0.06;
+    tmpC.set(color);
+    for (let i = 0; i < at.count; i += 3) {
+      A.fromBufferAttribute(at, i); B.fromBufferAttribute(at, i + 1); C.fromBufferAttribute(at, i + 2);
+      const f = [A, B, C].map((v) => shade + (1 - shade) * ((v.y - min.y) / h));
+      A.applyMatrix4(m); B.applyMatrix4(m); C.applyMatrix4(m);
+      N.subVectors(C, B).cross(new THREE.Vector3().subVectors(A, B)).normalize();
+      const j = 1 + (this.rand() - 0.5) * 2 * jitter;
+      [A, B, C].forEach((v, k) => {
+        this.pos.push(v.x, v.y, v.z); if (o.up) this.nor.push(0, 1, 0); else this.nor.push(N.x, N.y, N.z);
+        const b = o.glow ? 1 : f[k] * j;
+        this.col.push(tmpC.r * b, tmpC.g * b, tmpC.b * b);
+        this.glow.push(o.glow ?? 0); this.bone.push(o.bone ?? 0); this.sway.push(o.sway ?? 0);
+      });
+    }
+    g.dispose();
+    return this;
+  }
+
+  box(w: number, h: number, d: number, color: string | number, p: V3, r?: V3, o?: PartOpts) { return this.add(new THREE.BoxGeometry(w, h, d), color, p, r, o); }
+  /** Box with a different size at the top, for tapered limbs, towers and plinths. */
+  taper(w: number, d: number, tw: number, td: number, h: number, color: string | number, p: V3, r?: V3, o?: PartOpts) {
+    const g = new THREE.BoxGeometry(1, h, 1), a = g.getAttribute('position');
+    for (let i = 0; i < a.count; i++) { const up = a.getY(i) > 0; a.setX(i, a.getX(i) * (up ? tw : w)); a.setZ(i, a.getZ(i) * (up ? td : d)); }
+    return this.add(g, color, p, r, o);
+  }
+  cyl(rt: number, rb: number, h: number, color: string | number, p: V3, r?: V3, o?: PartOpts, seg = 7) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg), color, p, r, o); }
+  cone(rad: number, h: number, color: string | number, p: V3, r?: V3, o?: PartOpts, seg = 6) { return this.add(new THREE.ConeGeometry(rad, h, seg), color, p, r, o); }
+  ball(rad: number, color: string | number, p: V3, scale: V3 = [1, 1, 1], o?: PartOpts, detail = 1, r?: V3) { return this.add(new THREE.IcosahedronGeometry(rad, detail).scale(...scale), color, p, r, o); }
+  ring(rad: number, tube: number, color: string | number, p: V3, r?: V3, o?: PartOpts, seg = 14) { return this.add(new THREE.TorusGeometry(rad, tube, 5, seg), color, p, r, o); }
+
+  /** Flat pointed arch, facing +z. Used for gothic windows and doors. */
+  arch(w: number, h: number, color: string | number, p: V3, r?: V3, o?: PartOpts, depth = 0.08) {
+    const s = new THREE.Shape(), y = h - w * 0.85;
+    s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(w / 2, y); s.quadraticCurveTo(w / 2, y + w * 0.5, 0, h); s.quadraticCurveTo(-w / 2, y + w * 0.5, -w / 2, y); s.closePath();
+    return this.add(new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 4 }), color, p, r, { shade: 1, ...o });
+  }
+
+  /** Steep roof with flared eaves and a ridge that overhangs at both gables. Ridge runs along z. */
+  roof(w: number, d: number, h: number, color: string, p: V3, over = 0.7, rows = 6, wallColor?: string) {
+    const lean = 0.5, pos: number[] = [], dark = new THREE.Color(color).multiplyScalar(0.78).getStyle();
+    const pt = (t: number): [number, number, number] => [(w / 2 + over) * (1 - t), h * Math.pow(t, 1.28), d / 2 + over * 0.7 + lean * t];
+    for (let i = 0; i < rows; i++) {
+      const strip: number[] = [], [x0, y0, z0] = pt(i / rows), [x1, y1, z1] = pt((i + 1) / rows), lift = 0.09;
+      for (const s of [-1, 1]) {
+        const quad = [[s * (x0 + 0.05), y0 + lift, z0], [s * (x0 + 0.05), y0 + lift, -z0], [s * x1, y1 + 0.02, -z1], [s * x1, y1 + 0.02, z1]];
+        const q = s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+        for (const k of q) strip.push(...quad[k]);
+        // Butt end of the shingle course
+        const e = [[s * (x0 + 0.05), y0 + lift, z0], [s * (x0 + 0.05), y0 + lift, -z0], [s * x0, y0 - 0.06, -z0], [s * x0, y0 - 0.06, z0]];
+        for (const k of s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) strip.push(...e[k]);
+        // Underside, so the overhang reads as solid from below
+        const u = [[s * x0, y0 - 0.1, z0], [s * x0, y0 - 0.1, -z0], [s * x1, y1 - 0.1, -z1], [s * x1, y1 - 0.1, z1]];
+        for (const k of s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) pos.push(...u[k]);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(strip, 3));
+      this.add(g, i % 2 ? color : dark, p, undefined, { shade: 0.85, jitter: 0.1 });
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    this.add(g, '#3a2a22', p, undefined, { shade: 0.9 });
+    if (wallColor) {
+      const gable: number[] = [];
+      for (const s of [1, -1]) for (let i = 0; i < rows; i++) {
+        const a = pt(i / rows), b = pt((i + 1) / rows), z = s * (d / 2), ax = Math.max(0, a[0] - over * (1 - i / rows)), bx = Math.max(0, b[0] - over * (1 - (i + 1) / rows));
+        const q = [[-ax, a[1], z], [ax, a[1], z], [bx, b[1], z], [-bx, b[1], z]];
+        for (const k of s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) gable.push(...q[k]);
+      }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gable, 3));
+      this.add(gg, wallColor, p, undefined, { shade: 0.9 });
+    }
+    // Ridge beam with a finial at each end
+    this.box(0.2, 0.2, d + over * 1.4 + lean * 2 + 0.3, '#2c2028', [p[0], p[1] + h + 0.05, p[2]]);
+    for (const s of [-1, 1]) this.cone(0.13, 0.8, '#2c2028', [p[0], p[1] + h + 0.4, p[2] + s * (d / 2 + over * 0.7 + lean)], undefined, undefined, 4);
+    return this;
+  }
+
+  /** Displaces shared corners the same way so facets stay closed. */
+  static wobble(g: THREE.BufferGeometry, amount: number, seed = 1) {
+    const a = g.getAttribute('position');
+    for (let i = 0; i < a.count; i++) {
+      const x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+      const n = (k: number) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + k * 11.13 + seed * 3.7) * 43758.5453; return (s - Math.floor(s) - 0.5) * 2 * amount; };
+      a.setXYZ(i, x + n(1), y + n(2), z + n(3));
+    }
+    return g;
+  }
+
+  build(skinned = false): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('glow', new THREE.Float32BufferAttribute(this.glow, 1));
+    g.userData.parts = this.parts;
+    if (skinned) {
+      const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    } else if (this.sway.some((v) => v > 0)) g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sway, 1));
+    return g;
+  }
+}
