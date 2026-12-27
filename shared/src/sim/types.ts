@@ -6,7 +6,7 @@ import type { ClassId, RaceId } from '../data/progression';
 import type { QuestId } from '../data/quests';
 
 /* ---------- Persistent data ---------- */
-export interface Appearance { skin: number; hair: number; hairStyle: number }
+export interface Appearance { skin: number; hair: number; hairStyle: number; /** Characters made before this choice existed have none, and are male. */ female?: boolean }
 export interface QuestState { status: 'active' | 'ready' | 'done'; progress: number[] }
 export interface CharacterSave {
   version: 1;

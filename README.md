@@ -56,7 +56,7 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 ## What is in the game
 
 - **World.** Hollowmere with its square, smithy, inn and chapel; the Gloamwood; Ashfang bandit camp; a lake; the ruins of Vael; a graveyard; and the crypt. One seamless map with a day and night cycle, and six hidden chests.
-- **Races.** Human (more experience), Vargr (wolf-blooded, hits wounded enemies harder) and Upir (pale and undying, heals from the damage it deals). Each has its own model, colours and starting attributes.
+- **Races.** Human (more experience), Vargr (wolf-blooded, hits wounded enemies harder) and Upir (pale and undying, heals from the damage it deals). Each can be male or female and has its own model, hairstyles, colours and starting attributes.
 - **Classes.** Templar (sword and shield), Arcanist (spells), Ranger (bow, poison and roots) and Reaver (great axe, bleeding and self-healing). Any race can be any class.
 - **Progression.** Five abilities per class, unlocked between levels 1 and 4. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
 - **Enemies.** Forest Wolf, Corrupted Bandit, Skeleton Warrior, Undead Archer, three named champions, and two bosses with phases. Attacks are telegraphed on the ground and can be dodged.
@@ -94,6 +94,7 @@ All seven planned phases are in place.
 - In Chromium on an earlier version, with real key and mouse events, for the Templar and Arcanist: character creation, movement, camera, the five chapter-one quests, looting, equipping, skills, shop, the boss, saving, reloading, death and respawn, with no console errors.
 - In two Chromium windows on one server, a Vargr Ranger and an Upir Reaver joining and seeing each other. On an earlier version, in two Chromium windows on one server: seeing each other move, chat, shared damage, a server shutdown, and resuming.
 - With the new models, in Chromium: village, forest, camp, graveyard, crypt and boss scenes at High, most of them also at Low and Lowest, plus creating a character, entering the world and opening the character screen. No console errors.
+- Male and female characters of every race in still pictures, and an Upir woman created, played, saved and reloaded in Chromium. Saves from before the choice load as male.
 
 **Not tested**
 

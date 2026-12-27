@@ -32,7 +32,7 @@ export function attachGateway(http: HttpServer, db: Database, auth: Auth, realm:
     socket.on('createCharacter', (d, ack) => reply(ack, () => {
       const a = need(), name = typeof d?.name === 'string' ? d.name.trim() : ''; if (!NAME_PATTERN.test(name)) throw new AuthError('Use 3 to 16 letters. Spaces, hyphens and apostrophes are fine inside the name.');
       if (!Object.hasOwn(CLASSES, String(d.cls))) throw new AuthError('Unknown class.'); const race = d.race ?? 'human'; if (!Object.hasOwn(RACES, String(race))) throw new AuthError('Unknown race.'); if (db.nameTaken(name)) throw new AuthError('That name is taken.'); if (db.characters(a.id).length >= MAX_CHARACTERS) throw new AuthError(`You can have ${MAX_CHARACTERS} characters.`);
-      const n = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 10 ? (v as number) : 0), look: Appearance = { skin: n(d.appearance?.skin), hair: n(d.appearance?.hair), hairStyle: n(d.appearance?.hairStyle) }, save = createCharacter(randomUUID(), name, d.cls, look, race);
+      const n = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < 10 ? (v as number) : 0), look: Appearance = { skin: n(d.appearance?.skin), hair: n(d.appearance?.hair), hairStyle: n(d.appearance?.hairStyle), female: d.appearance?.female === true }, save = createCharacter(randomUUID(), name, d.cls, look, race);
       db.insertCharacter(a.id, save); return summarize(save);
     }));
     socket.on('deleteCharacter', (d, ack) => reply(ack, () => { const a = need(), id = String(d?.id); if (realm.has(id)) throw new AuthError('That character is in the world right now.'); db.deleteCharacter(a.id, id); return null; }));

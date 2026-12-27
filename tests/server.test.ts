@@ -23,7 +23,7 @@ test('two players share one world, and progress survives a restart', { timeout: 
   await assert.rejects(ask((k) => a.emit('characters', k)), /Sign in first/);
   await ask((k) => a.emit('register', { name: 'alice', password: 'secret-1' }, k)); await ask((k) => b.emit('register', { name: 'bob', password: 'secret-2' }, k));
   await assert.rejects(ask((k) => b.emit('login', { name: 'alice', password: 'wrong-pass' }, k)), /Wrong account/);
-  const look = { skin: 1, hair: 2, hairStyle: 1 }, ca = await ask<{ id: string }>((k) => a.emit('createCharacter', { name: 'Alys', cls: 'templar', appearance: look }, k)), cb = await ask<{ id: string }>((k) => b.emit('createCharacter', { name: 'Borin', cls: 'arcanist', appearance: look }, k));
+  const look = { skin: 1, hair: 2, hairStyle: 4, female: true }, ca = await ask<{ id: string }>((k) => a.emit('createCharacter', { name: 'Alys', cls: 'templar', appearance: look }, k)), cb = await ask<{ id: string }>((k) => b.emit('createCharacter', { name: 'Borin', cls: 'arcanist', appearance: look }, k));
   await assert.rejects(ask((k) => b.emit('createCharacter', { name: 'alys', cls: 'templar', appearance: look }, k)), /taken/); await assert.rejects(ask((k) => b.emit('enter', { id: ca.id }, k)), /does not exist/);
   await ask((k) => b.emit('createCharacter', { name: 'Ulfa', cls: 'ranger', race: 'vargr', appearance: look }, k)); const ulfa = (await ask<{ name: string; race: string; cls: string }[]>((k) => b.emit('characters', k))).find((c) => c.name === 'Ulfa')!; assert.deepEqual([ulfa.race, ulfa.cls], ['vargr', 'ranger']);
   await assert.rejects(ask((k) => b.emit('createCharacter', { name: 'Ogg', cls: 'reaver', race: 'ogre' as 'human', appearance: look }, k)));
