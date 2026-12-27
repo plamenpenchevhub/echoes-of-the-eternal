@@ -49,6 +49,9 @@ function extend(m: THREE.MeshLambertMaterial, e: Extra) {
         float hash31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
       .replace('#include <clipping_planes_fragment>', e.character || lighting.plain ? '#include <clipping_planes_fragment>' : `#include <clipping_planes_fragment>
         { float near = smoothstep(uReach - 1.6, uReach - 2.4, vViewPosition.z), rr = mix(0.5, 1.7, clamp(vViewPosition.z / max(uReach, 0.1), 0.0, 1.0)), hole = near * smoothstep(rr, rr * 0.6, length(vViewPosition.xy));
+${e.sway ? `
+          // Tree crowns between the camera and the player open much wider, or they would fill the whole picture
+          float over = dot(vec3(-vViewPosition.xy, uReach - vViewPosition.z), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wide = mix(2.4, 5.0, clamp(vViewPosition.z / max(uReach, 0.1), 0.0, 1.0)); hole = max(hole, 1.1 * near * smoothstep(0.1, 0.9, over) * smoothstep(wide, wide * 0.6, length(vViewPosition.xy)));` : ''}
           if (hole > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hole * 0.94) discard; }`)
       .replace('#include <normal_fragment_begin>', e.sway ? THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0') : '#include <normal_fragment_begin>')
       .replace('#include <map_fragment>', e.character ? '#ifdef USE_MAP\ndiffuseColor.rgb *= texture2D(map, vMapUv).rgb * 2.0;\n#endif' : '#include <map_fragment>')
@@ -75,6 +78,8 @@ function extend(m: THREE.MeshLambertMaterial, e: Extra) {
   return m;
 }
 
+/** Lets go of the graphics memory these materials hold in a world that closes. They work again in the next one. */
+export function releaseMaterials() { worldMaterial.dispose(); foliageMaterial.dispose(); heroPainting.dispose(); }
 export const worldMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true }), {});
 export const foliageMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: true });
 export const characterMaterial = () => extend(new THREE.MeshLambertMaterial({ vertexColors: true, map: heroPainting }), { character: true }) as CharacterMaterial;

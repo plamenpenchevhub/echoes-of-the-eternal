@@ -49,7 +49,7 @@ const ABILITY_ART: Record<AbilityId, { bg: [string, string]; art: ReactNode }> =
   cleave: { bg: ['#d86a4a', '#341420'], art: <><path d="M6 44C10 16 38 2 58 14 42 14 22 24 18 50z" fill="#fff0e0" /><path d="M14 54c4-20 20-32 42-32" stroke="#ffb08a" strokeWidth="4" fill="none" strokeLinecap="round" /><path d="M30 60l12-20" stroke="#5a3d2a" strokeWidth="6" strokeLinecap="round" /><path d="M36 40c4-8 14-8 20-2-4 8-12 10-18 8z" fill="#e8e2e6" /></> },
   rend: { bg: ['#c22a3a', '#2a0c18'], art: <><path d="M10 6c10 14 12 32 8 52 10-18 10-38-8-52zM28 4c10 16 12 34 8 56 10-20 10-42-8-56zM46 6c10 14 12 32 8 52 10-18 10-38-8-52z" fill="#ffd9d0" /><path d="M20 46c4 5 6 7 6 10a5 5 0 01-10 0c0-3 1-5 4-10z" fill="#ff5a5a" /></> },
   blood_howl: { bg: ['#e05a3a', '#3a0f1a'], art: <><path d="M8 58l4-24 10-8 6-16 8 12 18 4-8 8-12 2 2 6 10 2-14 6-4 8z" fill="#2a1018" /><path d="M8 58l4-24 10-8 6-16 8 12 18 4" stroke="#ffd0b0" strokeWidth="3" fill="none" /><path d="M46 38c5 3 5 10 0 13M53 33c9 6 9 18 0 24" stroke="#ffe2c0" strokeWidth="4" fill="none" strokeLinecap="round" /></> },
-  crimson_feast: { bg: ['#a81f3a', '#1c0812'], art: <><path d="M8 18c14-8 34-8 48 0-2 8-6 12-10 13l-5 12-5-11h-8l-5 11-5-12c-4-1-8-5-10-13z" fill="#fff2ea" /><path d="M14 20c12-5 24-5 36 0" stroke="#7a1428" strokeWidth="3" fill="none" /><path d="M23 44c5 6 7 8 7 12a6.500 6.500 0 01-13 0c0-4 2-6 6-12zM42 40c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z" fill="#ff4a5a" /></> },
+  crimson_feast: { bg: ['#a81f3a', '#1c0812'], art: <><path d="M8 18c14-8 34-8 48 0-2 8-6 12-10 13l-5 12-5-11h-8l-5 11-5-12c-4-1-8-5-10-13z" fill="#fff2ea" /><path d="M14 20c12-5 24-5 36 0" stroke="#7a1428" strokeWidth="3" fill="none" /><path d="M23 44c5 6 7 8 7 12a6.5 6.5 0 01-13 0c0-4 2-6 6-12zM42 40c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z" fill="#ff4a5a" /></> },
   whirlwind: { bg: ['#c98a7a', '#2a1428'], art: <g fill="none" strokeLinecap="round"><path d="M54 26C48 8 22 4 12 20" stroke="#fff0e8" strokeWidth="6" /><path d="M10 38c6 18 32 22 42 6" stroke="#fff0e8" strokeWidth="6" /><path d="M4 14l8 8 9-7M60 50l-8-8-9 7" stroke="#fff0e8" strokeWidth="5" /><circle cx="32" cy="32" r="8" stroke="#ff7a5a" strokeWidth="5" /></g> },
 };
 
@@ -61,6 +61,17 @@ export function AbilityIcon({ id }: { id: AbilityId }) {
   const a = ABILITY_ART[id], g = useId();
   return <svg viewBox="0 0 64 64" className="icon" aria-hidden><defs><radialGradient id={g} cx=".4" cy=".3" r=".9"><stop offset="0" stopColor={a.bg[0]} /><stop offset="1" stopColor={a.bg[1]} /></radialGradient></defs><rect width="64" height="64" fill={`url(#${g})`} /><g transform="translate(3 3) scale(.9)">{a.art}</g></svg>;
 }
+/** A figure rolling under a blow. */
+export const DodgeIcon = () => <svg viewBox="0 0 64 64" className="icon" aria-hidden><rect width="64" height="64" fill="#20364a" /><circle cx="26" cy="20" r="40" fill="#3f6d86" opacity=".55" /><g fill="none" stroke="#e6f6ff" strokeLinecap="round" strokeLinejoin="round"><path d="M44 20a17 17 0 10 5 15" strokeWidth="6" /><path d="M50 12l-3 12-11-4z" fill="#e6f6ff" strokeWidth="3" /><path d="M6 50h16M12 57h22" stroke="#9fd6ee" strokeWidth="4" /></g><circle cx="33" cy="34" r="5" fill="#ffe3a0" /></svg>;
+const MENU_ART: Record<string, ReactNode> = {
+  character: <><path d="M6 14c0-7 2.5-10 6-10s6 3 6 10v4l-3 2v-6H9v6l-3-2z" /><path d="M12 4v10M8 10.500h8" /></>,
+  path: <><path d="M12 21V9M12 15L6 10M12 12l6-5M6 10V5M18 7V3" /><circle cx="12" cy="6" r="2.2" /></>,
+  inventory: <><path d="M5 10h14l1 10H4z" /><path d="M8 10c0-4 1.5-6 4-6s4 2 4 6M5 14h14M12 13v3" /></>,
+  journal: <><path d="M12 6C9 4 6 4 3.5 5v13c2.5-1 5.5-1 8.5 1 3-2 6-2 8.5-1V5C18 4 15 4 12 6zM12 6v13" /><path d="M6 9h3M6 12h3M15 9h3M15 12h3" /></>,
+  map: <><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" /></>,
+  settings: <><circle cx="12" cy="12" r="3.2" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.600l2.2 2.200M16.2 16.200l2.2 2.200M18.4 5.600l-2.2 2.200M7.8 16.200l-2.2 2.2" /></>,
+};
+export const MenuIcon = ({ id }: { id: string }) => <svg viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{MENU_ART[id]}</svg>;
 export const Coin = () => <svg viewBox="0 0 20 20" className="coin" aria-label="gold"><circle cx="10" cy="10" r="8.5" fill="#e8b13a" stroke="#7a4f12" strokeWidth="1.5" /><path d="M10 5l3 5-3 5-3-5z" fill="#fff0b0" /></svg>;
 const EMPTY: Record<string, ReactNode> = { head: ITEM_SHAPES.helm('#3a3144', '#4b4056'), shoulders: ITEM_SHAPES.pauldron('#3a3144', '#4b4056'), chest: ITEM_SHAPES.chest('#3a3144', '#4b4056'), hands: ITEM_SHAPES.gloves('#3a3144', '#4b4056'), legs: ITEM_SHAPES.legs('#3a3144', '#4b4056'), feet: ITEM_SHAPES.boots('#3a3144', '#4b4056'), mainhand: ITEM_SHAPES.sword('#3a3144', '#4b4056'), offhand: ITEM_SHAPES.shield('#3a3144', '#4b4056'), amulet: ITEM_SHAPES.amulet('#3a3144', '#4b4056'), ring: ITEM_SHAPES.ring('#3a3144', '#4b4056') };
 export const EmptySlot = ({ slot }: { slot: string }) => <svg viewBox="0 0 64 64" className="icon" aria-hidden><g transform="translate(9 9) scale(.72)">{EMPTY[slot]}</g></svg>;

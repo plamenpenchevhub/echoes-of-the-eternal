@@ -1,0 +1,65 @@
+import { ABILITIES, CLASS_ABILITIES, ECHO_POWER, echoRankOf, ENEMIES, ITEMS, openTalentTiers, POWER_KEYS, powerSlots, tune, type AbilityId, type PowerId } from '@echoes/shared';
+import { useRef, type ReactNode, type RefObject } from 'react';
+import { audio } from '../game/audio/Audio';
+import { bridge, useGame, type WindowId } from '../stores/game';
+import { useFrame, useSteady } from './hooks';
+import { AbilityIcon, DodgeIcon, ItemIcon, MenuIcon } from './Icons';
+import { pathTodo } from './Path';
+import { PowerIcon } from './PathIcons';
+import { AbilityTip, ItemTip, PowerTip, tip } from './Tooltip';
+
+export function CastBar() {
+  const cast = useGame((s) => s.me?.cast), bar = useRef<HTMLElement>(null); useFrame(() => { if (cast && bar.current) bar.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (bridge.now() - cast.t0) / (cast.t1 - cast.t0)))})`; });
+  if (!cast) return null; const a = ABILITIES[cast.id]; return <div className="cast bar"><i ref={bar as RefObject<HTMLElement>} /><span>{a.name}</span></div>;
+}
+
+/** Shade, seconds and a short flash when something is ready again. Abilities also show the pause that follows every ability. */
+function Cooldown({ id, pause = false }: { id: AbilityId | PowerId | 'potion' | 'dodge'; pause?: boolean }) {
+  const shade = useRef<HTMLDivElement>(null), num = useRef<HTMLSpanElement>(null), busy = useRef(false);
+  useFrame(() => {
+    const el = shade.current, n = num.current, self = useGame.getState().self; if (!el || !n || !self) return;
+    const now = bridge.now(), cd = self.cooldowns[id], long = cd ? cd.t1 - cd.t0 : 1, left = cd ? Math.max(0, cd.t1 - now) : 0, wait = pause ? Math.max(0, self.gcd - now) : 0, short = wait > left, f = Math.min(1, short ? wait / 0.5 : left / long);
+    if (f > 0) { el.style.setProperty('--cd', `${f * 360}deg`); el.classList.toggle('pause', short); } if (el.hidden !== f <= 0) el.hidden = f <= 0;
+    if (busy.current && !left && long > 1.6) { const key = el.parentElement!; key.classList.remove('ready-now'); void key.offsetWidth; key.classList.add('ready-now'); } busy.current = left > 0;
+    const s = left > 0.05 && long > 1.6 ? (left < 3 ? left.toFixed(1) : String(Math.ceil(left))) : ''; if (n.textContent !== s) n.textContent = s;
+  });
+  return <><div className="cd" ref={shade} hidden /><span className="cd-num" ref={num} /></>;
+}
+
+/** Tints the keys of everything that cannot reach the target from here. */
+function useReach(bar: RefObject<HTMLElement | null>) {
+  const n = useRef(0); useFrame(() => {
+    if (!bar.current || n.current++ % 6) return; const { target } = useGame.getState(), { x, z, enemies } = bridge.view, e = target && enemies.find((v) => v.id === target.id), d = e ? Math.hypot(e.x - x, e.z - z) - ENEMIES[e.type].radius : 0;
+    for (const b of bar.current.querySelectorAll<HTMLElement>('[data-range]')) b.classList.toggle('far', !!e && d > Number(b.dataset.range));
+  });
+}
+
+const MENU: { id: WindowId; key: string; name: string; text: string }[] = [
+  { id: 'character', key: 'C', name: 'Character', text: 'Equipment, statistics, skills and talents.' }, { id: 'path', key: 'P', name: 'Path', text: 'Runes, echoes, oaths and choices.' }, { id: 'inventory', key: 'I', name: 'Bag', text: 'Everything you carry.' },
+  { id: 'journal', key: 'J', name: 'Journal', text: 'Your quests and their rewards.' }, { id: 'map', key: 'M', name: 'Map', text: 'The whole region.' }, { id: 'settings', key: 'Esc', name: 'Menu', text: 'Settings, controls, and leaving the game.' },
+];
+export function MenuBar() {
+  const open = useGame((s) => s.windows), todo = useSteady((s) => { const v = s.self?.save; return { character: !!v && (v.skillPoints > 0 || openTalentTiers(v.level, v.talents).length > 0), path: !!v && Object.values(pathTodo(v)).some(Boolean) } as Partial<Record<WindowId, boolean>>; });
+  return <nav className="menu" aria-label="Game windows">{MENU.map((m) => <button key={m.id} aria-label={m.name} aria-pressed={!!open[m.id]} className={todo[m.id] ? 'has-points' : ''} onClick={() => { audio.ui(open[m.id] ? 'close' : 'open'); useGame.getState().toggle(m.id); }} {...tip(<><h4>{m.name}</h4><p>{m.text}</p>{todo[m.id] ? <p className="note">You have something to choose here.</p> : null}</>)}><MenuIcon id={m.id} /><kbd>{m.key}</kbd></button>)}</nav>;
+}
+
+function Experience() {
+  const x = useSteady((s) => s.self && { level: s.self.save.level, xp: s.self.save.xp, next: s.self.xpNext }); if (!x) return null;
+  return <div className="xp" {...tip(<><h4>Experience</h4><p>{x.next ? `${x.xp} of ${x.next} to level ${x.level + 1}` : 'You have reached the level cap.'}</p></>)}><i style={{ transform: `scaleX(${x.next ? x.xp / x.next : 1})` }} /><s /></div>;
+}
+
+const POTIONS = [['heal', 'health_potion', 'Health Potion'], ['mana', 'mana_potion', 'Mana Potion']] as const;
+export function ActionBar() {
+  const save = useSteady((s) => { const v = s.self?.save; return v && { ...v, xp: 0, hp: 0, mp: 0, gold: 0, quests: {}, bag: [], chests: {}, crates: [], updatedAt: 0, path: { ...v.path, growth: {}, favour: v.path.favour } } as typeof v; });
+  const on = useSteady((s) => ({ auto: !!s.self?.autoAttack, free: !!s.self?.boons.some((b) => b.id === 'road'), beast: !!s.self?.boons.some((b) => b.id === 'beast') }));
+  const count = useSteady((s) => POTIONS.map(([k]) => s.self?.save.bag.reduce((n, i) => n + (i && ITEMS[i.id][k] ? i.qty : 0), 0) ?? 0));
+  const abilities = save ? CLASS_ABILITIES[save.cls].map((a) => tune(save, a.id)) : [], powers = save ? powerSlots(save) : [];
+  const dry = useSteady((s) => { const mp = s.me?.mp ?? 0; return [abilities.map((a) => mp < a.mana && !on.free), powers.map((p) => !!p && mp < p.mana)]; });
+  const bar = useRef<HTMLDivElement>(null); useReach(bar); if (!save) return null;
+  const slot = (key: string, name: string, state: string, press: () => void, hint: ReactNode, inside: ReactNode, k: string | number, range?: number) => <button key={key} className={`slot ability ${state}`} data-range={range} onClick={press} aria-label={name} {...tip(hint)}>{inside}<kbd>{k}</kbd></button>;
+  return <div className="actions"><div className="slots" ref={bar}>
+    {slot('dodge', 'Dodge', 'dodge', () => bridge.dodge(), <><h4>Dodge</h4><p className="dim">Free</p><p>Roll in the direction you are moving. Nothing can hit you for a moment.</p></>, <><DodgeIcon /><Cooldown id="dodge" /></>, 'Q')}<span className="gap" />
+    {abilities.map((a, i) => { const locked = save.level < a.unlock; return slot(a.id, a.name, `${locked || on.beast ? 'locked' : dry[0][i] ? 'nomana' : ''} ${a.slot === 1 && on.auto ? 'auto' : ''}`, () => bridge.useAbility(a.slot), <AbilityTip id={a.id} />, <><AbilityIcon id={a.id} />{locked ? <span className="lock">Lv {a.unlock}</span> : <Cooldown id={a.id} pause />}{!locked && a.mana ? <small>{on.free ? 0 : a.mana}</small> : null}</>, a.slot, !locked && a.target === 'enemy' ? a.range : undefined); })}
+    {powers.some(Boolean) ? <span className="gap" /> : null}{powers.map((p, i) => { if (!p) return null; const e = i < 2 ? save.path.powers[i] : null; return slot(p.id, p.name, `power ${dry[1][i] ? 'nomana' : ''} ${i === 3 && on.beast ? 'auto' : ''}`, () => bridge.usePower(i), <PowerTip id={p.id} k={e ? ECHO_POWER[echoRankOf(save, e)] : 1} />, <><PowerIcon id={p.id} /><Cooldown id={p.id} pause />{p.mana ? <small>{p.mana}</small> : null}</>, POWER_KEYS[i], p.target === 'enemy' ? p.range : undefined); })}
+    <span className="gap" />{POTIONS.map(([k, id, name], i) => slot(k, name, count[i] ? '' : 'locked', () => bridge.usePotion(k), <ItemTip id={id} />, <><ItemIcon id={id} /><Cooldown id="potion" /><small>{count[i]}</small></>, 6 + i))}</div><Experience /></div>;
+}

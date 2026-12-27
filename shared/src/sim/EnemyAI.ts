@@ -57,6 +57,7 @@ export class EnemyAI {
   }
   cancel(e: Enemy) {
     for (const h of this.sim.hazards) if (h.source === e.id) this.sim.emit({ e: 'telegraphEnd', id: h.id, hit: false });
+    if (e.pending !== null) this.sim.emit({ e: 'telegraphEnd', id: e.pending, hit: false });
     this.sim.hazards = this.sim.hazards.filter((h) => h.source !== e.id);
     e.pending = null;
   }
@@ -173,7 +174,7 @@ export class EnemyAI {
     const yaw = Math.atan2(p.x - e.x, p.z - e.z);
     let wind = def.windup, kind: 'melee' | 'bow' | 'slam' | 'heavy' = 'melee';
     const cone = (r: number, arc: number, damage: number, visible: boolean, school: Hazard['school'] = 'physical') => this.hazard(e, { shape: 'cone', x: e.x, z: e.z, r, yaw, arc, damage, school, visible }, wind);
-    if (e.type === 'archer') { kind = 'bow'; e.yaw = yaw; this.sim.emit({ e: 'telegraph', id: this.nextHazard++, source: e.id, shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw, arc: 0.5, time: wind }); }
+    if (e.type === 'archer') { kind = 'bow'; e.yaw = yaw; e.pending = this.nextHazard++; this.sim.emit({ e: 'telegraph', id: e.pending, source: e.id, shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw, arc: 0.5, time: wind }); }
     else if (e.type === 'guardian') return this.guardianAttack(e, p, yaw);
     else if (e.type === 'king') return this.kingAttack(e, p, yaw);
     else if (e.champion && e.attackCount % 3 === 0) {
@@ -187,6 +188,7 @@ export class EnemyAI {
   }
 
   private loose(e: Enemy) {
+    if (e.pending !== null) { this.sim.emit({ e: 'telegraphEnd', id: e.pending, hit: false }); e.pending = null; }
     const sx = Math.sin(e.yaw), sz = Math.cos(e.yaw), speed = 20, len = 24;
     this.sim.arrows.push({ x: e.x + sx, y: e.y, z: e.z + sz, dx: sx * speed, dz: sz * speed, until: this.sim.time + len / speed, damage: e.damage, source: e.id });
     this.sim.emit({ e: 'projectile', kind: 'arrow', source: e.id, target: null, from: [e.x + sx, e.y + 1.4, e.z + sz], to: [e.x + sx * len, e.y + 1.2, e.z + sz * len], time: len / speed });

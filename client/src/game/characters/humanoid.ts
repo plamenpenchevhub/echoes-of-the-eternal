@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ITEMS, type Appearance, type ClassId, type NpcDef, type RaceId, type SlotId } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { joints, reshape, type Paint } from '../render/models';
-import { Rig, type BoneDef } from './Rig';
+import { type Body, Rig, type BoneDef } from './Rig';
 
 /** The order matches the bone numbers stored in the models. Keep in step with BONES in scripts/bake-heroes.mjs. */
 const PARENTS: Record<string, string | null> = { hips: null, spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', armR: 'spine', foreR: 'armR', legL: 'hips', shinL: 'legL', legR: 'hips', shinR: 'legR', weapon: 'foreR', shield: 'foreL', cape: 'spine', tail: 'hips' };
@@ -197,4 +197,4 @@ export function npcLook(n: NpcDef): Look {
     weapon: k.staff ? 'staff' : k.kind === 'smith' ? 'hammer' : k.kind === 'guard' ? 'spear' : 'none', weaponColor: k.staff ? '#6a4a34' : '#9aa3b2', weaponAccent: k.staff ? '#ffcf6a' : '#c9a24d',
   };
 }
-export const buildHumanoid = (l: Look) => new Rig(bonesOf(l), humanoidGeometry(l), 0.94);
+export const buildHumanoid = (l: Look, shared?: Body) => new Rig(bonesOf(l), shared ?? humanoidGeometry(l), 0.94);

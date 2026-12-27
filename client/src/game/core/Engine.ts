@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, CHAMPIONS, CLASS_ABILITIES, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, isNight, dayAt, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, POWERS, powerSlots, reshaped, RUNES, tune, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { ABILITIES, angleDiff, CHAMPIONS, CHESTS, CLASS_ABILITIES, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, isNight, LOOT_RANGE, dayAt, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, POWERS, powerSlots, reshaped, RUNES, tune, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
@@ -9,7 +9,7 @@ import { Effects, selectionRing } from '../combat/Effects';
 import { SCHOOL_COLOR } from '../combat/schools';
 import { Zones } from '../combat/Zones';
 import { cycleTarget, nearest, pickAt } from '../combat/Targeting';
-import { EntityViews } from '../enemies/EntityViews';
+import { EntityViews, type EnemyView } from '../enemies/EntityViews';
 import type { Transport } from '../network/Transport';
 import { Physics } from '../physics/Physics';
 import { AutoQuality, LOWEST, STEPS } from '../render/AutoQuality';
@@ -37,7 +37,7 @@ const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 export class Engine {
   private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
   private test: GraphicsTest | null = null; private hidden: () => THREE.Object3D[] = () => []; private drawing = true;
-  private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { slot: number; until: number } | null = null; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
+  private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { power: boolean; slot: number; until: number } | null = null; /** When the last ability was asked for, until the simulation reports its pause. */ private askedAt = -1; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
 
   constructor(private canvas: HTMLCanvasElement, private overlayRoot: HTMLElement, private net: Transport) {}
   private get ui() { return useGame.getState(); }
@@ -59,7 +59,7 @@ export class Engine {
     const onResize = () => { this.renderer.resize(); this.overlay.resize(this.canvas.clientWidth, this.canvas.clientHeight); }; window.addEventListener('resize', onResize); this.unsub.push(() => window.removeEventListener('resize', onResize)); onResize();
     this.input.onClick = (x, y) => this.click(x, y); this.input.onKey = (c) => this.key(c);
     this.net.onFrame = (f) => this.frame(f);
-    Object.assign(bridge, { testGraphics: () => this.testGraphics(), send: (c: Parameters<Transport['send']>[0]) => this.net.send(c), now: () => this.views.now, useAbility: (n: number) => this.ability(n), usePower: (n: number) => this.power(n), usePotion: (k: 'heal' | 'mana') => this.potion(k), interact: () => this.interact() });
+    Object.assign(bridge, { testGraphics: () => this.testGraphics(), send: (c: Parameters<Transport['send']>[0]) => this.net.send(c), now: () => this.views.now, useAbility: (n: number) => this.ability(n), dodge: () => this.input.tap('KeyQ'), usePower: (n: number) => this.power(n), usePotion: (k: 'heal' | 'mana') => this.potion(k), interact: () => this.interact() });
     await step('Entering the world', 0.95); this.net.update(0); this.renderer.gl.compile(scene, camera);
     useGame.setState({ softwareGraphics: this.renderer.info.software }); this.tick(1 / 60); if (s.auto) this.startAuto(); await step('Entering the world', 1);
   }
@@ -76,7 +76,9 @@ export class Engine {
   private applyLevel() {
     const q = this.renderer.quality, plain = this.renderer.level === 'lowest'; this.sky.setPlain(plain); this.water.setPlain(plain); this.plain = plain; if (plain && !this.lite) { this.lite = new LiteWorld(this.terrain, this.buildings, this.crypt, this.veg); this.renderer.scene.add(this.lite.group); } if (this.lite) this.lite.group.visible = plain; this.terrain.visible = this.buildings.visible = !plain; this.fx.flashLight.visible = !plain; this.sky.setShadows(q.shadows); this.veg.setDensity(q.grass); this.ambience.setLights(q.lights); this.fx.particles.density = q.particles;
   }
-  start() { this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const real = (t - this.last) / 1000, dt = Math.min(0.1, real); this.last = t; if (!this.test) this.auto?.tick(real); this.frames++; this.fpsT += real;
+  start() {
+    audio.setWorld(true); const hush = () => audio.suspend(document.hidden); document.addEventListener('visibilitychange', hush); this.unsub.push(() => { document.removeEventListener('visibilitychange', hush); audio.suspend(false); });
+    this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const real = (t - this.last) / 1000, dt = Math.min(0.1, real); this.last = t; if (!this.test) this.auto?.tick(real, !this.ui.self?.inCombat); this.frames++; this.fpsT += real;
     const a = performance.now(); this.tick(dt); const hide = this.hidden().filter((o) => o.visible); for (const o of hide) o.visible = false;
     const b = performance.now(); if (this.drawing) this.renderer.render(); const c = performance.now(); for (const o of hide) o.visible = true;
     this.test?.frame(real, b - a, c - b); }; this.raf = requestAnimationFrame(loop); }
@@ -114,19 +116,19 @@ export class Engine {
       const canDodge = (self?.cooldowns.dodge?.t1 ?? 0) <= this.views.now + 0.02;
       this.player.boost = self?.speed ?? 1; const ev = paused ? { jumped: false, dodged: false, landed: 0 } : this.player.update(gdt, this.input, this.cam.yaw, !dead, canDodge);
       const mine = this.views.players.get(this.net.playerId);
-      if (ev.jumped) { this.net.send({ c: 'jump' }); audio.jump(); } if (ev.landed > 5) { audio.footstep(this.surface(), 2); if (ev.landed > 14) this.cam.shake(0.12); }
+      if (ev.jumped) { this.net.send({ c: 'jump' }); audio.jump(); } if (ev.landed > 5) { audio.footstep(this.surface(), 2); this.fx.dust(this.player.pos.x, this.player.pos.y, this.player.pos.z, Math.min(26, 8 + ev.landed), 2.4); if (ev.landed > 14) this.cam.shake(0.12); }
       if (ev.dodged) { this.net.send({ c: 'dodge' }); if (mine) mine.anim.dodge = 0.42; audio.dodge(); const p = this.player.pos; this.fx.particles.burst({ x: p.x, y: p.y + 0.2, z: p.z, n: 12, color: '#8a7a66', speed: 2, size: 0.4, life: 0.5, gravity: 0 }); }
       this.sendT += gdt; const p = this.player.pos, l = this.lastSent; this.moveDirty = Math.abs(p.x - l.x) + Math.abs(p.y - l.y) + Math.abs(p.z - l.z) > 0.004 || Math.abs(angleDiff(l.yaw, this.player.yaw)) > 0.02 || l.g !== this.player.grounded;
       if (this.sendT > 1 / 20 && this.moveDirty && !dead && !paused) { this.sendT = 0; this.lastSent = { x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, g: this.player.grounded }; this.net.send({ c: 'move', ...this.lastSent }); }
-      if (this.player.grounded && this.player.dodgeT <= 0) { this.stepDist += this.player.speed * gdt; if (this.stepDist > (this.player.speed > 6 ? 2.5 : 2.05)) { this.stepDist = 0; audio.footstep(this.surface()); } }
-      if (this.queued) { if (this.views.now > this.queued.until) this.queued = null; else if (this.ready(this.queued.slot)) { const s = this.queued.slot; this.queued = null; this.ability(s); } }
+      if (this.player.grounded && this.player.dodgeT <= 0) { this.stepDist += this.player.speed * gdt; if (this.stepDist > (this.player.speed > 6 ? 2.5 : 2.05)) { this.stepDist = 0; audio.footstep(this.surface()); if (this.player.speed > 6) this.fx.dust(this.player.pos.x, this.player.pos.y, this.player.pos.z, 3, 0.8); } }
+      if (this.queued) { if (this.views.now > this.queued.until) this.queued = null; else if (this.queued.power ? this.powerReady(this.queued.slot) : this.ready(this.queued.slot)) { const { power, slot } = this.queued; this.queued = null; if (power) this.power(slot); else this.ability(slot); } }
     }
     this.net.update(dt);
     const pos = this.player.pos, inside = insideCrypt(pos.x, pos.y, pos.z), { quality, camera } = this.renderer, far = quality.far * this.reach, v = this.player.vel;
     shared.uReach.value = this.cam.update(dt, this.input, pos, inside);
     this.views.update(gdt, paused, camera.position, far, { pos, yaw: this.player.yaw, speed: this.player.speed, grounded: this.player.grounded, vy: v.y, heading: angleDiff(this.player.yaw, Math.atan2(v.x, v.z)) });
     const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); this.veg.update(camera.position, far); this.veg.group.visible = !this.plain && (!inside || pos.z > -112); this.crypt.visible = !this.plain && pos.z < -40; if (this.plain) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
-    this.props.update(gdt, pos, self, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.clientHeight);
+    this.props.update(gdt, pos, camera.position, self, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.height);
     const tv = this.targetId === null ? null : this.views.enemies.get(this.targetId) ?? null; if (this.targetId !== null && (!tv || tv.snap.state === 'dead')) this.setTarget(null);
     if (tv && dist2(tv.x, tv.z, pos.x, pos.z) > 60) this.setTarget(null);
     this.ring.update(tv?.x ?? 0, tv?.y ?? 0, tv?.z ?? 0, tv ? ENEMIES[tv.snap.type].radius * (tv.snap.champion ? CHAMPIONS[tv.snap.champion].size : 1) + 0.4 : 1, tv?.snap.type === 'dummy' ? '#ffd45a' : '#ff4a3a', !!tv);
@@ -148,6 +150,7 @@ export class Engine {
     const minutes = Math.floor(dayAt(this.views.now) * 1440), clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; if (clock !== ui.clock) patch.clock = clock; if (this.fpsT >= 1) { patch.fps = Math.round(this.frames / this.fpsT); patch.graphics = `${this.renderer.level} ${Math.round(this.renderer.sharpness * 100)}%`; this.frames = 0; this.fpsT = 0; }
     if (this.input.mouse.over && !this.input.dragging) { const pick = this.pick(this.input.mouse.x, this.input.mouse.y); this.canvas.dataset.cursor = pick ? (pick.kind === 'enemy' ? 'attack' : 'use') : ''; }
     if (ui.dialogue) { const n = this.props.npcs.find((v) => v.def.id === ui.dialogue); if (!n || dist2(n.def.x, n.def.z, p.x, p.z) > 7) patch.dialogue = null; }
+    if (ui.loot) { const [kind, id] = ui.loot.source.split(':'), at = kind === 'corpse' ? this.views.enemies.get(Number(id)) : CHESTS.find((c) => c.id === id); if (!at || (kind === 'corpse' && !ui.self?.lootable.includes(Number(id))) || dist2(at.x, at.z, p.x, p.z) > LOOT_RANGE) patch.loot = null; }
     if (this.asked && ui.self && !ui.self.inCombat && !ui.me?.dead && !ui.scene && !ui.dialogue && !ui.loot) { if (ui.self.save.path.fates[this.asked] === 'pending') patch.scene = { kind: 'fate', id: this.asked }; this.asked = null; }
     if (Object.keys(patch).length) useGame.setState(patch);
   }
@@ -160,6 +163,8 @@ export class Engine {
     const target = this.targetId === null ? null : f.snap.enemies.find((e) => e.id === this.targetId) ?? null, boss = f.snap.enemies.find((e) => ENEMIES[e.type].boss && (e.state === 'chase' || e.state === 'windup' || e.state === 'stunned')) ?? null, ui = this.ui, patch: Partial<typeof ui> = {};
     const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.hexed === b?.hexed && a?.ailment === b?.ailment;
     if (!same(target, ui.target)) patch.target = target; const near = boss && dist2(boss.x, boss.z, me.x, me.z) < 45 ? boss : null; if (!same(near, ui.boss)) patch.boss = near; if (f.self) patch.self = f.self; if (f.snap.players.length !== ui.online) patch.online = f.snap.players.length;
+    // The simulation decides whether a potion was really drunk, so the sound follows it.
+    if (f.self && ui.self && (f.self.cooldowns.potion?.t0 ?? 0) > (ui.self.cooldowns.potion?.t0 ?? 0)) audio.ui('potion');
     const o = ui.me; if (!o || o.hp !== me.hp || o.mp !== me.mp || o.maxHp !== me.maxHp || o.maxMp !== me.maxMp || o.level !== me.level || o.dead !== me.dead || o.shield !== me.shield || o.cast?.t0 !== me.cast?.t0) patch.me = me;
     if (Object.keys(patch).length) useGame.setState(patch); bridge.view.enemies = f.snap.enemies; bridge.view.players = f.snap.players;
     for (const ev of f.events) this.event(ev);
@@ -172,13 +177,13 @@ export class Engine {
       case 'damage': {
         const p = at(ev.target, 0.62); if (!p) return; const mine = ev.target === meId, own = ev.source === meId;
         if (mine) { this.hurt = Math.min(1, this.hurt + 0.35 + ev.amount / 120); audio.hurt(); this.cam.shake(Math.min(0.32, 0.05 + ev.amount / 260)); if (ev.absorbed) this.overlay.float(p, `${ev.absorbed} absorbed`, 'absorb'); if (ev.amount) this.overlay.float(p, `-${ev.amount}`, 'hurt'); }
-        else { if (own) this.overlay.float(at(ev.target, 1), ev.crit ? `${ev.amount}!` : String(ev.amount), `dmg ${ev.school} ${ev.crit ? 'crit' : ''}`); const en = typeof ev.target === 'number' ? this.views.enemies.get(ev.target) : null; audio.hit(p, ev.crit, en?.snap.type === 'skeleton' || en?.snap.type === 'archer'); this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ev.crit ? 18 : 8, color: SCHOOL_COLOR[ev.school], speed: 4, size: 0.17, life: 0.35, gravity: 8 }); if (own && ev.crit) this.cam.shake(0.05); }
+        else { if (own) this.overlay.float(at(ev.target, 1), ev.crit ? `${ev.amount}!` : String(ev.amount), `dmg ${ev.school} ${ev.crit ? 'crit' : ''}`); const en = typeof ev.target === 'number' ? this.views.enemies.get(ev.target) : null; this.fx.hit(p, ev.school === 'physical' ? '#fff0c8' : SCHOOL_COLOR[ev.school], ev.crit); audio.hit(p, ev.crit, en?.snap.type === 'skeleton' || en?.snap.type === 'archer'); this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ev.crit ? 18 : 8, color: SCHOOL_COLOR[ev.school], speed: 4, size: 0.17, life: 0.35, gravity: 8 }); if (own && ev.crit) this.cam.shake(0.05); }
         return;
       }
-      case 'evade': this.overlay.float(at(ev.target, 1), 'Dodged', 'evade'); return;
+      case 'evade': this.overlay.float(at(ev.target, 1), typeof ev.target === 'number' ? 'Immune' : 'Dodged', 'evade'); return;
       case 'heal': if (ev.amount) this.overlay.float(at(ev.target, 1), `+${ev.amount}`, 'heal'); this.fx.column(ev.target, '#ffe38a', '#9dff9a', 0.8); return;
       case 'mana': this.overlay.float(at(ev.target, 1), `+${ev.amount}`, 'mana'); return;
-      case 'swing': { const p = at(ev.source); if (!p) return; if (ev.kind === 'bow') { if (typeof ev.source === 'string') audio.bow(p); else setTimeout(() => audio.bow(p), 900); } else if (ev.kind === 'melee') { const mine = typeof ev.source === 'string', v = this.views.view(ev.source)!; if (mine) { audio.swing(p); this.fx.slash(p, v.yaw, '#fff1d0', 0.75, 0.4); if (ev.source === meId && ui.target) this.player.faceTowards(ui.target.x, ui.target.z); } else setTimeout(() => audio.swing(p), 380); } return; }
+      case 'swing': { const p = at(ev.source); if (!p) return; if (ev.kind === 'bow') { if (typeof ev.source === 'string') audio.bow(p); else setTimeout(() => audio.bow(p), 900); } else if (ev.kind === 'melee') { const mine = typeof ev.source === 'string', v = this.views.view(ev.source)!; if (mine) { audio.swing(p); this.fx.slash(p, v.yaw, '#fff1d0', 0.75, 0.4); const foe = this.targetId === null ? null : this.views.enemies.get(this.targetId); if (ev.source === meId && foe) this.player.faceTowards(foe.x, foe.z); } else { const wind = ENEMIES[(v as EnemyView).snap.type].windup; this.fx.add(wind, () => {}, () => { const n = this.views.enemies.get(ev.source as number), q = n && n.snap.hp > 0 && n.snap.state !== 'stunned' ? at(ev.source) : null; if (!n || !q) return; audio.swing(q); this.fx.slash(q, n.yaw, '#ff9c86', 0.8 * ENEMIES[n.snap.type].height / 1.8, 0.3); }); } } return; }
       case 'ability': {
         const p = at(ev.source, 0.6); if (!p) return; const a: AbilityDef = ABILITIES[ev.id], form = ev.rune ? RUNES[ev.rune].form?.f : undefined, shaped = reshaped(ev.id, ev.rune), v = this.views.view(ev.source)!, t = ev.target === null ? null : at(ev.target, 0.5); audio.ability(ev.id, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
         const tint = ev.rune && RUNES[ev.rune].set?.school ? SCHOOL_COLOR[RUNES[ev.rune].set!.school!] : null;
@@ -257,23 +262,26 @@ export class Engine {
     if (p.kind === 'enemy') { if (this.targetId === p.id) this.net.send({ c: 'attack', on: true }); else this.setTarget(p.id); } else this.net.send({ c: 'interact', kind: p.kind, id: p.id });
   }
   private interact() { const h = this.ui.hint; if (h) this.net.send({ c: 'interact', kind: h.kind, id: h.id }); }
-  private ready(slot: number) { const u = this.ui, a = u.self && CLASS_ABILITIES[u.self.save.cls][slot - 1]; return !!a && !u.me?.cast && (u.self!.cooldowns[a.id]?.t1 ?? 0) <= this.views.now; }
+  /** Every ability and power is followed by a short pause. A key pressed during it waits its turn. */
+  private get pausing() { const now = this.views.now; return !!this.ui.me?.cast || (this.ui.self?.gcd ?? 0) > now || now - this.askedAt < 0.12; }
+  private ready(slot: number) { const u = this.ui, a = u.self && CLASS_ABILITIES[u.self.save.cls][slot - 1]; return !!a && !this.pausing && (u.self!.cooldowns[a.id]?.t1 ?? 0) <= this.views.now; }
+  private powerReady(slot: number) { const s = this.ui.self, d = s && powerSlots(s.save)[slot]; return !!d && !this.pausing && ((s.cooldowns[d.id]?.t1 ?? 0) <= this.views.now || (slot === 3 && s.boons.some((b) => b.id === 'beast'))); }
   private ability(slot: number) {
     const ui = this.ui, self = ui.self; if (!self || ui.me?.dead) return; const base = CLASS_ABILITIES[self.save.cls][slot - 1]; if (!base) return; const a = tune(self.save, base.id);
     if (self.save.level < a.unlock) { audio.ui('error'); ui.warn(`${a.name} unlocks at level ${a.unlock}.`); return; }
     // Pressing slightly early queues the ability instead of dropping it.
-    if (!this.ready(slot)) { const t1 = self.cooldowns[a.id]?.t1 ?? 0; if (ui.me?.cast || t1 - this.views.now < 0.5) this.queued = { slot, until: this.views.now + 0.9 }; else ui.warn(`${a.name} is not ready yet.`); return; }
+    if (!this.ready(slot)) { const t1 = self.cooldowns[a.id]?.t1 ?? 0; if (t1 - this.views.now < 0.5) this.queued = { power: false, slot, until: this.views.now + 0.9 }; else ui.warn(`${a.name} is not ready yet.`); return; }
     if (a.target === 'enemy' && this.targetId === null) { const id = cycleTarget(this.player.pos, this.cam.yaw, this.views, null); if (id === null) { audio.ui('error'); ui.warn('You have no target.'); return; } this.setTarget(id); }
-    this.net.send({ c: 'ability', id: a.id, target: a.target === 'enemy' ? this.targetId : null });
+    this.askedAt = this.views.now; this.net.send({ c: 'ability', id: a.id, target: a.target === 'enemy' ? this.targetId : null });
   }
   private power(slot: number) {
     const ui = this.ui, self = ui.self, d = self && powerSlots(self.save)[slot]; if (!self || ui.me?.dead) return;
     if (!d) { audio.ui('error'); ui.warn(slot === 2 ? 'No god has given you a miracle yet. Press P.' : slot === 3 ? 'You carry no curse.' : 'You have no echo here yet. Press P.'); return; }
-    if ((self.cooldowns[d.id]?.t1 ?? 0) > this.views.now && !self.boons.some((b) => b.id === 'beast' && slot === 3)) { ui.warn(`${d.name} is not ready yet.`); return; }
+    if (!this.powerReady(slot)) { if ((self.cooldowns[d.id]?.t1 ?? 0) - this.views.now < 0.5) this.queued = { power: true, slot, until: this.views.now + 0.9 }; else ui.warn(`${d.name} is not ready yet.`); return; }
     if (d.target === 'enemy' && this.targetId === null) { const id = cycleTarget(this.player.pos, this.cam.yaw, this.views, null); if (id === null) { audio.ui('error'); ui.warn('You have no target.'); return; } this.setTarget(id); }
-    this.net.send({ c: 'power', slot, target: d.target === 'enemy' ? this.targetId : null });
+    this.askedAt = this.views.now; this.net.send({ c: 'power', slot, target: d.target === 'enemy' ? this.targetId : null });
   }
-  private potion(kind: 'heal' | 'mana') { const b = this.ui.self?.save.bag, i = b?.findIndex((s) => s && ITEMS[s.id][kind]) ?? -1; if (i < 0) { audio.ui('error'); this.ui.warn(kind === 'heal' ? 'You have no health potions.' : 'You have no mana potions.'); } else { this.net.send({ c: 'use', index: i }); audio.ui('potion'); } }
+  private potion(kind: 'heal' | 'mana') { const b = this.ui.self?.save.bag, i = b?.findIndex((s) => s && ITEMS[s.id][kind]) ?? -1; if (i < 0) { audio.ui('error'); this.ui.warn(kind === 'heal' ? 'You have no health potions.' : 'You have no mana potions.'); } else this.net.send({ c: 'use', index: i }); }
   private key(code: string) {
     audio.unlock(); const ui = this.ui, open = (w: Parameters<typeof ui.toggle>[0]) => { audio.ui(ui.windows[w] ? 'close' : 'open'); ui.toggle(w); };
     if (ui.scene) { if (code === 'Escape') useGame.setState({ scene: null }); return; }
@@ -296,7 +304,7 @@ export class Engine {
 
   async dispose() {
     if (this.disposed) return; this.disposed = true; cancelAnimationFrame(this.raf); this.test?.cancel(); this.test = null; this.unsub.forEach((f) => f()); await this.net.dispose();
-    this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setMood('calm');
-    Object.assign(bridge, { testGraphics: () => {}, send: () => {}, useAbility: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {} });
+    this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setMood('calm'); audio.setWorld(false);
+    Object.assign(bridge, { testGraphics: () => {}, send: () => {}, useAbility: () => {}, dodge: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {} });
   }
 }

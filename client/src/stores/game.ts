@@ -35,6 +35,6 @@ export const useGame = create<GameState>((set, get) => ({
 export const resetPlay = () => useGame.setState(cleared);
 
 /** Set by the running engine so UI components can act on the game. */
-export const bridge: { testGraphics: () => void; send: (c: Command) => void; now: () => number; useAbility: (slot: number) => void; usePower: (slot: number) => void; usePotion: (kind: 'heal' | 'mana') => void; interact: () => void; leave: () => Promise<void>; minimap: HTMLCanvasElement | null; view: { x: number; z: number; yaw: number; cam: number; enemies: EnemySnap[]; players: PlayerSnap[] } } = {
-  testGraphics: () => {}, send: () => {}, now: () => 0, useAbility: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {}, leave: async () => {}, minimap: null, view: { x: 0, z: 0, yaw: 0, cam: 0, enemies: [], players: [] },
+export const bridge: { testGraphics: () => void; send: (c: Command) => void; now: () => number; useAbility: (slot: number) => void; dodge: () => void; usePower: (slot: number) => void; usePotion: (kind: 'heal' | 'mana') => void; interact: () => void; leave: () => Promise<void>; minimap: HTMLCanvasElement | null; view: { x: number; z: number; yaw: number; cam: number; enemies: EnemySnap[]; players: PlayerSnap[] } } = {
+  testGraphics: () => {}, send: () => {}, now: () => 0, useAbility: () => {}, dodge: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {}, leave: async () => {}, minimap: null, view: { x: 0, z: 0, yaw: 0, cam: 0, enemies: [], players: [] },
 };

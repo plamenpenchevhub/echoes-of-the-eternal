@@ -9,6 +9,8 @@ const ROOFS = [P.slate, P.wine, P.teal, P.plum];
 
 export interface LightSource { x: number; y: number; z: number; color: number; power: number; kind: 'lamp' | 'fire' | 'soul' | 'forge'; indoor?: boolean }
 export const lightSources: LightSource[] = [];
+/** Tops of the chimneys that smoke. */
+export const chimneys: { x: number; y: number; z: number }[] = [];
 
 function lantern(b: GeoBuilder, x: number, y: number, z: number) { b.box(0.05, 0.3, 0.05, P.iron, [x, y + 0.32, z]); b.box(0.24, 0.32, 0.24, '#ffc65c', [x, y, z], undefined, { glow: 1.1 }); b.cone(0.24, 0.2, P.iron, [x, y + 0.24, z], [0, Math.PI / 4, 0], undefined, 4); b.box(0.28, 0.05, 0.28, P.iron, [x, y - 0.18, z]); }
 
@@ -84,12 +86,13 @@ const MAKERS: Record<Structure['kind'], Maker> = {
 /** Merges every structure into one mesh per 80 m tile. */
 export function buildStructures(): THREE.Group {
   const group = new THREE.Group(), tiles = new Map<string, GeoBuilder>();
-  lightSources.length = 0;
+  lightSources.length = chimneys.length = 0;
   for (const s of worldLayout().structures) {
     const id = `${Math.floor((s.x + 40) / 80)}:${Math.floor((s.z + 0) / 80)}`;
     let b = tiles.get(id); if (!b) tiles.set(id, (b = new GeoBuilder()));
     b.push(s.x, s.y, s.z, s.rot); MAKERS[s.kind](b, s); b.pop();
     const at = (lx: number, ly: number, lz: number) => ({ x: s.x + Math.cos(s.rot) * lx + Math.sin(s.rot) * lz, y: s.y + ly, z: s.z - Math.sin(s.rot) * lx + Math.cos(s.rot) * lz });
+    if (s.kind === 'elder' || (s.kind === 'house' && s.seed % 2 === 0)) chimneys.push(at(s.w * 0.176, 10.5, 0.3 - s.d * 0.488)); else if (s.kind === 'house') chimneys.push(at(0, 8.75, -s.d * 0.473)); else if (s.kind === 'inn') chimneys.push(at(s.w * 0.27, 8.6, -s.d * 0.437));
     if (s.kind === 'lamp') lightSources.push({ ...at(1.05, 2.1, 0), color: 0xffb25e, power: 16, kind: 'lamp' });
     if (s.kind === 'campfire') lightSources.push({ ...at(0, 1.2, 0), color: 0xff7a30, power: 42, kind: 'fire' });
     if (s.kind === 'smithy') lightSources.push({ ...at(2.2, 1.7, 4.6), color: 0xff7a30, power: 34, kind: 'forge' });

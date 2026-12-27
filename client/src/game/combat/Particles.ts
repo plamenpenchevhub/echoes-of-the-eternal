@@ -21,8 +21,9 @@ export class Particles {
     }
     this.points = new THREE.Points(this.buffers[0], new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute float size; attribute vec3 color; varying vec3 vC; uniform float scale; void main(){ vC = color; vec4 m = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(size * scale / max(0.1, -m.z), 0.0, 90.0); gl_Position = size <= 0.0 ? vec4(2.0,2.0,2.0,1.0) : projectionMatrix * m; }',
-      fragmentShader: 'varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); a = a * a * 0.8 + smoothstep(0.35, 0.0, d); gl_FragColor = vec4(vC * a, a);\n#include <colorspace_fragment>\n}',
+      vertexShader: 'attribute float size; attribute vec3 color; varying vec3 vC; varying float vCore; uniform float scale; void main(){ vC = color; vCore = step(size, 1.0); vec4 m = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(size * scale / max(0.1, -m.z), 0.0, 90.0); gl_Position = size <= 0.0 ? vec4(2.0,2.0,2.0,1.0) : projectionMatrix * m; }',
+      // Sparks have a bright core, large puffs of smoke do not
+      fragmentShader: 'varying vec3 vC; varying float vCore; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = smoothstep(1.0, 0.0, d); a = a * a * 0.8 + smoothstep(0.35, 0.0, d) * vCore; gl_FragColor = vec4(vC * a, a);\n#include <colorspace_fragment>\n}',
     }));
     this.points.frustumCulled = false; this.points.renderOrder = 5;
   }

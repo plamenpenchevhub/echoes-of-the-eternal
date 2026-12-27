@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { ABILITIES, angleDiff, TAU, CHAMPIONS, ENEMIES, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
 import { animateDummy, animateHumanoid, animateWolf, newAnim, play, type AnimState } from '../characters/animate';
 import { buildHumanoid, ENEMY_LOOKS, humanoidGeometry, playerLook } from '../characters/humanoid';
-import type { Rig } from '../characters/Rig';
+import { Body, type Rig } from '../characters/Rig';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
-import { buildDummy, buildWolf } from '../characters/wolf';
+import { buildDummy, buildWolf, wolfGeometry } from '../characters/wolf';
 import { shieldMesh } from '../combat/Effects';
 
 const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, king: 2.3, dummy: 1 };
@@ -26,8 +26,11 @@ export class EntityViews {
   }
   get now() { return this.clock + (this.offset ?? 0); }
 
+  /** Enemies of one kind share their shape, so a pack costs no more memory than a single wolf. */
+  private bodies = new Map<EnemyType, Body>();
+  private body(t: Exclude<EnemyType, 'dummy'>) { let b = this.bodies.get(t); if (!b) this.bodies.set(t, (b = new Body(t === 'wolf' ? wolfGeometry() : humanoidGeometry(ENEMY_LOOKS[t])))); return b; }
   private makeEnemy(s: EnemySnap): EnemyView {
-    const rig = s.type === 'wolf' ? buildWolf() : s.type === 'dummy' ? buildDummy() : buildHumanoid(ENEMY_LOOKS[s.type]), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * (s.champion ? CHAMPIONS[s.champion].size : 1);
+    const rig = s.type === 'wolf' ? buildWolf(this.body('wolf')) : s.type === 'dummy' ? buildDummy() : buildHumanoid(ENEMY_LOOKS[s.type], this.body(s.type)), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * (s.champion ? CHAMPIONS[s.champion].size : 1);
     rig.root.scale.setScalar(scale); this.group.add(rig.root); const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale }; this.enemies.set(s.id, v); return v;
   }
   private makePlayer(s: PlayerSnap): PlayerView {
@@ -49,7 +52,7 @@ export class EntityViews {
       v.anim.speed = lerp(v.anim.speed, Math.min(sp, 9), Math.min(1, dt * 10)); v.anim.stunned = n.state === 'stunned'; v.anim.combat = n.state === 'chase' || n.state === 'windup';
       const d = Math.hypot(x - cam.x, z - cam.z), vis = d < far * 0.62, u = v.rig.material.uDissolve;
       u.value = n.state === 'dead' ? (v.anim.dead > 24 ? Math.min(1, u.value + dt * 0.4) : 0) : Math.max(0, u.value - dt * 0.9);
-      v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48;
+      v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48; v.rig.distance = d / v.scale;
       v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : '#ffffff');
       if (n.type === 'wolf') animateWolf(v.rig, v.anim, dt); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
     }
@@ -62,7 +65,7 @@ export class EntityViews {
       v.snap = n; const an = v.anim; if (n.dead) { if (an.dead < 0) an.dead = 0; } else an.dead = -1; an.casting = !!n.cast; an.spin = n.spinning && !n.dead ? an.spin + dt : 0;
       if (n.id === this.selfId) { v.x = self.pos.x; v.y = self.pos.y; v.z = self.pos.z; v.yaw = self.yaw; an.speed = self.speed; an.airborne = !self.grounded; an.vy = self.vy; an.heading = self.heading; }
       else { const x = lerp(p.x, n0.x, k), y = lerp(p.y, n0.y, k), z = lerp(p.z, n0.z, k), sp = dt > 0 ? Math.hypot(x - v.x, z - v.z) / dt : 0; an.speed = lerp(an.speed, Math.min(sp, 14), Math.min(1, dt * 10)); an.airborne = !n0.g; an.vy = dt > 0 ? (y - v.y) / dt : 0; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n0.yaw) * k) * Math.min(1, dt * 16); }
-      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw - an.spin * 13; this.guise(v, n, dt); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
+      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw - an.spin * 13; this.guise(v, n, dt); v.rig.distance = n.id === this.selfId ? 0 : Math.hypot(v.x - cam.x, v.z - cam.z); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
     }
     for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); v.wolf?.dispose(); this.players.delete(id); }
   }
@@ -87,5 +90,5 @@ export class EntityViews {
     else if (ev.e === 'power') { const v = this.view(ev.source); if (v) play(v.anim, ev.id === 'wolfs_leap' || ev.id === 'ground_breaker' ? 'heavy' : ev.id === 'grave_volley' ? 'bow' : ev.target === null ? 'raise' : 'cast', 0.1, 0.4); }
     else if (ev.e === 'damage') { const v = this.view(ev.target); if (!v) return; v.rig.hit(ev.school === 'frost' ? '#6fc8ff' : ev.school === 'nature' ? '#8ee06a' : ev.school === 'blood' ? '#ff3a4a' : ev.school === 'physical' ? '#ffffff' : '#ff9a60'); if (!v.anim.action) play(v.anim, 'hurt', 0, 0.22); }
   }
-  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); this.enemies.clear(); this.players.clear(); }
+  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); }
 }

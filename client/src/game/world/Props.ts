@@ -43,14 +43,14 @@ export class Props {
   heartVisible(self: SelfState | null) { const q = self?.save.quests.q5; return !q || (q.status === 'active' && q.progress[2] < 1); }
   crateVisible(i: number, self: SelfState | null) { const st = self?.save.quests.q3?.status; return st !== 'ready' && st !== 'done' && !self?.save.crates.includes(i); }
 
-  update(dt: number, focus: THREE.Vector3, self: SelfState | null, fx: Particles) {
+  update(dt: number, focus: THREE.Vector3, cam: THREE.Vector3, self: SelfState | null, fx: Particles) {
     this.time += dt;
     for (const n of this.npcs) {
-      const d = dist2(focus.x, focus.z, n.def.x, n.def.z); n.rig.root.visible = d < 90; const k = npcMarker(n.def.id, self); n.mark.visible = !!k && d < 90; if (!n.rig.root.visible) continue;
+      const d = dist2(focus.x, focus.z, n.def.x, n.def.z); n.rig.root.visible = d < 90; const k = npcMarker(n.def.id, self); n.mark.visible = !!k && d < 90; if (!n.rig.root.visible) continue; const away = dist2(cam.x, cam.z, n.def.x, n.def.z); n.rig.shadow = away < 48; n.rig.distance = away;
       if (k) { n.mark.geometry = this.marks[k]; n.mark.position.y = n.y + 2.32 + Math.sin(this.time * 2.4) * 0.06; n.mark.rotation.y = this.time * 1.6; }
       // Turn to face a nearby player
       const want = d < 5 ? Math.atan2(focus.x - n.def.x, focus.z - n.def.z) : n.def.facing, cur = n.rig.root.rotation.y; let df = (want - cur) % (Math.PI * 2); if (df > Math.PI) df -= Math.PI * 2; if (df < -Math.PI) df += Math.PI * 2; n.rig.root.rotation.y = cur + df * Math.min(1, dt * 4);
-      animateHumanoid(n.rig, n.anim, dt); n.rig.tick(dt);
+      n.anim.near = d < 5; animateHumanoid(n.rig, n.anim, dt); n.rig.tick(dt);
     }
     for (const c of this.chests) { const left = self?.save.chests[c.id], opened = !!left; c.open += ((opened ? 1 : 0) - c.open) * Math.min(1, dt * 5); c.lid.rotation.x = -c.open * 1.7; if ((!opened || left!.length) && Math.random() < dt * 5 && dist2(focus.x, focus.z, c.x, c.z) < 45) fx.emit(c.x + (Math.random() - 0.5), c.y + 0.7, c.z + (Math.random() - 0.5), 0, 0.7, 0, 1, 0.8, 0.35, 0.22, 1.3); }
     for (const c of this.crates) { c.mesh.visible = this.crateVisible(c.i, self); if (c.mesh.visible && self?.save.quests.q3?.status === 'active' && Math.random() < dt * 4) fx.emit(c.mesh.position.x + (Math.random() - 0.5), c.mesh.position.y + 1, c.mesh.position.z + (Math.random() - 0.5), 0, 0.8, 0, 1, 0.8, 0.35, 0.24, 1.2); }

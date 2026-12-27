@@ -5,7 +5,10 @@ type Env = { a?: number; d: number; v: number };
 export class AudioEngine {
   private ctx: AudioContext | null = null; private master!: GainNode; private sfx!: GainNode; private music!: GainNode; private amb!: GainNode; private noise!: AudioBuffer; private verb!: ConvolverNode;
   private vol = { master: 0.7, sfx: 0.8, music: 0.5 }; private nextNote = 0; private step = 0; private mood: 'calm' | 'crypt' | 'fight' = 'calm'; private windFilter: BiquadFilterNode | null = null;
-  private listener = { x: 0, z: 0 };
+  private listener = { x: 0, z: 0 }; private world = false;
+
+  /** The wind belongs to the world, so menus fade it out. */
+  setWorld(on: boolean) { this.world = on; this.applyVolume(); }
 
   /** Browsers only allow sound after a click or key press. */
   unlock() {
@@ -20,7 +23,7 @@ export class AudioEngine {
     this.nextNote = c.currentTime + 0.5; this.applyVolume();
   }
   setVolume(master: number, sfx: number, music: number) { this.vol = { master, sfx, music }; this.applyVolume(); }
-  private applyVolume() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.music.gain.setTargetAtTime(this.vol.music * 0.5, t, 0.05); this.amb.gain.setTargetAtTime(this.vol.sfx, t, 0.05); }
+  private applyVolume() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.music.gain.setTargetAtTime(this.vol.music * 0.5, t, 0.05); this.amb.gain.setTargetAtTime(this.world ? this.vol.sfx : 0, t, 0.4); }
   setListener(x: number, z: number) { this.listener = { x, z }; }
   setMood(m: 'calm' | 'crypt' | 'fight') { this.mood = m; }
   suspend(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }

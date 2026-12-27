@@ -98,6 +98,8 @@ export interface SelfState {
   cooldowns: Partial<Record<AbilityId | PowerId | 'dodge' | 'potion', { t0: number; t1: number }>>;
   effects: { id: AbilityId; until: number; amount: number }[];
   inCombat: boolean; autoAttack: boolean; lootable: number[];
+  /** No ability or power can start before this time. */
+  gcd: number;
   /** Running speed multiplier, and whether darkness counts for curses. */
   speed: number; dark: boolean; night: boolean;
   /** Temporary effects from the path, for the buff row. */
@@ -109,7 +111,8 @@ export interface Boon { id: string; name: string; text: string; color: string; n
 export type BoltKind = 'arcane_bolt' | 'fireball' | 'wand' | 'shot' | 'swift_shot' | 'venom_arrow' | 'hammer' | 'axe' | 'skull' | 'torch' | 'bone';
 export type SimEvent =
   | { e: 'damage'; target: string | number; source: string | number; amount: number; crit: boolean; school: School; absorbed: number }
-  | { e: 'evade'; target: string }
+  /** A player dodged the hit, or an enemy on its way home ignored it. */
+  | { e: 'evade'; target: string | number }
   | { e: 'heal'; target: string; amount: number }
   | { e: 'mana'; target: string; amount: number }
   | { e: 'swing'; source: string | number; kind: 'melee' | 'cast' | 'bow' | 'slam' | 'heavy' }

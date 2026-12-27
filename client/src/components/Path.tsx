@@ -20,7 +20,7 @@ export function pathTodo(s: CharacterSave): Partial<Record<PathTab, number>> {
 function Runes({ self }: { self: SelfState }) {
   const { save } = self, p = save.path, total = CLASS_ABILITIES[save.cls].length * 3;
   return <><p className="sub">A rune changes what an ability does. Set one in each, and swap them whenever you are not fighting. You have {p.runes.length} of {total}. Quests, chests, bosses and lucky kills hold the rest, and Hakon carves them for gold.</p>
-    <div className="rune-rows">{CLASS_ABILITIES[save.cls].map((a) => <section key={a.id}><span className="slot" {...tip(<AbilityTip id={a.id} self={self} />)}><AbilityIcon id={a.id} /></span><h4>{a.name}{save.level < a.unlock ? <small>Level {a.unlock}</small> : null}</h4>
+    <div className="rune-rows">{CLASS_ABILITIES[save.cls].map((a) => <section key={a.id}><span className="slot" {...tip(<AbilityTip id={a.id} />)}><AbilityIcon id={a.id} /></span><h4>{a.name}{save.level < a.unlock ? <small>Level {a.unlock}</small> : null}</h4>
       <div>{runesFor(a.id).map((r) => { const have = p.runes.includes(r.id), on = p.sockets[a.id] === r.id; return <button key={r.id} className="rune" aria-pressed={on} disabled={!have} onClick={act(() => bridge.send({ c: 'socket', ability: a.id, rune: on ? null : r.id }))} {...tip(<RuneTip id={r.id} note={!have ? 'Not found yet' : on ? 'Click to take out' : 'Click to set'} />)}><span className="slot"><RuneIcon id={r.id} dim={!have} /></span><b>{r.name}</b></button>; })}</div></section>)}</div></>;
 }
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt, TAU, type SimEvent } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
-import { groundGeometry, type Effects } from './Effects';
+import { groundGeometry, type Effects, type Timed } from './Effects';
 import { SCHOOL_COLOR } from './schools';
 
 type Ev<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;
@@ -18,7 +18,7 @@ export const THROWN: Partial<Record<Ev<'projectile'>['kind'], () => THREE.Mesh>>
 
 /** Ground effects of runes, powers and traps, and jumps between enemies. Built from the same parts as `Effects`. */
 export class Zones {
-  private live = new Map<number, { end(): void }>();
+  private live = new Map<number, Timed>();
   constructor(private fx: Effects) {}
 
   start(e: Ev<'zone'>) {
@@ -26,7 +26,7 @@ export class Zones {
     if (e.look === 'mark') { fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 0); return; }
     const wall = e.shape === 'wall', ax = Math.sin(e.yaw + Math.PI / 2), az = Math.cos(e.yaw + Math.PI / 2);
     const decal = wall ? fx.decal('line', x - ax * e.r, z - az * e.r, e.r * 2, e.yaw + Math.PI / 2, 1.2, y, color, e.time, 0) : fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 1);
-    this.live.set(e.id, decal); if (wall && e.school === 'nature') this.hedge(x, z, ax, az, e.r, e.time); if (wall && e.school === 'fire') this.flames(x, z, ax, az, e.r, e.time);
+    const end = decal.end; decal.end = () => { end(); this.live.delete(e.id); }; this.live.set(e.id, decal); if (wall && e.school === 'nature') this.hedge(x, z, ax, az, e.r, e.time); if (wall && e.school === 'fire') this.flames(x, z, ax, az, e.r, e.time);
     let cx = x, cz = z, strike = 0.4; const p = fx.particles, cloud = e.look === 'cloud', trap = e.look === 'trap', rate = trap ? 5 : wall ? (e.school === 'fire' ? 170 : 12) : cloud ? 60 : 16 + e.r * e.r * 0.9;
     fx.add(e.time, (k, dt) => {
       if (decal.t >= decal.life) return;
@@ -42,7 +42,7 @@ export class Zones {
       strike -= dt; if (cloud && e.school === 'storm' && strike < 0) { strike = 0.55; const a = hash() * TAU, d = Math.sqrt(hash()) * e.r, px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d; this.arc({ e: 'arc', from: [px, base + 5.6, pz], to: [px, base + 0.1, pz], school: 'storm' }); }
     });
   }
-  stop(id: number) { this.live.get(id)?.end(); this.live.delete(id); }
+  stop(id: number) { const t = this.live.get(id); if (t) t.t = t.life; }
 
   /** A bramble hedge that grows, stands and withers. */
   private hedge(x: number, z: number, ax: number, az: number, half: number, life: number) {

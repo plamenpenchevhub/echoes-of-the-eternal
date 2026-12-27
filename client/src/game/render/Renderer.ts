@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lighting } from './materials';
+import { lighting, releaseMaterials } from './materials';
 import { Post } from './Post';
 import { QUALITY, type Quality } from './quality';
 
@@ -71,5 +71,9 @@ export class Renderer {
     const c = this.gl.getContext(), px = new Uint8Array(4), one = () => { this.render(); c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, px); };
     one(); one(); const t = performance.now(); for (let i = 0; i < frames; i++) one(); return (performance.now() - t) / frames;
   }
-  dispose() { this.post?.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  dispose() {
+    // Geometry, materials and pictures remember every renderer that drew them. Letting go of them here is what frees a closed world.
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const x of m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []) { (x as THREE.MeshLambertMaterial).map?.dispose(); x.dispose(); } if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); (o as THREE.DirectionalLight).shadow?.dispose?.(); });
+    releaseMaterials(); this.post?.dispose(); this.gl.dispose(); this.gl.forceContextLoss();
+  }
 }
