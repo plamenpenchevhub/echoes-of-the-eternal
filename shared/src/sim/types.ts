@@ -13,7 +13,7 @@ import type { HitExtra, RuneId } from '../data/runes';
 import type { PathSave } from './pathSave';
 
 /* ---------- Persistent data ---------- */
-export interface Appearance { skin: number; hair: number; hairStyle: number }
+export interface Appearance { skin: number; hair: number; hairStyle: number; /** Characters made before this choice existed have none, and are male. */ female?: boolean }
 export interface QuestState { status: 'active' | 'ready' | 'done'; progress: number[] }
 export interface CharacterSave {
   version: 1;

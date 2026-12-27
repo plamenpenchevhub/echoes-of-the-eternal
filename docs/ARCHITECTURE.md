@@ -27,6 +27,8 @@ transport it has, so solo and online play share all of their code.
 | Character controller, camera, rigs, animation | `client/src/game/characters`, `client/src/game/physics` (Rapier) |
 | Combat rules / effects and targeting | `shared/src/sim/combat.ts` / `client/src/game/combat` |
 | 3D models / adding or changing one | `client/src/game/render/models.ts`, `GeoBuilder.model()` / `scripts/bake-models.mjs` |
+| Your Path: hooks into combat / abilities and runes / powers / saved part | `shared/src/sim/path.ts` / `casting.ts` / `powers.ts` / `pathSave.ts` |
+| Your Path on screen: window / ground effects / stones | `client/src/components/Path.tsx` / `client/src/game/combat/Zones.ts` / `client/src/game/world/Sacred.ts` |
 | Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |
 | Quests, inventory, character stats | `shared/src/sim`, numbers and texts in `shared/src/data` |
 | Interface | `client/src/components`, `client/src/stores`, `client/src/styles` |
@@ -38,6 +40,9 @@ transport it has, so solo and online play share all of their code.
 - **Item:** add it to `shared/src/data/items.ts`, then to a shop, chest, quest or loot table.
 - **Race:** `RACES` in `shared/src/data/progression.ts` for numbers and texts, `RACE_LOOKS` and `buildHumanoid` geometry in `client/src/game/characters/humanoid.ts` for the body.
 - **Talent:** text in `shared/src/data/talents.ts`, effect in `shared/src/sim/combat.ts` or `character.ts`. The Talents tab reads the list.
+- **Rune:** text and numbers in `shared/src/data/runes.ts`. `tune()` applies the numbers. A rune with a new shape gets a case in `shared/src/sim/casting.ts`. `tests/path.test.ts` tries every rune, and `TABLE=1 node --import tsx --test tests/path.test.ts` prints their damage side by side.
+- **Echo or power:** `shared/src/data/echoes.ts` and `powers.ts` for texts and numbers, `shared/src/sim/powers.ts` for the effect.
+- **God, curse, growth, choice:** `gods.ts`, `curses.ts`, `growth.ts` and `fates.ts` in `shared/src/data`, effects in `shared/src/sim/path.ts`. What people say about them is in `reactions.ts`.
 - **Champion:** `CHAMPIONS` and a spawn with `champion` in `shared/src/data/enemies.ts`. It is an ordinary enemy with more health, its own name, size and loot.
 - **Quest:** add it to `shared/src/data/quests.ts`. The journal, tracker, markers and dialogue read from there.
 - **Enemy placement:** `SPAWNS` in `shared/src/data/enemies.ts`. `npm test` fails if a spawn is inside a wall.

@@ -37,3 +37,20 @@ export function model(name: string): Model {
 export function mix(m: Model, paint: Paint) {
   return m.swatches.map((s) => { const p = paint[s.region]; if (!p) return { color: s.color, glow: s.glow }; const [c, glow] = typeof p === 'string' ? [p, 0] : p; return { color: new THREE.Color(c).multiplyScalar(glow ? 1 : s.tone), glow }; });
 }
+
+/** Makes a bent copy of a model under a new name. `bend` moves one point; `bone` is the bone it belongs to. */
+export function reshape(from: string, name: string, bend: (p: THREE.Vector3, bone: number) => void) {
+  if (cache.has(name)) return name;
+  const m = model(from), P = new THREE.Vector3(), N = new THREE.Vector3(), X = [0, 1, 2].map(() => new THREE.Vector3()), J = new THREE.Matrix3(), E = 0.004;
+  const mesh = (s: Mesh): Mesh => {
+    const pos = s.pos.slice(), nor = s.nor.slice();
+    for (let i = 0; i < s.count; i++) {
+      // The directions follow from how the three axes around the point are bent
+      for (let k = 0; k < 3; k++) { P.fromArray(s.pos, i * 3); P.setComponent(k, P.getComponent(k) + E); bend(P, s.bone[i]); X[k].copy(P); P.fromArray(s.pos, i * 3); P.setComponent(k, P.getComponent(k) - E); bend(P, s.bone[i]); X[k].sub(P).divideScalar(2 * E); }
+      P.fromArray(s.pos, i * 3); bend(P, s.bone[i]); P.toArray(pos, i * 3);
+      N.fromArray(s.nor, i * 3); if (N.lengthSq()) { J.set(X[0].x, X[1].x, X[2].x, X[0].y, X[1].y, X[2].y, X[0].z, X[1].z, X[2].z).invert().transpose(); N.applyMatrix3(J).normalize().multiplyScalar(127).toArray(nor, i * 3); }
+    }
+    return { ...s, pos, nor };
+  };
+  cache.set(name, { ...m, full: mesh(m.full), lite: mesh(m.lite) }); return name;
+}

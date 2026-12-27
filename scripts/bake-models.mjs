@@ -105,11 +105,18 @@ function store(mesh, flat, lo, step) {
   mesh.verts.forEach((v, i) => { v.pos.toArray().forEach((c, k) => (p[i * 3 + k] = Math.round((c - lo[k]) / step) - 32767)); o.set([...(flat ? [0, 0, 0] : v.nor.toArray().map((c) => Math.round(c * 127))), v.bone, v.pal, Math.max(-128, Math.min(127, Math.round(v.shade * 64) - 128))], i * 6); });
   return [n, mesh.tris.length, write(p), write(o), write(new Uint16Array(mesh.tris))];
 }
+/** Finds the loose pieces of a mesh. Returns, for every corner, the bounds and region of its piece. */
+function pieces(verts, tris) {
+  const ids = new Map(), up = [], at = (v) => { const k = pk(v); if (!ids.has(k)) { ids.set(k, up.length); up.push(up.length); } return ids.get(k); }, top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+  const own = verts.map(at), out = new Map(); for (let i = 0; i < tris.length; i += 3) for (const k of [1, 2]) up[top(own[tris[i + k]])] = top(own[tris[i]]);
+  return verts.map((v, i) => { const r = top(own[i]); if (!out.has(r)) out.set(r, { box: new THREE.Box3(), region: v.key.split('|')[0] }); const p = out.get(r); p.box.expandByPoint(v.pos); return p; });
+}
 /**
  * `region(v)` names the paint of a corner, or returns undefined to keep its own colour.
+ * `pick(part)` keeps only some of the loose pieces, given the size and place of each after reshaping.
  * `flat` keeps hard edges on the lite version, for buildings. Everything else is smoothed.
  */
-async function bake(name, file, { full, lite, region = () => undefined, keep = () => true, rig, place, bone = 0, flat = false, soft = false }) {
+async function bake(name, file, { full, lite, region = () => undefined, keep = () => true, pick, rig, place, bone = 0, flat = false, soft = false }) {
   const src = await read(file), shape = rig && SHAPES[rig], g = shape && rigTransforms(src.joints, shape), pal = new Map(), means = new Map(), verts = [], remap = new Map();
   src.verts.forEach((v, i) => {
     const main = v.w && [...v.w].sort((a, b) => b[1] - a[1])[0][0]; const c = { ...v, joint: main, hb: v.w ? (rig === 'wolf' ? WOLF_MAP(main, v) : HUMAN_MAP[main]) : undefined }; if (!keep(c)) return;
@@ -123,6 +130,7 @@ async function bake(name, file, { full, lite, region = () => undefined, keep = (
   const list = [...means.values()].map((m) => [m[4] ?? '', ...m.slice(0, 3).map((x) => +(x / m[3]).toFixed(4)), m[5] ? 1 : 0]);
   for (const v of verts) v.shade = Math.min(3.9, lum(v.rgb) / (lum(list[v.pal].slice(1, 4)) || 1));
   const tris = []; for (let i = 0; i < src.tris.length; i += 3) { const t = [0, 1, 2].map((k) => remap.get(src.tris[i + k])); if (t.every((x) => x !== undefined)) tris.push(...t); }
+  if (pick) { const ok = pieces(verts, tris).map(pick), all = tris.splice(0); for (let i = 0; i < all.length; i += 3) if (ok[all[i]]) tris.push(all[i], all[i + 1], all[i + 2]); }
   const hi = simplify(weld(verts, tris, (v) => pk(v) + (soft ? '' : nk(v))), full, true, false), lo = simplify(weld(verts, tris, pk), lite, !flat, true);
   const all = [...hi.verts, ...lo.verts], min = [0, 1, 2].map((k) => Math.min(...all.map((v) => v.pos.getComponent(k)))), max = [0, 1, 2].map((k) => Math.max(...all.map((v) => v.pos.getComponent(k)))), step = Math.max(...max.map((m, k) => m - min[k])) / 65534;
   models[name] = { min: min.map((v) => +v.toFixed(5)), step, size: max.map((m, k) => +(m - min[k]).toFixed(3)), pal: list, full: store(hi, false, min, step), lite: store(lo, flat, min, step) };
@@ -141,12 +149,19 @@ await bake('body.plate', `${A}/knight.glb`, { ...BODY, region: outfit({ '0,1': '
 await bake('body.robe', `${A}/mage.glb`, { ...BODY, region: outfit({ '0,1': 'cloth', '3,0': 'trim', '4,0': 'trim', '3,2': 'boots', '5,0': 'belt', '7,1': 'cloth', '7,2': 'gloves', '2,2': 'keep', '0,2': 'keep' }) });
 await bake('body.tunic', `${A}/ranger.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? (v.joint.startsWith('hand') ? 'gloves' : 'skin') : v.cell === '0,1' ? 'cape' : v.cell === '3,2' ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '7,2' || v.cell === '1,1' ? 'bracer' : v.cell === '5,0' || v.cell === '6,0' ? 'torso' : v.cell === '7,0' ? 'belt' : 'trim') });
 await bake('body.leather', `${A}/rogue.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? 'gloves' : v.cell === '0,1' ? 'torso' : v.cell === '1,1' ? (v.hb.startsWith('fore') ? 'torso' : 'cape') : v.cell === '3,2' ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '7,2' || (v.cell === '5,0' && v.hb.startsWith('arm')) ? 'bracer' : v.cell === '3,0' ? 'trim' : 'belt') });
-await bake('body.bare', `${A}/barbarian.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? 'skin' : v.cell === '7,2' ? 'gloves' : /3,2|6,1/.test(v.cell) && v.hb.startsWith('shin') ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '5,1' || (v.cell === '6,0' && v.hb.startsWith('fore')) ? 'bracer' : v.cell === '7,0' || v.cell === '6,1' ? 'torso' : v.cell === '3,0' || v.cell === '3,1' ? 'trim' : v.cell === '6,0' ? 'belt' : undefined) });
+await bake('body.bare', `${A}/barbarian.glb`, { ...BODY, region: (v) => (v.cell === '0,0' ? (/spine|hips/.test(v.hb) ? 'chest' : 'skin') : v.cell === '7,2' ? 'gloves' : /3,2|6,1/.test(v.cell) && v.hb.startsWith('shin') ? 'boots' : v.cell === '7,1' ? 'legs' : v.cell === '5,1' || (v.cell === '6,0' && v.hb.startsWith('fore')) ? 'bracer' : v.cell === '7,0' || v.cell === '6,1' ? 'torso' : v.cell === '3,0' || v.cell === '3,1' ? 'trim' : v.cell === '6,0' ? 'belt' : undefined) });
 await bake('body.work', `${A}/engineer.glb`, { ...BODY, region: (v) => (/^shin/.test(v.hb) ? 'boots' : /^leg/.test(v.hb) ? 'legs' : v.cell === '0,2' ? 'cape' : v.cell === '7,2' ? 'gloves' : v.cell === '5,1' ? 'bracer' : v.cell === '7,0' ? 'torso' : v.cell === '7,1' || v.cell === '1,2' ? 'legs' : v.cell === '0,1' ? 'trim' : 'belt') });
 const face = (v) => (v.cell === '0,0' ? 'skin' : v.cell === '1,0' ? 'hair' : v.cell === '2,0' ? 'eyes' : undefined);
-for (const [n, f] of [['short', 'knight'], ['long', 'mage'], ['swept', 'rogue'], ['bald', 'barbarian'], ['beard', 'engineer']]) await bake(`head.${n}`, `${A}/${f}.glb`, { ...HEAD, region: face });
+for (const [n, f] of [['short', 'knight'], ['bald', 'barbarian'], ['beard', 'engineer']]) await bake(`head.${n}`, `${A}/${f}.glb`, { ...HEAD, region: face });
+// Faces without hair, and hair that fits on either face. Brows are hair-coloured too, but small.
+const tall = ({ box }) => box.max.y - box.min.y > 0.1, isHair = (p) => p.region === 'hair' && tall(p);
+await bake('face.f', `${A}/mage.glb`, { ...HEAD, region: face, pick: (p) => !isHair(p) });
+await bake('dome', `${A}/mage.glb`, { ...HEAD, region: face, pick: (p) => p.region === 'skin' && (p.box.max.z < 0.25 || p.box.max.x > 0.2) });
+await bake('face.m', `${A}/knight.glb`, { ...HEAD, region: face, pick: (p) => p.box.max.y < 1.7 && p.box.max.z > 0.1 });
+await bake('hair.long', `${A}/mage.glb`, { ...HEAD, region: face, pick: isHair });
+await bake('hair.swept', `${A}/rogue.glb`, { ...HEAD, region: face, pick: isHair });
+await bake('earrings', `${A}/rogue.glb`, { ...HEAD, lite: 40, region: (v) => face(v) ?? 'ring', pick: (p) => p.region === 'ring' });
 await bake('head.masked', `${A}/rogue-hooded.glb`, { ...HEAD, keep: (v) => isHead(v), region: (v) => face(v) ?? (v.cell === '1,1' ? 'hood' : 'mask') });
-await bake('head.hooded', `${A}/rogue-hooded.glb`, { ...HEAD, region: (v) => face(v) ?? 'hood' });
 await bake('hood', `${A}/rogue-hooded.glb`, { ...HAT, keep: (v) => isHead(v) && v.cell === '1,1', region: () => 'hood' });
 await bake('helm.knight', `${A}/knight.glb`, { ...HAT, keep: (v) => /Helmet/.test(v.mesh), region: (v) => (v.cell === '7,0' ? 'accent' : 'helm') });
 await bake('helm.open', `${A}/knight.glb`, { ...HAT, keep: (v) => /Helmet$/.test(v.mesh), region: (v) => (v.cell === '7,0' ? 'accent' : 'helm') });

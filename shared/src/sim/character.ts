@@ -48,7 +48,7 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<CharacterSave>;
   if (typeof r.id !== 'string' || typeof r.name !== 'string' || typeof r.cls !== 'string' || !Object.hasOwn(CLASSES, r.cls)) return null;
-  const base = createCharacter(r.id, r.name.slice(0, 16), r.cls, { skin: num(r.appearance?.skin, 0, 9, 0) | 0, hair: num(r.appearance?.hair, 0, 9, 0) | 0, hairStyle: num(r.appearance?.hairStyle, 0, 9, 0) | 0 }, typeof r.race === 'string' && Object.hasOwn(RACES, r.race) ? r.race : 'human');
+  const base = createCharacter(r.id, r.name.slice(0, 16), r.cls, { skin: num(r.appearance?.skin, 0, 9, 0) | 0, hair: num(r.appearance?.hair, 0, 9, 0) | 0, hairStyle: num(r.appearance?.hairStyle, 0, 9, 0) | 0, female: r.appearance?.female === true }, typeof r.race === 'string' && Object.hasOwn(RACES, r.race) ? r.race : 'human');
   const level = num(r.level, 1, LEVEL_CAP, 1) | 0;
   const bag: CharacterSave['bag'] = Array(BAG_SIZE).fill(null);
   if (Array.isArray(r.bag)) r.bag.slice(0, BAG_SIZE).forEach((s, i) => { if (s && ITEMS[s.id]) bag[i] = { id: s.id, qty: num(s.qty, 1, ITEMS[s.id].stack, 1) | 0 }; });
