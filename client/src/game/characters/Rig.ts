@@ -64,6 +64,8 @@ export class Rig {
   hit(color: THREE.ColorRepresentation = '#ff6a50') { this.flash = 1; this.flashColor.set(color); }
   private flashColor = new THREE.Color();
   tick(dt: number) { if (lighting.plain !== (this.mesh.material !== this.material)) this.dress(); const sk = this.mesh.skeleton; if (lighting.perVertex && sk.boneTexture) { sk.boneTexture.dispose(); sk.boneTexture = null; } this.flash = Math.max(0, this.flash - dt * 5); this.material.uFlash.value.copy(this.flashColor).multiplyScalar(this.flash * 0.8); }
+  /** Hides the body but keeps what is attached to it. */
+  set body(v: boolean) { this.mesh.visible = v; }
   set shadow(v: boolean) { this.mesh.castShadow = v; }
   dispose() { this.full.dispose(); this.lite?.geometry?.dispose(); this.lite?.material.dispose(); this.material.dispose(); this.mesh.skeleton.dispose(); this.root.removeFromParent(); }
 }

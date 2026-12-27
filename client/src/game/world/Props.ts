@@ -60,7 +60,7 @@ export class Props {
   updateStory(self: SelfState | null, focus: THREE.Vector3, dt: number, fx: Particles) {
     const q7 = self?.save.quests.q7?.status;
     this.flames.forEach((m, i) => { const w = WARDS[i], lit = q7 === 'ready' || q7 === 'done' || !!self?.save.wards.includes(i), near = dist2(focus.x, focus.z, w.x, w.z) < 90; m.visible = lit && near; m.rotation.y = this.time * 0.9; if (near && (lit || q7 === 'active') && Math.random() < dt * 9) fx.emit(w.x + (Math.random() - 0.5) * 1.4, m.position.y - (lit ? 0.4 : 3.4), w.z + (Math.random() - 0.5) * 1.4, 0, 1, 0, lit ? 1 : 0.45, lit ? 0.75 : 0.65, lit ? 0.3 : 1, 0.26, 1.2); });
-    const q8 = self?.save.quests.q8; this.seal.visible = q8?.status === 'active' && q8.progress[1] < 1; if (this.seal.visible && dist2(focus.x, focus.z, SEAL.x, SEAL.z) < 60 && Math.random() < dt * 14) fx.emit(SEAL.x + (Math.random() - 0.5) * 2.4, this.seal.position.y + 0.2, SEAL.z + (Math.random() - 0.5) * 2.4, 0, 1.3, 0, 0.75, 0.5, 1, 0.28, 1.4);
+    const q8 = self?.save.quests.q8; this.seal.visible = q8?.status === 'done' || (q8?.status === 'active' && q8.progress[1] < 1); if (this.seal.visible && dist2(focus.x, focus.z, SEAL.x, SEAL.z) < 60 && Math.random() < dt * 14) fx.emit(SEAL.x + (Math.random() - 0.5) * 2.4, this.seal.position.y + 0.2, SEAL.z + (Math.random() - 0.5) * 2.4, 0, 1.3, 0, 0.75, 0.5, 1, 0.28, 1.4);
   }
   dispose() { for (const n of this.npcs) n.rig.dispose(); }
 }

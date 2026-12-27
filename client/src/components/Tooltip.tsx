@@ -1,6 +1,7 @@
-import { ABILITIES, CLASSES, ITEMS, RARITY_COLOR, rankMultiplier, SLOT_NAMES, type AbilityId, type ItemDef, type SelfState } from '@echoes/shared';
+import { ABILITIES, CLASSES, ECHO_POWER, echoRankOf, ECHOES, ITEMS, passiveText, POWERS, RARITY_COLOR, RUNES, SLOT_NAMES, tune, type AbilityId, type CharacterSave, type EchoSource, type ItemDef, type PowerId, type RuneId, type SelfState } from '@echoes/shared';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
+import { SCHOOL_COLOR } from '../game/combat/schools';
 import { useGame } from '../stores/game';
 
 const useTip = create<{ node: ReactNode; x: number; y: number }>(() => ({ node: null, x: 0, y: 0 }));
@@ -22,6 +23,16 @@ export function ItemTip({ id, note, compare = true }: { id: string; note?: strin
     {it.heal ? <p className="up">Restores {it.heal} health.</p> : null}{it.mana ? <p className="up">Restores {it.mana} mana.</p> : null}{it.level ? <p className={bad(!self || self.save.level >= it.level) ?? 'dim'}>Requires level {it.level}</p> : null}<p className="lore">{it.description}</p>{note ? <p className="note">{note}</p> : null}</>;
 }
 export function AbilityTip({ id, self }: { id: AbilityId; self: SelfState }) {
-  const a = ABILITIES[id], r = self.save.ranks[id] ?? 1, power = Math.round((a.base + self.stats.power * a.coef + self.stats.weapon * a.weapon) * rankMultiplier(r)), dot = a.dot ? Math.round((a.dot.base + self.stats.power * a.dot.coef) * rankMultiplier(r)) : 0;
-  return <><h4>{a.name}</h4><p className="dim">Rank {r} · {a.mana ? `${a.mana} mana` : 'Free'} · {a.cooldown}s cooldown{a.castTime ? ` · ${a.castTime}s cast` : ''}{a.target === 'enemy' ? ` · ${a.range > 6 ? `${a.range} m` : 'Melee'}` : ''}</p><p>{a.description}</p>{power ? <p className="up">{a.verb ?? 'Deals'} about {power}{a.per ?? ''}{dot ? `, then ${dot} over ${a.duration} seconds` : ''}.</p> : null}{self.save.level < a.unlock ? <p className="bad">Unlocks at level {a.unlock}</p> : null}</>;
+  const a = tune(self.save, id), r = self.save.ranks[id] ?? 1, form = a.rune?.form, power = a.base + self.stats.power * a.coef + self.stats.weapon * a.weapon, dot = a.dot ? Math.round(a.dot.base + self.stats.power * a.dot.coef) : 0, n = (k = 1) => Math.round(power * k);
+  const deals = !power ? null : form?.f === 'split' ? `Deals about ${n(form.k)} with each.` : form?.f === 'wall' ? `Deals about ${n(form.k)} each second.` : form?.f === 'sunken' ? `Deals about ${n(form.k)} at once.` : form?.f === 'cloud' ? `Deals about ${n()}, then ${n(form.k)} each second.` : `${a.verb ?? 'Deals'} about ${n()}${a.per ?? ''}${dot ? `, then ${dot} over ${a.duration} seconds` : ''}.`;
+  return <><h4>{a.name}</h4><p className="dim">Rank {r} · {a.mana ? `${a.mana} mana` : 'Free'} · {a.cooldown}s cooldown{a.castTime ? ` · ${a.castTime}s cast` : ''}{a.target === 'enemy' ? ` · ${a.range > 6 ? `${a.range} m` : 'Melee'}` : ''}</p><p>{ABILITIES[id].description}</p>{a.rune ? <p><b style={{ color: SCHOOL_COLOR[a.school] }}>{a.rune.name}.</b> {a.rune.text}</p> : null}{deals ? <p className="up">{deals}</p> : null}{self.save.level < a.unlock ? <p className="bad">Unlocks at level {a.unlock}</p> : null}</>;
+}
+export function RuneTip({ id, note }: { id: RuneId; note: string }) { const r = RUNES[id]; return <><h4>{r.name}</h4><p className="dim">Rune for {ABILITIES[r.ability].name}</p><p>{r.text}</p><p className="note">{note}</p></>; }
+export function PowerTip({ id, self, k = 1, note }: { id: PowerId; self?: SelfState | null; k?: number; note?: string }) {
+  const p = POWERS[id], hit = self && p.coef ? Math.round((6 * p.coef + self.stats.power * p.coef + self.stats.weapon * 0.6 * p.coef) * k) : 0;
+  return <><h4 style={{ color: SCHOOL_COLOR[p.school] }}>{p.name}</h4><p className="dim">{p.mana ? `${p.mana} mana` : 'Free'} · {p.cooldown}s cooldown{p.range ? ` · ${p.range} m` : ''}</p><p>{p.text}</p>{hit ? <p className="up">Each hit deals about {hit}.</p> : null}{note ? <p className="note">{note}</p> : null}</>;
+}
+export function EchoTip({ id, kind, save }: { id: EchoSource; kind: 'power' | 'passive'; save: CharacterSave }) {
+  const self = useGame((s) => s.self), e = ECHOES[id], r = echoRankOf(save, id); if (kind === 'power') return <PowerTip id={e.power} self={self} k={ECHO_POWER[Math.max(1, r)]} note={r ? `Rank ${r} of 3. Each rank is 25% stronger.` : `Learned after ${e.need[0]} ${e.need[0] === 1 ? 'kill' : 'kills'}.`} />;
+  return <><h4 style={{ color: e.color }}>{e.passive.name}</h4><p>{passiveText(id, r)}</p><p className="note">{r === 0 ? `Learned after ${e.need[0]} ${e.need[0] === 1 ? 'kill' : 'kills'}.` : r < 3 ? `Rank ${r} of 3. Next: ${passiveText(id, r + 1)}` : 'Rank 3 of 3.'}</p></>;
 }

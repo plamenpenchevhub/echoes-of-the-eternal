@@ -7,5 +7,6 @@ import { App } from './App';
 import './styles/base.css';
 import './styles/hud.css';
 import './styles/windows.css';
+import './styles/path.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

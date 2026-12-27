@@ -28,7 +28,7 @@ export class Realm {
   /** Where an event happens, or null when everyone should hear it. */
   private place(ev: SimEvent): { x: number; z: number } | null {
     const at = (id: string | number) => (typeof id === 'number' ? this.sim.enemies.get(id) : this.sim.players.get(id)) ?? null;
-    if ('x' in ev && 'z' in ev) return ev; if (ev.e === 'projectile') return { x: ev.from[0], z: ev.from[2] };
+    if ('x' in ev && 'z' in ev) return ev; if (ev.e === 'projectile' || ev.e === 'arc') return { x: ev.from[0], z: ev.from[2] };
     if (ev.e === 'damage' || ev.e === 'heal' || ev.e === 'mana' || ev.e === 'evade' || ev.e === 'levelup' || ev.e === 'respawn' || ev.e === 'death') return at(ev.target);
     if (ev.e === 'swing') return at(ev.source); if (ev.e === 'aggro') return at(ev.enemy); return null;
   }

@@ -8,7 +8,7 @@ const hit = (s: string) => `Deal ${s} damage.`, more = (s: string) => `+2% ${s} 
 export const DISCIPLINES: Record<Discipline, DisciplineDef> = {
   physical: D('physical', 'Steel', '#ffe2b8', 450, hit('physical'), more('physical'), 'Weapon-Wise', 'Your physical hits ignore half of the target\'s armour.'),
   holy: D('holy', 'Light', '#ffd76a', 450, hit('holy'), more('holy'), 'Warmth', 'You heal for 5% of your holy damage.'),
-  arcane: D('arcane', 'Runes', '#c08bff', 450, hit('arcane'), more('arcane'), 'Wellspring', 'You regain mana worth 4% of your arcane damage.'),
+  arcane: D('arcane', 'Arcana', '#c08bff', 450, hit('arcane'), more('arcane'), 'Wellspring', 'You regain mana worth 4% of your arcane damage.'),
   fire: D('fire', 'Fire', '#ff7a2e', 450, hit('fire'), more('fire'), 'Embers', 'Your fire keeps burning for another 25% of its damage over 4 seconds.'),
   frost: D('frost', 'Frost', '#8fe3ff', 450, hit('frost'), more('frost'), 'Bitter Cold', 'Your frost slows by 25% for 3 seconds.'),
   storm: D('storm', 'Storm', '#a9c8ff', 450, hit('storm'), more('storm'), 'Live Wire', 'Your storm damage is 12% more likely to be critical.'),

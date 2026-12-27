@@ -3,8 +3,6 @@ import { clamp, lerp, smoothstep } from '@echoes/shared';
 import { liteLight } from './Lite';
 import { shared } from './materials';
 
-/** One full day lasts this many seconds. */
-export const DAY_LENGTH = 960;
 interface Key { t: number; top: string; mid: string; low: string; sun: string; power: number; ambSky: string; ambGround: string; amb: number }
 /** Colour script for the day. Nights stay blue and bright enough to play in. */
 const KEYS: Key[] = [
@@ -35,6 +33,7 @@ export class Sky {
   readonly ambient = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   readonly fog = new THREE.Fog(0x8899aa, 40, 220);
   /** 0..1, where 0 is midnight. Starts in late afternoon. */
+  /** Time of day from 0 to 1. Set from the simulation's clock. */
   day = 0.6;
   private tmp = new THREE.Color();
   private inside = 0; private mat: THREE.ShaderMaterial; private plain = false;
@@ -102,10 +101,7 @@ export class Sky {
     this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
   }
 
-  get clock() { const m = Math.floor(this.day * 24 * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
-
-  update(dt: number, focus: THREE.Vector3, inCrypt: boolean, far: number, cycle: boolean) {
-    if (cycle) this.day = (this.day + dt / DAY_LENGTH) % 1;
+  update(dt: number, focus: THREE.Vector3, inCrypt: boolean, far: number) {
     this.inside = lerp(this.inside, inCrypt ? 1 : 0, 1 - Math.exp(-dt * 2.5));
     let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].t < this.day) i++;
     const a = KEYS[i], b = KEYS[i + 1], t = clamp((this.day - a.t) / (b.t - a.t), 0, 1), T = this.tmp;
