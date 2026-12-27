@@ -1,5 +1,6 @@
 import { QUESTS, QUEST_LIST, questXp, type Objective, type QuestId } from '../data/quests';
 import { addItem, freeSlots, removeItem } from './inventory';
+import { earnFavour, findRune } from './path';
 import type { CharacterSave, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -54,5 +55,7 @@ export function turnIn(sim: GameSim, p: Player, id: QuestId) {
   sim.emit({ e: 'gold', amount: q.rewards.gold }, p.save.id);
   sim.emit({ e: 'quest', kind: 'done', id, text: q.name }, p.save.id);
   sim.grantXp(p, xp);
+  for (const g of [...p.save.path.oaths]) earnFavour(sim, p, g, 10);
+  if (q.chapter !== 'bounty' && id !== 'q1') findRune(sim, p);
   p.dirty = true;
 }

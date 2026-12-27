@@ -45,7 +45,7 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
   varrik: { id: 'varrik', name: 'Captain Varrik', hp: 12, damage: 1.5, xp: 5, size: 1.22, tint: '#ffb9a0', gold: [35, 55], respawn: 180, loot: [{ id: 'varriks_grips', chance: 1 }, { id: 'ashfang_badge', chance: 1, min: 3, max: 5 }] },
   choirmaster: { id: 'choirmaster', name: 'The Choirmaster', hp: 11, damage: 1.45, xp: 5, size: 1.28, tint: '#b8a8ff', gold: [35, 55], respawn: 180, loot: [{ id: 'choirmasters_treads', chance: 1 }, { id: 'bone_dust', chance: 1, min: 3, max: 5 }] },
 };
-export const enemyName = (e: { type: EnemyType; champion?: ChampionId }) => (e.champion ? CHAMPIONS[e.champion].name : ENEMIES[e.type].name);
+export const enemyName = (e: { type: EnemyType; champion?: ChampionId; depth?: number }) => (e.champion ? CHAMPIONS[e.champion].name : `${ENEMIES[e.type].name}${e.depth ? `, ${e.depth === 1 ? 'called back' : `called back ${e.depth} times`}` : ''}`);
 
 export interface EnemySpawn { type: EnemyType; x: number; z: number; level: number; patrol: number; champion?: ChampionId }
 export const SPAWNS: EnemySpawn[] = [
