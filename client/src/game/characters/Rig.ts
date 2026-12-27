@@ -17,7 +17,11 @@ export class Rig {
   private flash = 0; private full: THREE.BufferGeometry; private lite: { geometry: THREE.BufferGeometry | null; material: THREE.ShaderMaterial } | null = null;
   static index(defs: BoneDef[], name: string) { return defs.findIndex((d) => d.name === name); }
 
-  constructor(readonly defs: BoneDef[], b: GeoBuilder) {
+  /** Height of the first bone at rest. */
+  readonly hips: number;
+  /** `made` is the hip height the poses were written for, so that crouches and hops fit shorter legs. */
+  constructor(readonly defs: BoneDef[], b: GeoBuilder, private made = 0) {
+    this.hips = defs[0].at[1];
     this.mesh = this.makeMesh(b);
     this.root.add(this.mesh); this.full = this.mesh.geometry;
   }
@@ -54,8 +58,8 @@ export class Rig {
       const b = this.bones[d.name], r = pose[d.name], e = b.rotation;
       e.x = lerp(e.x, r?.[0] ?? 0, k); e.y = lerp(e.y, r?.[1] ?? 0, k); e.z = lerp(e.z, r?.[2] ?? 0, k);
     }
-    const h = this.bones[this.defs[0].name], rp = this.rest[this.defs[0].name];
-    h.position.set(lerp(h.position.x, rp.x + lift[0], k), lerp(h.position.y, rp.y + lift[1], k), lerp(h.position.z, rp.z + lift[2], k));
+    const h = this.bones[this.defs[0].name], f = this.made ? this.hips / this.made : 1, rp = this.rest[this.defs[0].name];
+    h.position.set(lerp(h.position.x, rp.x + lift[0] * f, k), lerp(h.position.y, rp.y + lift[1] * f, k), lerp(h.position.z, rp.z + lift[2] * f, k));
   }
   hit(color: THREE.ColorRepresentation = '#ff6a50') { this.flash = 1; this.flashColor.set(color); }
   private flashColor = new THREE.Color();

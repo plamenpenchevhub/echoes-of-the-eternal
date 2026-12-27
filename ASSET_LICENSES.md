@@ -6,11 +6,24 @@ No assets were bought, ripped, or taken from another game.
 
 | Asset | Source | Author | License | Attribution requirements | Intended use |
 | --- | --- | --- | --- | --- | --- |
+| KayKit Adventurers | https://kaylousberg.itch.io/kaykit-adventurers | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Player characters, villagers, bandits, helmets, capes, shields and tome |
+| KayKit Skeletons | https://kaylousberg.itch.io/kaykit-skeletons | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Skeleton Warriors, Undead Archers, the Crypt Guardian and the Hollow King |
+| KayKit Fantasy Weapons Bits | https://kaylousberg.itch.io/fantasy-weapons-bits | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Swords, axes, hammer, spear, bow, staff |
+| KayKit Medieval Hexagon Pack | https://kaylousberg.itch.io/kaykit-medieval-hexagon | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Houses, inn, smithy, chapel, well, gate towers, walls, cart, tents, hay |
+| KayKit Forest Nature Pack | https://kaylousberg.itch.io/kaykit-forest | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Trees, bushes, rocks, grass tufts |
+| KayKit Dungeon Pack | https://kaylousberg.itch.io/kaykit-dungeon-pack | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Chests, barrels, crates, banners, kegs |
+| KayKit Halloween Bits 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Graves, crypt buildings, arches, pillars, lamps, coffins, candles, bones |
+| Wolf | https://poly.pizza/u/Quaternius | Quaternius (https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Forest Wolves, and the heads and tails of the Vargr |
 | Grenze Gotisch (600) | https://github.com/Omnibus-Type/Grenze-Gotisch, npm `@fontsource/grenze-gotisch` | The Grenze Gotisch Project Authors (Omnibus-Type) | SIL Open Font License 1.1 | Keep the copyright notice and licence with the font files. Do not sell the font by itself. | Titles, names, headings |
 | Alegreya (400 italic) | https://github.com/huertatipografica/Alegreya, npm `@fontsource/alegreya` | The Alegreya Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 | Same as above | Quest and dialogue text |
 | Alegreya Sans (400, 700) | https://github.com/huertatipografica/Alegreya-Sans, npm `@fontsource/alegreya-sans` | The Alegreya Sans Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 | Same as above | Interface text |
 
-The full licence texts are installed at `node_modules/@fontsource/<font>/LICENSE`.
+The models were downloaded from the npm packages `@nice2dev/assets-3d-games` 1.1.0 (KayKit, except Halloween Bits) and
+`@netforge/asset-library-files` 0.2.0 (wolf), whose notices record the CC0 licence, and from KayKit's own GitHub repository (Halloween Bits).
+`scripts/bake-models.mjs` slims them down, changes proportions and colours, and stores them together in `client/src/assets/models.json`.
+No original textures are included.
+
+The full font licence texts are installed at `node_modules/@fontsource/<font>/LICENSE`.
 
 ## Made for this project
 
@@ -18,8 +31,9 @@ Source is this repository, and no attribution is needed. The code is under the M
 
 | Asset | Where | Intended use |
 | --- | --- | --- |
-| Characters, enemies, armour, weapons | `client/src/game/characters` | Player, villagers, enemies |
-| Buildings, props, crypt, trees, terrain, water, sky | `client/src/game/world`, `client/src/game/render` | The world |
+| Animation, recolouring and the way models are put together | `client/src/game/characters`, `client/src/game/render` | Player, villagers, enemies |
+| Statue, market stalls, palisade, watchtowers, campfires, crypt gate, crypt halls, ferns, flowers, training dummy | `client/src/game/world`, `client/src/game/characters` | The world |
+| Terrain, water, sky, ground textures | `client/src/game/world`, `client/src/game/render` | The world |
 | Spell, weapon and warning effects | `client/src/game/combat` | Combat feedback |
 | Item and ability icons (SVG), title painting (SVG) | `client/src/components/Icons.tsx`, `Menus.tsx` | Interface |
 | Music and sound effects, synthesised live with Web Audio | `client/src/game/audio/Audio.ts` | Sound |

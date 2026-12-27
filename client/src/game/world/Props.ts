@@ -7,11 +7,10 @@ import type { Particles } from '../combat/Particles';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
 
+const LID: [number, number, number] = [0, 0.36, -0.46];
 export function chestGeometry() {
-  const base = new GeoBuilder(), lid = new GeoBuilder(), w = '#7a4a2c', g = '#d9a94a';
-  base.box(1.1, 0.55, 0.7, w, [0, 0.28, 0]); for (const x of [-0.42, 0.42]) base.box(0.12, 0.6, 0.76, g, [x, 0.29, 0]); base.box(1.16, 0.08, 0.76, g, [0, 0.52, 0]); base.box(0.96, 0.1, 0.56, '#ffcf55', [0, 0.51, 0], undefined, { glow: 0.9 });
-  lid.add(new THREE.CylinderGeometry(0.36, 0.36, 1.1, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), w, [0, 0, 0.35]); for (const x of [-0.42, 0.42]) lid.add(new THREE.CylinderGeometry(0.39, 0.39, 0.12, 9, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), g, [x, 0, 0.35]); lid.box(0.2, 0.24, 0.1, g, [0, 0, 0.74]);
-  return { base: base.build(), lid: lid.build() };
+  const base = new GeoBuilder().model('chest', {}, [0, 0, 0], [0, 0, 0], 0.85), lid = new GeoBuilder().model('chest.lid', {}, [-LID[0], -LID[1], -LID[2]], [0, 0, 0], 0.85);
+  base.box(1, 0.08, 0.7, '#ffcf55', [0, 0.32, 0], undefined, { glow: 0.9 }); return { base: base.build(), lid: lid.build() };
 }
 interface NpcView { def: NpcDef; rig: Rig; anim: AnimState; mark: THREE.Mesh; y: number }
 export type Marker = 'offer' | 'ready' | 'active' | null;
@@ -32,7 +31,7 @@ export class Props {
     this.marks = { offer: mark(false, '#ffcb3d'), ready: mark(true, '#ffcb3d'), active: mark(true, '#8b8a99') };
     for (const def of NPCS) { const rig = buildHumanoid(npcLook(def)), y = heightAt(def.x, def.z), m = new THREE.Mesh(this.marks.offer, worldMaterial); rig.root.position.set(def.x, y, def.z); rig.root.rotation.y = def.facing; m.position.set(def.x, y + 2.35, def.z); m.visible = false; this.group.add(rig.root, m); const anim = newAnim(); anim.idleStyle = def.look.kind === 'smith' ? 'smith' : 'npc'; this.npcs.push({ def, rig, anim, mark: m, y }); }
     const geo = chestGeometry();
-    for (const c of CHESTS) { const y = heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(0, 0.55, -0.35); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, lid, open: 0, x: c.x, y, z: c.z }); }
+    for (const c of CHESTS) { const y = heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(...LID); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, lid, open: 0, x: c.x, y, z: c.z }); }
     const cb = new GeoBuilder(); cb.box(0.9, 0.8, 0.9, '#a5733f', [0, 0.42, 0]); for (const y of [0.08, 0.76]) cb.box(0.98, 0.12, 0.98, '#5b3d28', [0, y, 0]); for (const x of [-0.43, 0.43]) for (const z of [-0.43, 0.43]) cb.box(0.13, 0.8, 0.13, '#5b3d28', [x, 0.42, z]); cb.box(0.4, 0.4, 0.04, '#3f7fa8', [0, 0.42, 0.46], [0, 0, 0.785]); cb.box(0.2, 0.2, 0.05, '#ffcf5a', [0, 0.42, 0.47], [0, 0, 0.785], { glow: 0.6 });
     const cg = cb.build(); CRATES.forEach((c, i) => { const mesh = new THREE.Mesh(cg, worldMaterial); mesh.castShadow = true; mesh.position.set(c.x, heightAt(c.x, c.z), c.z); mesh.rotation.y = i * 1.3; this.group.add(mesh); this.crates.push({ i, mesh }); });
     const hb = new GeoBuilder(); hb.add(new THREE.OctahedronGeometry(0.34).scale(0.85, 1.25, 0.6), '#58ffd0', [0, 0, 0], undefined, { glow: 1.8 }); hb.ring(0.48, 0.04, '#ffcf5a', [0, 0, 0], [0.4, 0, 0], { glow: 0.7 }); hb.ring(0.56, 0.03, '#ffcf5a', [0, 0, 0], [-0.6, 0, 0.9], { glow: 0.7 });
