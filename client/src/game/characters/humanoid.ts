@@ -12,9 +12,9 @@ const B = Object.fromEntries(MAN.map((d, i) => [d.name, i])) as Record<string, n
 
 /** What the creation screen offers each race. A saved look stores positions in these lists. */
 export const RACE_LOOKS: Record<RaceId, { skinName: string; skins: string[]; hairName: string; hairs: string[]; styles: string[]; womensStyles: string[] }> = {
-  human: { skinName: 'Skin', skins: ['#f0c8a4', '#dca47c', '#b97b52', '#8a5636', '#5f3b28'], hairName: 'Hair colour', hairs: ['#3a2417', '#8a4a22', '#d9a94f', '#1d1b24', '#b7b9c4', '#a8352c', '#5b3f86'], styles: ['Short', 'Long', 'Swept', 'Bald', 'Short and beard', 'Long and beard', 'Swept and beard', 'Bald and beard'], womensStyles: ['Bob', 'Long', 'Bun', 'Shaved', 'Braids'] },
+  human: { skinName: 'Skin', skins: ['#f0c8a4', '#dca47c', '#b97b52', '#8a5636', '#5f3b28'], hairName: 'Hair colour', hairs: ['#3a2417', '#8a4a22', '#d9a94f', '#1d1b24', '#b7b9c4', '#a8352c', '#5b3f86'], styles: ['Short', 'Long', 'Swept', 'Bald', 'Short, beard', 'Long, beard', 'Swept, beard', 'Bald, beard'], womensStyles: ['Bob', 'Long', 'Bun', 'Shaved', 'Braids'] },
   vargr: { skinName: 'Fur', skins: ['#7d7f8c', '#5a4a40', '#a8794c', '#34333f', '#d4d2d6'], hairName: 'Mane', hairs: ['#3c3d4a', '#2c211c', '#6e4424', '#17161e', '#f0eee8', '#8a3a24', '#46607a'], styles: ['Short', 'Long', 'Swept', 'None'], womensStyles: ['Short', 'Long', 'Swept', 'None', 'Braids'] },
-  upir: { skinName: 'Skin', skins: ['#e6e0ea', '#c9c4d8', '#b3b9cc', '#d8c6c0', '#8f88a4'], hairName: 'Hair colour', hairs: ['#15131c', '#ece8f0', '#5a1420', '#3b2a5c', '#7a7488', '#2a4a50', '#a8803c'], styles: ['Short', 'Long', 'Swept', 'Bald', 'Short and beard', 'Long and beard', 'Swept and beard', 'Bald and beard'], womensStyles: ['Bob', 'Long', 'Bun', 'Shaved', 'Braids'] },
+  upir: { skinName: 'Skin', skins: ['#e6e0ea', '#c9c4d8', '#b3b9cc', '#d8c6c0', '#8f88a4'], hairName: 'Hair colour', hairs: ['#15131c', '#ece8f0', '#5a1420', '#3b2a5c', '#7a7488', '#2a4a50', '#a8803c'], styles: ['Short', 'Long', 'Swept', 'Bald', 'Short, beard', 'Long, beard', 'Swept, beard', 'Bald, beard'], womensStyles: ['Bob', 'Long', 'Bun', 'Shaved', 'Braids'] },
 };
 
 export type WeaponKind = 'sword' | 'staff' | 'greatsword' | 'bow' | 'axe' | 'greataxe' | 'hammer' | 'spear' | 'none';
@@ -152,7 +152,7 @@ export function humanoidGeometry(l: Look): GeoBuilder {
   if (l.offhand) {
     const [x, y, z] = at('shield'), s = { bone: B.shield }, { kind, color, accent } = l.offhand;
     if (kind === 'tome') b.model('tome', { c12: color, c51: accent, c31: [accent, 0.8] }, [x + 0.03, y - 0.03, z + 0.05], [0, Math.PI / 2, 0], 0.62, s);
-    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.05, y + 0.1, z], [0, Math.PI / 2, 0], [1, 1, 0.6], s);
+    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.045, y + 0.08, z + 0.04], [0, 0.85, 0], [0.92, 0.92, 0.6], s);
   }
   return b;
 }
