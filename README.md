@@ -93,6 +93,7 @@ All seven planned phases are in place.
 - In Chromium: creating Vargr and Upir characters, every Ranger and Reaver ability, the three champions, a wardstone, the Hollow King, talents, shop and journal, and loading a character saved before races existed. These scenes were set up by a script and enemies weakened, not played by hand from the start. No console errors.
 - In Chromium on an earlier version, with real key and mouse events, for the Templar and Arcanist: character creation, movement, camera, the five chapter-one quests, looting, equipping, skills, shop, the boss, saving, reloading, death and respawn, with no console errors.
 - In two Chromium windows on one server, a Vargr Ranger and an Upir Reaver joining and seeing each other. On an earlier version, in two Chromium windows on one server: seeing each other move, chat, shared damage, a server shutdown, and resuming.
+- With the new models, in Chromium: village, forest, camp, graveyard, crypt and boss scenes at High, most of them also at Low and Lowest, plus creating a character, entering the world and opening the character screen. No console errors.
 
 **Not tested**
 
