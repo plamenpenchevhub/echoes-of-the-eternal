@@ -14,6 +14,8 @@ export class PlayerController {
   grounded = true;
   dodgeT = 0;
   autorun = false;
+  /** Running speed multiplier from abilities. */
+  boost = 1;
   /** Body heading requested by an attack, held briefly. */
   private face: { yaw: number; until: number } | null = null;
   private dodgeDir = new THREE.Vector2();
@@ -44,7 +46,7 @@ export class PlayerController {
     const len = Math.hypot(mx, mz) || 1, sin = Math.sin(camYaw), cos = Math.cos(camYaw);
     // Camera looks along (sin, cos); left of it is (cos, -sin).
     const wx = (sin * mz + cos * mx) / len, wz = (cos * mz - sin * mx) / len, moving = mx !== 0 || mz !== 0;
-    const top = (input.down('ShiftLeft') || input.down('ShiftRight') ? RUN : JOG) * (mz < 0 && !this.autorun ? 0.8 : 1);
+    const top = (input.down('ShiftLeft') || input.down('ShiftRight') ? RUN : JOG) * this.boost * (mz < 0 && !this.autorun ? 0.8 : 1);
 
     if (active && input.pressed('KeyQ') && this.dodgeT <= 0 && canDodge) {
       this.dodgeT = DODGE.time; ev.dodged = true;

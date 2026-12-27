@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, dist2, ENEMIES, INTERACT_RANGE, type SelfState } from '@echoes/shared';
+import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, dist2, ENEMIES, enemyName, INTERACT_RANGE, SEAL, WARDS, type SelfState } from '@echoes/shared';
 import type { Hint } from '../../stores/game';
 import type { EntityViews } from '../enemies/EntityViews';
 import type { Props } from '../world/Props';
@@ -13,12 +13,14 @@ function* candidates(views: EntityViews, props: Props, self: SelfState | null): 
   for (const v of views.enemies.values()) {
     const d = ENEMIES[v.snap.type]; if (!v.rig.root.visible) continue;
     if (v.snap.state !== 'dead') yield { pick: { kind: 'enemy', id: v.snap.id }, x: v.x, y: v.y, z: v.z, h: d.height, r: d.radius + 0.3 };
-    else if (self?.lootable.includes(v.snap.id)) yield { pick: { kind: 'corpse', id: String(v.snap.id), label: `Loot ${d.name}` }, x: v.x, y: v.y, z: v.z, h: 0.7, r: d.radius + 0.75 };
+    else if (self?.lootable.includes(v.snap.id)) yield { pick: { kind: 'corpse', id: String(v.snap.id), label: `Loot ${enemyName(v.snap)}` }, x: v.x, y: v.y, z: v.z, h: 0.7, r: d.radius + 0.75 };
   }
   for (const n of props.npcs) yield { pick: { kind: 'npc', id: n.def.id, label: `Talk to ${n.def.name}` }, x: n.def.x, y: n.y, z: n.def.z, h: 1.9, r: 0.65 };
   for (const c of CHESTS) { const left = self?.save.chests[c.id]; if (!left || left.length) yield { pick: { kind: 'chest', id: c.id, label: `Open ${c.name}` }, x: c.x, y: 0, z: c.z, h: 0.9, r: 0.8 }; }
   for (let i = 0; i < CRATES.length; i++) if (props.crateVisible(i, self)) yield { pick: { kind: 'crate', id: String(i), label: 'Take supply crate' }, x: CRATES[i].x, y: 0, z: CRATES[i].z, h: 0.9, r: 0.75 };
   const q5 = self?.save.quests.q5; if (q5?.status === 'active' && q5.progress[2] < 1) yield { pick: { kind: 'artifact', id: '0', label: 'Take the Heart of the Eternal' }, x: ALTAR.x, y: CRYPT_FLOOR + 1, z: ALTAR.z, h: 1.6, r: 1 };
+  if (self?.save.quests.q7?.status === 'active') for (let i = 0; i < WARDS.length; i++) if (!self.save.wards.includes(i)) yield { pick: { kind: 'ward', id: String(i), label: `Rekindle the ${WARDS[i].name}` }, x: WARDS[i].x, y: 0, z: WARDS[i].z, h: 3, r: 1.1 };
+  const q8 = self?.save.quests.q8; if (q8?.status === 'active' && q8.progress[1] < 1 && ![...views.enemies.values()].some((v) => v.snap.type === 'king')) yield { pick: { kind: 'seal', id: '0', label: 'Break the seal' }, x: SEAL.x, y: 0, z: SEAL.z, h: 1.6, r: 1.4 };
 }
 
 export function pickAt(cam: THREE.Camera, nx: number, ny: number, views: EntityViews, props: Props, self: SelfState | null, ground: (x: number, z: number) => number): Pick | null {

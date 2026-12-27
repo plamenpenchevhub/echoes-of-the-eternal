@@ -1,4 +1,4 @@
-import { CLASS_ABILITIES, ENEMIES, ITEMS, nextQuest, NPC_BY_ID, NPCS, QUEST_LIST, WORLD_HALF, type AbilityId } from '@echoes/shared';
+import { ABILITIES, CHAMPIONS, CLASS_ABILITIES, ENEMIES, enemyName, isAvailable, ITEMS, nextQuest, NPC_BY_ID, NPCS, openTalentTiers, QUEST_LIST, questMarkers, WORLD_HALF, type AbilityId, type SelfState } from '@echoes/shared';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { audio } from '../game/audio/Audio';
 import { npcMarker } from '../game/world/Props';
@@ -14,19 +14,21 @@ const Bar = ({ kind, v, max, label }: { kind: string; v: number; max: number; la
 /** Runs a callback every frame without re-rendering React. */
 function useFrame(fn: () => void) { const f = useRef(fn); f.current = fn; useEffect(() => { let r = 0; const l = () => { f.current(); r = requestAnimationFrame(l); }; r = requestAnimationFrame(l); return () => cancelAnimationFrame(r); }, []); }
 
+const effectText = (e: SelfState['effects'][number]) => (e.id === 'divine_shield' ? 'Damage taken reduced by 60%.' : e.id === 'healing_light' || e.id === 'arcane_shield' ? `Absorbs ${e.amount} more damage.` : e.id === 'consecration' ? 'The ground around you burns with holy light.' : ABILITIES[e.id].description);
 function PlayerFrame() {
   const me = useGame((s) => s.me), fighting = useGame((s) => s.self?.inCombat), effects = useGame((s) => s.self?.effects), src = usePortrait(me); if (!me) return null;
-  return <div className={`unit player ${fighting ? 'fighting' : ''}`} onClick={() => useGame.getState().toggle('character')}><div className="portrait">{src ? <img src={src} alt="" /> : null}<em>{me.level}</em></div><div className="unit-body"><h3>{me.name}</h3><Bar kind={`hp ${me.hp / me.maxHp < 0.3 ? 'low' : ''}`} v={me.hp} max={me.maxHp} /><Bar kind="mp" v={me.mp} max={me.maxMp} /><div className="buffs">{effects?.map((e) => <span key={e.id} className="buff" {...tip(<><h4>{e.id === 'divine_shield' ? 'Divine Shield' : e.id === 'arcane_shield' ? 'Arcane Shield' : 'Consecration'}</h4><p>{e.id === 'divine_shield' ? 'Damage taken reduced by 60%.' : e.id === 'arcane_shield' ? `Absorbs ${e.amount} more damage.` : 'The ground around you burns with holy light.'}</p></>)}><AbilityIcon id={e.id} /></span>)}</div></div></div>;
+  return <div className={`unit player ${fighting ? 'fighting' : ''}`} onClick={() => useGame.getState().toggle('character')}><div className="portrait">{src ? <img src={src} alt="" /> : null}<em>{me.level}</em></div><div className="unit-body"><h3>{me.name}</h3><Bar kind={`hp ${me.hp / me.maxHp < 0.3 ? 'low' : ''}`} v={me.hp} max={me.maxHp} /><Bar kind="mp" v={me.mp} max={me.maxMp} /><div className="buffs">{effects?.map((e) => <span key={e.id} className="buff" {...tip(<><h4>{ABILITIES[e.id].name}</h4><p>{effectText(e)}</p></>)}><AbilityIcon id={e.id} /></span>)}</div></div></div>;
 }
+const AILMENTS = { bleed: 'Bleeding', poison: 'Poisoned', burn: 'Burning' } as const;
 function TargetFrame() {
-  const t = useGame((s) => s.target), lvl = useGame((s) => s.me?.level ?? 1); if (!t) return null; const gap = t.level - lvl, d = ENEMIES[t.type];
-  return <div className="unit target"><div className="unit-body"><h3><em className={gap > 2 ? 'deadly' : gap > 0 ? 'hard' : 'even'}>{t.level}</em> {d.name}</h3><Bar kind="hp foe" v={t.hp} max={t.maxHp} /><p className="state">{t.state === 'stunned' ? 'Stunned' : t.slowed ? 'Slowed' : t.state === 'return' ? 'Returning home' : t.state === 'windup' ? 'Attacking!' : ''}</p></div></div>;
+  const t = useGame((s) => s.target), lvl = useGame((s) => s.me?.level ?? 1); if (!t) return null; const gap = t.level - lvl, state = [t.state === 'stunned' ? 'Stunned' : t.rooted ? 'Rooted' : t.slowed ? 'Slowed' : '', t.ailment ? AILMENTS[t.ailment] : '', t.state === 'return' ? 'Returning home' : t.state === 'windup' ? 'Attacking!' : ''].filter(Boolean).join(' · ');
+  return <div className="unit target"><div className="unit-body"><h3><em className={gap > 2 ? 'deadly' : gap > 0 ? 'hard' : 'even'}>{t.level}</em> {enemyName(t)}</h3><Bar kind="hp foe" v={t.hp} max={t.maxHp} /><p className="state">{state}</p></div></div>;
 }
-function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; return <div className="boss"><h2>Crypt Guardian</h2><Bar kind="hp foe" v={b.hp} max={b.maxHp} />{b.enraged ? <p>Enraged</p> : null}</div>; }
+function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; return <div className={`boss ${b.type}`}><h2>{enemyName(b)}</h2><Bar kind="hp foe" v={b.hp} max={b.maxHp} />{b.enraged ? <p>Enraged</p> : null}</div>; }
 
 function CastBar() {
   const cast = useGame((s) => s.me?.cast), bar = useRef<HTMLElement>(null); useFrame(() => { if (cast && bar.current) bar.current.style.transform = `scaleX(${Math.min(1, Math.max(0, (bridge.now() - cast.t0) / (cast.t1 - cast.t0)))})`; });
-  if (!cast) return null; const a = Object.values(CLASS_ABILITIES).flat().find((x) => x.id === cast.id)!; return <div className="cast bar"><i ref={bar as RefObject<HTMLElement>} /><span>{a.name}</span></div>;
+  if (!cast) return null; const a = ABILITIES[cast.id]; return <div className="cast bar"><i ref={bar as RefObject<HTMLElement>} /><span>{a.name}</span></div>;
 }
 
 function Cooldown({ id }: { id: AbilityId | 'potion' }) {
@@ -41,19 +43,22 @@ function ActionBar() {
     {abilities.map((a) => { const locked = save.level < a.unlock; return <button key={a.id} className={`slot ability ${locked ? 'locked' : mp < a.mana ? 'nomana' : ''} ${a.slot === 1 && self.autoAttack ? 'auto' : ''}`} onClick={() => bridge.useAbility(a.slot)} aria-label={a.name} {...tip(<AbilityTip id={a.id} self={self} />)}><AbilityIcon id={a.id} />{locked ? <span className="lock">Lv {a.unlock}</span> : <Cooldown id={a.id} />}<kbd>{a.slot}</kbd>{!locked && a.mana ? <small>{a.mana}</small> : null}</button>; })}
     <span className="gap" />{(['heal', 'mana'] as const).map((k, i) => <button key={k} className={`slot ${count(k) ? '' : 'locked'}`} onClick={() => bridge.usePotion(k)} aria-label={k === 'heal' ? 'Health Potion' : 'Mana Potion'} {...tip(<ItemTip id={k === 'heal' ? 'health_potion' : 'mana_potion'} />)}><ItemIcon id={k === 'heal' ? 'health_potion' : 'mana_potion'} /><Cooldown id="potion" /><kbd>{6 + i}</kbd><small>{count(k)}</small></button>)}</div></div>
     <div className="xp" {...tip(<><h4>Experience</h4><p>{self.xpNext ? `${save.xp} of ${self.xpNext} to level ${save.level + 1}` : 'You have reached the level cap.'}</p></>)}><i style={{ transform: `scaleX(${self.xpNext ? save.xp / self.xpNext : 1})` }} /></div>
-    <nav className="menu">{wins.map(([w, k, n]) => <button key={w} onClick={() => { audio.ui('open'); toggle(w); }} className={w === 'character' && save.skillPoints ? 'has-points' : ''}>{n} <kbd>{k}</kbd></button>)}</nav></div>;
+    <nav className="menu">{wins.map(([w, k, n]) => <button key={w} onClick={() => { audio.ui('open'); toggle(w); }} className={w === 'character' && (save.skillPoints || openTalentTiers(save.level, save.talents).length) ? 'has-points' : ''}>{n} <kbd>{k}</kbd></button>)}</nav></div>;
 }
 
 /** Draws the region around the player. `span` is metres from edge to edge. */
 function drawMap(c: HTMLCanvasElement, span: number, follow: boolean) {
   const g = c.getContext('2d')!, N = c.width, { x, z, yaw, cam, enemies, players } = bridge.view, src = bridge.minimap, cx = follow ? x : 0, cz = follow ? z : 0, k = N / span, at = (px: number, pz: number): [number, number] => [N / 2 + (px - cx) * k, N / 2 + (pz - cz) * k], self = useGame.getState().self;
   g.fillStyle = '#17121f'; g.fillRect(0, 0, N, N); if (src) { const s = src.width / (WORLD_HALF * 2); g.drawImage(src, (cx - span / 2 + WORLD_HALF) * s, (cz - span / 2 + WORLD_HALF) * s, span * s, span * s, 0, 0, N, N); }
-  if (self) for (const q of QUEST_LIST) if (self.save.quests[q.id]?.status === 'active') { const [mx, my] = at(q.marker.x, q.marker.z); g.beginPath(); g.arc(mx, my, q.marker.r * k, 0, 7); g.fillStyle = 'rgba(255,207,90,.2)'; g.strokeStyle = 'rgba(255,214,110,.9)'; g.lineWidth = N / 160; g.fill(); g.stroke(); }
+  const targets = self ? QUEST_LIST.flatMap((q) => { const st = self.save.quests[q.id]; return st ? questMarkers(q, st, self.save.wards) : []; }) : [];
+  for (const m of targets) if (m.r) { const [mx, my] = at(m.x, m.z); g.beginPath(); g.arc(mx, my, m.r * k, 0, 7); g.fillStyle = 'rgba(255,207,90,.2)'; g.strokeStyle = 'rgba(255,214,110,.9)'; g.lineWidth = N / 160; g.fill(); g.stroke(); }
   const dot = (px: number, pz: number, r: number, col: string) => { const [a, b] = at(px, pz); g.beginPath(); g.arc(a, b, r * (N / 200), 0, 7); g.fillStyle = col; g.fill(); g.strokeStyle = '#120c18'; g.lineWidth = N / 260; g.stroke(); };
-  if (follow) for (const e of enemies) if (e.state !== 'dead' && e.type !== 'dummy') dot(e.x, e.z, e.type === 'guardian' ? 5 : 3, '#ff5442');
+  if (follow) for (const e of enemies) if (e.state !== 'dead' && e.type !== 'dummy') dot(e.x, e.z, ENEMIES[e.type].boss ? 5 : e.champion ? 4.4 : 3, e.champion ? CHAMPIONS[e.champion].tint : '#ff5442');
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(N / (follow ? 10 : 34))}px "Alegreya Sans", sans-serif`;
   for (const n of NPCS) { const m = npcMarker(n.id, self), [a, b] = at(n.x, n.z); if (m === 'offer' || m === 'ready') { g.lineWidth = N / 60; g.strokeStyle = '#1a1020'; const t = m === 'offer' ? '!' : '?'; g.strokeText(t, a, b); g.fillStyle = '#ffd04a'; g.fillText(t, a, b); } else dot(n.x, n.z, 2.4, '#9be07a'); }
   for (const p of players) if (Math.hypot(p.x - x, p.z - z) > 0.8) dot(p.x, p.z, 3.4, '#5ac8ff');
+  // Arrows on the rim point to quest places outside the small map
+  if (follow) for (const m of targets) { const dx = m.x - x, dz = m.z - z, d = Math.hypot(dx, dz); if (d * k < N * 0.47 + m.r * k * 0.5) continue; const s = N * 0.055; g.save(); g.translate(N / 2 + (dx / d) * N * 0.43, N / 2 + (dz / d) * N * 0.43); g.rotate(Math.atan2(dz, dx)); g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.8, -s * 0.9); g.lineTo(-s * 0.3, 0); g.lineTo(-s * 0.8, s * 0.9); g.closePath(); g.fillStyle = '#ffd04a'; g.strokeStyle = '#1a1020'; g.lineWidth = N / 70; g.stroke(); g.fill(); g.restore(); }
   const [a, b] = at(x, z), r = N / (follow ? 19 : 60); if (follow) { g.fillStyle = 'rgba(255,255,255,.13)'; g.beginPath(); g.moveTo(a, b); g.arc(a, b, N * 0.32, Math.PI / 2 - cam - 0.5, Math.PI / 2 - cam + 0.5); g.fill(); }
   g.save(); g.translate(a, b); g.rotate(Math.PI - yaw); g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.72, r * 0.8); g.lineTo(0, r * 0.38); g.lineTo(-r * 0.72, r * 0.8); g.closePath(); g.fillStyle = '#fff6da'; g.strokeStyle = '#1a1020'; g.lineWidth = N / 110; g.stroke(); g.fill(); g.restore();
 }
@@ -65,7 +70,7 @@ export function WorldMap() { const ref = useRef<HTMLCanvasElement>(null); useEff
 
 function QuestTracker() {
   const save = useGame((s) => s.self?.save); if (!save) return null; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '')), next = nextQuest(save);
-  return <div className="tracker">{act.map((q) => { const st = save.quests[q.id]!; return <section key={q.id} onClick={() => useGame.getState().toggle('journal', true)}><h4>{q.name}</h4>{st.status === 'ready' ? <p className="ready">Return to {NPC_BY_ID[q.turnIn].name}</p> : q.objectives.map((o, i) => <p key={o.label} className={st.progress[i] >= o.count ? 'done' : ''}>{o.label}{o.count > 1 ? <b> {Math.floor(st.progress[i])}/{o.count}</b> : null}</p>)}</section>; })}{!act.length && next ? <section><h4>{next.name}</h4><p className="ready">Speak to {NPC_BY_ID[next.giver].name}</p></section> : null}{!act.length && !next ? <section><h4>The Awakening of the Crypt</h4><p className="done">Hollowmere is safe, for now.</p></section> : null}</div>;
+  return <div className="tracker">{act.map((q) => { const st = save.quests[q.id]!; return <section key={q.id} onClick={() => useGame.getState().toggle('journal', true)}><h4>{q.name}</h4>{st.status === 'ready' ? <p className="ready">Return to {NPC_BY_ID[q.turnIn].name}</p> : q.objectives.map((o, i) => <p key={o.label} className={st.progress[i] >= o.count ? 'done' : ''}>{o.label}{o.count > 1 ? <b> {Math.floor(st.progress[i])}/{o.count}</b> : null}</p>)}</section>; })}{!act.length && next ? <section><h4>{next.name}</h4><p className="ready">Speak to {NPC_BY_ID[next.giver].name}</p></section> : null}{!act.length && !next ? <section><h4>The door is shut</h4><p className="ready">{QUEST_LIST.some((q) => q.chapter === 'bounty' && isAvailable(save, q.id)) ? `Ilka at the north gate pays bounties` : 'Eldoria is safe'}</p></section> : null}</div>;
 }
 function Chat() {
   const lines = useGame((s) => s.chat), list = useRef<HTMLDivElement>(null), [text, set] = useState(''); useEffect(() => { list.current?.scrollTo(0, 1e6); }, [lines]);

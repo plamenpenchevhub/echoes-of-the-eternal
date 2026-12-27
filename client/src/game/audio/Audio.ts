@@ -54,6 +54,16 @@ export class AudioEngine {
       case 'frost_nova': this.hiss(o, 'highpass', 2500, 6500, 1, { d: 0.6, v: 0.24 }); [1568, 2093, 2637, 3136].forEach((f, i) => this.tone(o, 'sine', f, f * 0.97, { d: 0.5, v: 0.07 }, i * 0.04)); break;
       case 'lightning_strike': this.hiss(o, 'highpass', 5000, 700, 1, { d: 0.3, v: 0.7 }); this.tone(o, 'sawtooth', 90, 28, { d: 1, v: 0.5 }); this.hiss(o, 'lowpass', 900, 60, 1, { d: 1.4, v: 0.6 }, 0.06); break;
       case 'arcane_shield': [330, 495, 742].forEach((f, i) => this.tone(o, 'triangle', f, f * 1.5, { a: 0.05, d: 0.6, v: 0.13 }, i * 0.05)); break;
+      case 'swift_shot': this.bow(at); break;
+      case 'venom_arrow': this.bow(at); this.hiss(o, 'highpass', 3000, 1200, 2, { a: 0.05, d: 0.5, v: 0.14 }); break;
+      case 'bramble_snare': for (let i = 0; i < 6; i++) this.hiss(o, 'bandpass', 500 + i * 180, 260, 5, { d: 0.09, v: 0.5 }, i * 0.045); this.tone(o, 'triangle', 90, 60, { d: 0.4, v: 0.35 }); break;
+      case 'winds_grace': this.hiss(o, 'bandpass', 400, 2600, 1.4, { a: 0.25, d: 0.9, v: 0.4 }); [587, 880].forEach((f, i) => this.tone(o, 'sine', f, f * 1.12, { a: 0.1, d: 0.7, v: 0.08 }, i * 0.1)); break;
+      case 'rain_of_arrows': for (let i = 0; i < 12; i++) this.hiss(o, 'bandpass', 3400, 900, 3, { d: 0.14, v: 0.24 }, i * 0.3 + Math.random() * 0.12); break;
+      case 'cleave': this.hiss(o, 'bandpass', 500, 2200, 1.2, { a: 0.04, d: 0.24, v: 0.55 }); this.tone(o, 'triangle', 300, 140, { d: 0.18, v: 0.2 }); break;
+      case 'rend': this.hiss(o, 'bandpass', 2600, 700, 2, { d: 0.22, v: 0.5 }); this.tone(o, 'sawtooth', 170, 80, { d: 0.2, v: 0.14 }); break;
+      case 'blood_howl': this.tone(o, 'sawtooth', 190, 330, { a: 0.18, d: 0.9, v: 0.18 }); this.tone(o, 'sawtooth', 194, 322, { a: 0.2, d: 0.9, v: 0.14 }); this.hiss(o, 'bandpass', 700, 1100, 2, { a: 0.2, d: 0.7, v: 0.2 }); break;
+      case 'crimson_feast': this.tone(o, 'sine', 90, 45, { d: 0.35, v: 0.5 }); this.hiss(o, 'lowpass', 1500, 200, 1, { d: 0.3, v: 0.5 }); [262, 311, 392].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.05, d: 0.6, v: 0.09 }, 0.08 + i * 0.05)); break;
+      case 'whirlwind': for (let i = 0; i < 6; i++) this.hiss(o, 'bandpass', 420, 1700, 1.3, { a: 0.1, d: 0.3, v: 0.4 }, i * 0.45); break;
     }
   }
   ui(kind: 'open' | 'close' | 'click' | 'coin' | 'item' | 'equip' | 'potion' | 'error' | 'accept' | 'progress' | 'complete' | 'level' | 'death') {

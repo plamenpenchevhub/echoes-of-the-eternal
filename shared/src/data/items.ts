@@ -1,4 +1,4 @@
-import type { ClassId } from './progression';
+import { CLASSES, type ClassId } from './progression';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'quest';
 export const SLOTS = ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet', 'mainhand', 'offhand', 'amulet', 'ring'] as const;
@@ -6,7 +6,7 @@ export type SlotId = (typeof SLOTS)[number];
 export const SLOT_NAMES: Record<SlotId, string> = { head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet', mainhand: 'Main hand', offhand: 'Off hand', amulet: 'Amulet', ring: 'Ring' };
 export const RARITY_COLOR: Record<Rarity, string> = { common: '#d9d2c3', uncommon: '#6fd46a', rare: '#5aa9ff', epic: '#c77dff', quest: '#ffcf5a' };
 
-export type IconKind = 'sword' | 'staff' | 'shield' | 'tome' | 'helm' | 'hood' | 'pauldron' | 'chest' | 'robe' | 'gloves' | 'legs' | 'boots' | 'ring' | 'amulet' | 'potion' | 'pelt' | 'bone' | 'badge' | 'heart' | 'dust';
+export type IconKind = 'sword' | 'staff' | 'shield' | 'tome' | 'helm' | 'hood' | 'pauldron' | 'chest' | 'robe' | 'gloves' | 'legs' | 'boots' | 'ring' | 'amulet' | 'potion' | 'pelt' | 'bone' | 'badge' | 'heart' | 'dust' | 'bow' | 'axe' | 'quiver' | 'horn';
 export interface ItemDef {
   id: string; name: string; description: string; rarity: Rarity; kind: 'gear' | 'potion' | 'junk' | 'quest';
   slot?: SlotId; cls?: ClassId; level?: number;
@@ -25,14 +25,34 @@ const defs: Record<string, G> = {
   runed_staff: { name: 'Runed Staff', description: 'Somebody carved a warning along the grain. It is in no living tongue.', rarity: 'uncommon', slot: 'mainhand', cls: 'arcanist', level: 2, weapon: 9, int: 3, sta: 1, value: 40, icon: 'staff', color: '#5d4a74', accent: '#5fe0ff' },
   gloamwood_staff: { name: 'Gloamwood Branch', description: 'It was never cut. The tree let go.', rarity: 'rare', slot: 'mainhand', cls: 'arcanist', level: 4, weapon: 14, int: 5, sta: 3, value: 120, icon: 'staff', color: '#3f5a45', accent: '#8dff9c' },
   veilpiercer: { name: 'Veilpiercer', description: 'Through its crystal you can see who is standing behind you, and who used to.', rarity: 'epic', slot: 'mainhand', cls: 'arcanist', level: 5, weapon: 22, int: 9, sta: 6, value: 400, icon: 'staff', color: '#3a2f55', accent: '#ff6fd0' },
+  dawnbringer: { name: 'Dawnbringer', description: 'Forged from the first light that reached the crypt floor.', rarity: 'epic', slot: 'mainhand', cls: 'templar', level: 8, weapon: 30, str: 13, sta: 9, value: 700, icon: 'sword', color: '#fff0c0', accent: '#d9822f' },
+  starfall: { name: 'Starfall', description: 'Something up there is missing, and it is this.', rarity: 'epic', slot: 'mainhand', cls: 'arcanist', level: 8, weapon: 30, int: 13, sta: 9, value: 700, icon: 'staff', color: '#22315e', accent: '#ffe27a' },
+  worn_shortbow: { name: 'Worn Shortbow', description: 'The string is new. Nothing else is.', rarity: 'common', slot: 'mainhand', cls: 'ranger', weapon: 5, str: 1, value: 4, icon: 'bow', color: '#8a6238', accent: '#d8c9a0' },
+  yew_longbow: { name: 'Yew Longbow', description: 'Cut from a churchyard tree, with permission from most of those present.', rarity: 'uncommon', slot: 'mainhand', cls: 'ranger', level: 2, weapon: 9, str: 3, sta: 1, value: 40, icon: 'bow', color: '#a8643a', accent: '#e8dcc0' },
+  hollowthorn: { name: 'Hollowthorn', description: 'It still grows a little each spring. Mind the thorns.', rarity: 'rare', slot: 'mainhand', cls: 'ranger', level: 4, weapon: 14, str: 5, sta: 3, value: 120, icon: 'bow', color: '#4d7a4a', accent: '#a8ff8c' },
+  last_watch: { name: 'The Last Watch', description: 'Strung with a promise. The Guardian could never bring himself to draw it.', rarity: 'epic', slot: 'mainhand', cls: 'ranger', level: 5, weapon: 22, str: 9, sta: 6, value: 400, icon: 'bow', color: '#5a7f96', accent: '#7dffe0' },
+  winters_verdict: { name: "Winter's Verdict", description: 'Every arrow it looses arrives a moment before you decide.', rarity: 'epic', slot: 'mainhand', cls: 'ranger', level: 8, weapon: 30, str: 13, sta: 9, value: 700, icon: 'bow', color: '#cfe8ff', accent: '#6fb8ff' },
+  chipped_axe: { name: 'Chipped Axe', description: 'Good for firewood. You were not planning on firewood.', rarity: 'common', slot: 'mainhand', cls: 'reaver', weapon: 5, str: 1, value: 4, icon: 'axe', color: '#9a8f86', accent: '#6b4630' },
+  raiders_cleaver: { name: "Raider's Cleaver", description: 'Hakon bought it back from the man who stole it from him.', rarity: 'uncommon', slot: 'mainhand', cls: 'reaver', level: 2, weapon: 9, str: 3, sta: 1, value: 40, icon: 'axe', color: '#b9c0cb', accent: '#7d3b2c' },
+  gravebite: { name: 'Gravebite', description: 'The edge is notched. Count the notches, if you like.', rarity: 'rare', slot: 'mainhand', cls: 'reaver', level: 4, weapon: 14, str: 5, sta: 3, value: 120, icon: 'axe', color: '#8fb0a8', accent: '#3a5b58' },
+  oathbreaker: { name: 'Oathbreaker', description: 'The other half of the vow the Guardian swore.', rarity: 'epic', slot: 'mainhand', cls: 'reaver', level: 5, weapon: 22, str: 9, sta: 6, value: 400, icon: 'axe', color: '#ff7a6a', accent: '#3a1c24' },
+  kingsbane: { name: 'Kingsbane', description: 'It had no name until this week.', rarity: 'epic', slot: 'mainhand', cls: 'reaver', level: 8, weapon: 30, str: 13, sta: 9, value: 700, icon: 'axe', color: '#d8c0ff', accent: '#8a2f5c' },
   // Off hands
   oak_shield: { name: 'Oak Shield', description: 'Round, heavy and honest.', rarity: 'common', slot: 'offhand', cls: 'templar', armor: 6, value: 4, icon: 'shield', color: '#8b5f38', accent: '#9aa3ad' },
   sunward_bulwark: { name: 'Sunward Bulwark', description: 'The painted sun never fades, even underground.', rarity: 'rare', slot: 'offhand', cls: 'templar', level: 3, armor: 16, sta: 4, value: 95, icon: 'shield', color: '#36518c', accent: '#ffd467' },
   charred_grimoire: { name: 'Charred Grimoire', description: 'The surviving pages are the ones that did the burning.', rarity: 'rare', slot: 'offhand', cls: 'arcanist', level: 3, int: 5, sta: 2, value: 95, icon: 'tome', color: '#5b2436', accent: '#ff9d4d' },
+  ravenfletch_quiver: { name: 'Ravenfletch Quiver', description: 'The feathers were a gift. The ravens still ask after them.', rarity: 'rare', slot: 'offhand', cls: 'ranger', level: 3, str: 5, sta: 2, value: 95, icon: 'quiver', color: '#3f4c66', accent: '#c9a24d' },
+  howling_horn: { name: 'Howling Horn', description: 'Nobody has blown it. It howls anyway.', rarity: 'rare', slot: 'offhand', cls: 'reaver', level: 3, str: 5, sta: 3, value: 95, icon: 'horn', color: '#d8c8a0', accent: '#8d2f3a' },
   // Armour
   leather_armor: { name: 'Leather Armor', description: 'Boiled hide, stitched twice.', rarity: 'common', slot: 'chest', armor: 9, sta: 2, value: 14, icon: 'chest', color: '#8a5a34', accent: '#4c2f1c' },
   iron_chestplate: { name: 'Iron Chestplate', description: 'Dented on the outside, whole on the inside. Aim to stay that way.', rarity: 'uncommon', slot: 'chest', cls: 'templar', level: 3, armor: 22, str: 3, sta: 4, value: 70, icon: 'chest', color: '#a7b1bd', accent: '#c79a45' },
   starwoven_robe: { name: 'Starwoven Robe', description: 'The constellations on the hem are not the ones overhead.', rarity: 'uncommon', slot: 'chest', cls: 'arcanist', level: 3, armor: 11, int: 4, sta: 4, value: 70, icon: 'robe', color: '#3c3d8f', accent: '#cfe0ff' },
+  trackers_jerkin: { name: "Tracker's Jerkin", description: 'Green in summer, brown in autumn. Nobody has seen it change.', rarity: 'uncommon', slot: 'chest', cls: 'ranger', level: 3, armor: 15, str: 4, sta: 4, value: 70, icon: 'chest', color: '#4d6b42', accent: '#b08a4a' },
+  spiked_hauberk: { name: 'Spiked Hauberk', description: 'It discourages embraces.', rarity: 'uncommon', slot: 'chest', cls: 'reaver', level: 3, armor: 18, str: 4, sta: 4, value: 70, icon: 'chest', color: '#6a4248', accent: '#b9b2a8' },
+  sunforged_plate: { name: 'Sunforged Plate', description: 'Warm from the inside, like a kitchen window seen from the road.', rarity: 'epic', slot: 'chest', cls: 'templar', level: 7, armor: 38, str: 8, sta: 10, value: 420, icon: 'chest', color: '#d8b25a', accent: '#8a2f3c' },
+  veilspun_robe: { name: 'Veilspun Robe', description: 'Woven from what the wardstones kept out.', rarity: 'epic', slot: 'chest', cls: 'arcanist', level: 7, armor: 20, int: 9, sta: 9, value: 420, icon: 'robe', color: '#3a2468', accent: '#7dffe0' },
+  greenmans_coat: { name: "Green Man's Coat", description: 'Leaves fall from it when you lie.', rarity: 'epic', slot: 'chest', cls: 'ranger', level: 7, armor: 27, str: 9, sta: 8, value: 420, icon: 'chest', color: '#2f6b48', accent: '#ffd467' },
+  berserkers_hide: { name: "Berserker's Hide", description: 'The bear and the last owner agreed on a draw.', rarity: 'epic', slot: 'chest', cls: 'reaver', level: 7, armor: 31, str: 9, sta: 9, value: 420, icon: 'chest', color: '#7a3a2a', accent: '#e0d0a8' },
   roughspun_trousers: { name: 'Roughspun Trousers', description: 'Itchy.', rarity: 'common', slot: 'legs', armor: 2, value: 2, icon: 'legs', color: '#6d5b45', accent: '#483b2c' },
   marchers_greaves: { name: "Marcher's Greaves", description: 'Made for walking home from wars.', rarity: 'uncommon', slot: 'legs', level: 3, armor: 10, sta: 4, value: 45, icon: 'legs', color: '#5c6470', accent: '#a8804a' },
   wolfhide_mantle: { name: 'Wolfhide Mantle', description: 'Still smells of the Gloamwood after rain.', rarity: 'uncommon', slot: 'shoulders', level: 2, armor: 8, sta: 3, value: 35, icon: 'pauldron', color: '#77797f', accent: '#3b3d45' },
@@ -40,6 +60,13 @@ const defs: Record<string, G> = {
   traveler_boots: { name: "Traveler's Boots", description: 'They have been further than you have.', rarity: 'common', slot: 'feet', armor: 4, sta: 1, value: 8, icon: 'boots', color: '#6e4a2c', accent: '#3a2616' },
   raven_helm: { name: 'Raven Helm', description: 'Its wings lift slightly when someone nearby is about to die.', rarity: 'rare', slot: 'head', cls: 'templar', level: 4, armor: 17, str: 4, sta: 4, value: 110, icon: 'helm', color: '#4a4f60', accent: '#c9a24d' },
   seers_hood: { name: "Seer's Hood", description: 'Worn low, because the eyes give too much away.', rarity: 'rare', slot: 'head', cls: 'arcanist', level: 4, armor: 8, int: 5, sta: 3, value: 110, icon: 'hood', color: '#4b2a63', accent: '#d8b45c' },
+  stalkers_cowl: { name: "Stalker's Cowl", description: "From inside it, footsteps sound very loud. Other people's.", rarity: 'rare', slot: 'head', cls: 'ranger', level: 4, armor: 12, str: 5, sta: 3, value: 110, icon: 'hood', color: '#35523f', accent: '#c9a24d' },
+  bonebrow_helm: { name: 'Bonebrow Helm', description: 'Whose brow, the seller would not say.', rarity: 'rare', slot: 'head', cls: 'reaver', level: 4, armor: 14, str: 4, sta: 4, value: 110, icon: 'helm', color: '#c8bd9c', accent: '#7d2f2c' },
+  greymaws_mantle: { name: "Greymaw's Mantle", description: 'It took the whole pelt. It took the whole night, too.', rarity: 'rare', slot: 'shoulders', level: 6, armor: 18, str: 4, int: 4, sta: 6, value: 180, icon: 'pauldron', color: '#c3c6d2', accent: '#5a5f78' },
+  varriks_grips: { name: "Varrik's Grips", description: 'He never let go of anything. You had to insist.', rarity: 'rare', slot: 'hands', level: 6, armor: 14, str: 5, int: 5, sta: 4, value: 170, icon: 'gloves', color: '#7a2f28', accent: '#2a2024' },
+  choirmasters_treads: { name: "Choirmaster's Treads", description: 'They keep time on stone floors, whether or not you do.', rarity: 'rare', slot: 'feet', level: 6, armor: 14, str: 4, int: 4, sta: 6, value: 170, icon: 'boots', color: '#5b5578', accent: '#cfe0ff' },
+  dawnwatch_pendant: { name: 'Dawnwatch Pendant', description: "Nine names are scratched on the back, in the elder's hand. There is room for one more.", rarity: 'epic', slot: 'amulet', level: 6, str: 5, int: 5, sta: 7, value: 260, icon: 'amulet', color: '#ffd98a', accent: '#c9a24d' },
+  doorkeepers_ring: { name: "Doorkeeper's Ring", description: 'It fits whoever has to be the one to shut the door.', rarity: 'epic', slot: 'ring', level: 8, str: 7, int: 7, sta: 8, value: 380, icon: 'ring', color: '#b79bff', accent: '#e8d9a0' },
   crypt_ring: { name: 'Crypt Ring', description: 'The inscription reads: RETURN ME. It does not say where.', rarity: 'rare', slot: 'ring', level: 3, str: 3, int: 3, sta: 3, value: 90, icon: 'ring', color: '#8fe3c1', accent: '#8d97a3' },
   moonstone_amulet: { name: 'Moonstone Amulet', description: 'Warm by night and cold by day.', rarity: 'uncommon', slot: 'amulet', level: 2, int: 2, str: 2, sta: 2, value: 55, icon: 'amulet', color: '#bfd9ff', accent: '#c9a24d' },
   // Consumables
@@ -57,5 +84,10 @@ export const ITEMS: Record<string, ItemDef> = Object.fromEntries(
 );
 export interface ItemStack { id: string; qty: number }
 export const BAG_SIZE = 24;
+/** One number for how much a piece of gear does for a class. Used to point out upgrades. */
+export function gearScore(id: string | undefined, cls: ClassId): number {
+  const it = id ? ITEMS[id] : undefined; if (!it?.slot || (it.cls && it.cls !== cls)) return 0;
+  return (it.weapon ?? 0) * 3 + (it[CLASSES[cls].primary] ?? 0) * 2 + (it.sta ?? 0) * 1.5 + (it.armor ?? 0) * 0.6;
+}
 export const sellValue = (id: string) => Math.max(1, Math.floor(ITEMS[id].value * (ITEMS[id].kind === 'junk' ? 1 : 0.4)));
 export const buyValue = (id: string) => ITEMS[id].value * (ITEMS[id].kind === 'potion' ? 1 : 2);

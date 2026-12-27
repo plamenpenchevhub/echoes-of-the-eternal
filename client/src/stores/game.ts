@@ -5,7 +5,7 @@ export type Screen = 'title' | 'characters' | 'create' | 'loading' | 'playing';
 export type WindowId = 'inventory' | 'character' | 'journal' | 'settings' | 'map';
 export interface ChatLine { id: number; from?: string; text: string; tone: 'say' | 'system' | 'loot' | 'combat' | 'quest' | 'error' }
 export interface Toast { id: number; title: string; sub?: string; tone: 'level' | 'quest' | 'zone' | 'boss' | 'done' }
-export interface Hint { kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact'; id: string; label: string }
+export interface Hint { kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal'; id: string; label: string }
 export type Session = { mode: 'local'; save: CharacterSave } | { mode: 'online'; id: string };
 
 interface GameState {

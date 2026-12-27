@@ -1,4 +1,5 @@
 import { ITEMS, buyValue, sellValue, type SlotId } from '../data/items';
+import { CLASSES } from '../data/progression';
 import { NPC_BY_ID } from '../data/npcs';
 import { computeStats } from './character';
 import type { Player } from './types';
@@ -44,7 +45,7 @@ export function refreshStats(p: Player) {
 export function equip(sim: GameSim, p: Player, index: number) {
   const s = p.save.bag[index], def = s && ITEMS[s.id];
   if (!s || !def?.slot) return;
-  if (def.cls && def.cls !== p.save.cls) return sim.notice(p, `Only ${def.cls === 'templar' ? 'Templars' : 'Arcanists'} can use that.`);
+  if (def.cls && def.cls !== p.save.cls) return sim.notice(p, `Only ${CLASSES[def.cls].plural} can use that.`);
   if ((def.level ?? 1) > p.save.level) return sim.notice(p, `Requires level ${def.level}.`);
   const old = p.save.equipment[def.slot];
   p.save.equipment[def.slot] = s.id;
@@ -104,6 +105,14 @@ export function sell(sim: GameSim, p: Player, npcId: string, index: number) {
   if (ITEMS[s.id].kind === 'quest') return sim.notice(p, 'Nobody here wants to touch that.');
   const total = sellValue(s.id) * s.qty;
   removeAt(p, index, s.qty);
+  p.save.gold += total;
+  sim.emit({ e: 'gold', amount: total }, p.save.id);
+}
+export function sellJunk(sim: GameSim, p: Player, npcId: string) {
+  if (!NPC_BY_ID[npcId]?.sells || !sim.nearNpc(p, npcId)) return;
+  let total = 0;
+  p.save.bag.forEach((s, i) => { if (s && ITEMS[s.id].kind === 'junk') { total += sellValue(s.id) * s.qty; removeAt(p, i, s.qty); } });
+  if (!total) return sim.notice(p, 'You have no trade goods to sell.');
   p.save.gold += total;
   sim.emit({ e: 'gold', amount: total }, p.save.id);
 }

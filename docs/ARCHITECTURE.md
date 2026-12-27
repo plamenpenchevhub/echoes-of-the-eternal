@@ -35,6 +35,9 @@ transport it has, so solo and online play share all of their code.
 ## Adding content
 
 - **Item:** add it to `shared/src/data/items.ts`, then to a shop, chest, quest or loot table.
+- **Race:** `RACES` in `shared/src/data/progression.ts` for numbers and texts, `RACE_LOOKS` and `buildHumanoid` geometry in `client/src/game/characters/humanoid.ts` for the body.
+- **Talent:** text in `shared/src/data/talents.ts`, effect in `shared/src/sim/combat.ts` or `character.ts`. The Talents tab reads the list.
+- **Champion:** `CHAMPIONS` and a spawn with `champion` in `shared/src/data/enemies.ts`. It is an ordinary enemy with more health, its own name, size and loot.
 - **Quest:** add it to `shared/src/data/quests.ts`. The journal, tracker, markers and dialogue read from there.
 - **Enemy placement:** `SPAWNS` in `shared/src/data/enemies.ts`. `npm test` fails if a spawn is inside a wall.
 - **Building or tree:** `shared/src/world/layout.ts` places it and gives it a collider. `Buildings.ts` draws it.

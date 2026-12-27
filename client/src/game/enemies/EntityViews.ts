@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, ENEMIES, lerp, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
+import { ABILITIES, angleDiff, CHAMPIONS, ENEMIES, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
 import { animateDummy, animateHumanoid, animateWolf, newAnim, play, type AnimState } from '../characters/animate';
 import { buildHumanoid, ENEMY_LOOKS, humanoidGeometry, playerLook } from '../characters/humanoid';
 import type { Rig } from '../characters/Rig';
 import { buildDummy, buildWolf } from '../characters/wolf';
 import { shieldMesh } from '../combat/Effects';
 
-const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, dummy: 1 };
+const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, king: 2.3, dummy: 1 };
 export interface EnemyView { snap: EnemySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; scale: number }
 export interface PlayerView { snap: PlayerSnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; shield: ReturnType<typeof shieldMesh>; look: string }
-const lookKey = (p: PlayerSnap) => JSON.stringify([p.cls, p.appearance, p.equipment]);
+const lookKey = (p: PlayerSnap) => JSON.stringify([p.race, p.cls, p.appearance, p.equipment]);
 
 /** Keeps a 3D view for every enemy and player, and interpolates between snapshots. */
 export class EntityViews {
@@ -25,11 +25,11 @@ export class EntityViews {
   get now() { return this.clock + (this.offset ?? 0); }
 
   private makeEnemy(s: EnemySnap): EnemyView {
-    const rig = s.type === 'wolf' ? buildWolf() : s.type === 'dummy' ? buildDummy() : buildHumanoid(ENEMY_LOOKS[s.type]), scale = SCALE[s.type] * (s.type === 'guardian' ? 1 : 1 + s.level * 0.015);
+    const rig = s.type === 'wolf' ? buildWolf() : s.type === 'dummy' ? buildDummy() : buildHumanoid(ENEMY_LOOKS[s.type]), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * (s.champion ? CHAMPIONS[s.champion].size : 1);
     rig.root.scale.setScalar(scale); this.group.add(rig.root); const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale }; this.enemies.set(s.id, v); return v;
   }
   private makePlayer(s: PlayerSnap): PlayerView {
-    const rig = buildHumanoid(playerLook(s.cls, s.appearance, s.equipment)), shield = shieldMesh(); shield.mesh.position.y = 1; rig.root.add(shield.mesh); this.group.add(rig.root);
+    const rig = buildHumanoid(playerLook(s.cls, s.appearance, s.equipment, s.race)), shield = shieldMesh(); shield.mesh.position.y = 1; rig.root.scale.setScalar(RACES[s.race].size); rig.root.add(shield.mesh); this.group.add(rig.root);
     const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, shield, look: lookKey(s) }; this.players.set(s.id, v); return v;
   }
 
@@ -48,7 +48,7 @@ export class EntityViews {
       const d = Math.hypot(x - cam.x, z - cam.z), vis = d < far * 0.62, u = v.rig.material.uDissolve;
       u.value = n.state === 'dead' ? (v.anim.dead > 24 ? Math.min(1, u.value + dt * 0.4) : 0) : Math.max(0, u.value - dt * 0.9);
       v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48;
-      v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : '#ffffff');
+      v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : '#ffffff');
       if (n.type === 'wolf') animateWolf(v.rig, v.anim, dt); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
     }
     for (const [id, v] of this.enemies) if (!seenE.has(id)) { v.rig.dispose(); this.enemies.delete(id); }
@@ -56,24 +56,24 @@ export class EntityViews {
     const prevP = new Map(a.snap.players.map((e) => [e.id, e])), latest = new Map(newest.players.map((e) => [e.id, e])), seenP = new Set<string>();
     for (const n0 of b.snap.players) {
       const n = latest.get(n0.id) ?? n0; seenP.add(n.id); const p = prevP.get(n.id) ?? n0, v = this.players.get(n.id) ?? this.makePlayer(n), key = lookKey(n);
-      if (key !== v.look) { v.look = key; v.rig.setGeometry(humanoidGeometry(playerLook(n.cls, n.appearance, n.equipment))); }
-      v.snap = n; const an = v.anim; if (n.dead) { if (an.dead < 0) an.dead = 0; } else an.dead = -1; an.casting = !!n.cast;
+      if (key !== v.look) { v.look = key; v.rig.setGeometry(humanoidGeometry(playerLook(n.cls, n.appearance, n.equipment, n.race))); }
+      v.snap = n; const an = v.anim; if (n.dead) { if (an.dead < 0) an.dead = 0; } else an.dead = -1; an.casting = !!n.cast; an.spin = n.spinning && !n.dead ? an.spin + dt : 0;
       if (n.id === this.selfId) { v.x = self.pos.x; v.y = self.pos.y; v.z = self.pos.z; v.yaw = self.yaw; an.speed = self.speed; an.airborne = !self.grounded; an.vy = self.vy; an.heading = self.heading; }
       else { const x = lerp(p.x, n0.x, k), y = lerp(p.y, n0.y, k), z = lerp(p.z, n0.z, k), sp = dt > 0 ? Math.hypot(x - v.x, z - v.z) / dt : 0; an.speed = lerp(an.speed, Math.min(sp, 14), Math.min(1, dt * 10)); an.airborne = !n0.g; an.vy = dt > 0 ? (y - v.y) / dt : 0; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n0.yaw) * k) * Math.min(1, dt * 16); }
-      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw; animateHumanoid(v.rig, an, dt); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
+      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw - an.spin * 13; animateHumanoid(v.rig, an, dt); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
     }
     for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); this.players.delete(id); }
   }
 
   view(id: string | number): EnemyView | PlayerView | undefined { return typeof id === 'number' ? this.enemies.get(id) : this.players.get(id); }
   /** A point on an entity; `h` is a fraction of its height. */
-  locate(id: string | number, h = 0.6): THREE.Vector3 | null { const v = this.view(id); if (!v) return null; const height = typeof id === 'number' ? ENEMIES[(v as EnemyView).snap.type].height : 1.8; return new THREE.Vector3(v.x, v.y + height * h, v.z); }
+  locate(id: string | number, h = 0.6): THREE.Vector3 | null { const v = this.view(id); if (!v) return null; const e = typeof id === 'number' ? (v as EnemyView).snap : null, height = e ? ENEMIES[e.type].height * (e.champion ? CHAMPIONS[e.champion].size : 1) : 1.8; return new THREE.Vector3(v.x, v.y + height * h, v.z); }
 
   /** Plays the animation that belongs to an event. */
   animate(ev: SimEvent) {
-    if (ev.e === 'swing') { const v = this.view(ev.source); if (!v) return; const enemy = typeof ev.source === 'number' ? (v as EnemyView).snap : null, w = enemy ? ENEMIES[enemy.type].windup : 0; if (!enemy) { if (ev.kind === 'melee') play(v.anim, 'melee', 0.1, 0.32); return; } play(v.anim, ev.kind === 'cast' ? 'raise' : ev.kind, ev.kind === 'heavy' && enemy.type !== 'guardian' ? 1.05 : ev.kind === 'slam' ? 1.5 : ev.kind === 'cast' ? 1.3 : w, ev.kind === 'slam' ? 0.5 : 0.35); }
-    else if (ev.e === 'ability') { const v = this.view(ev.source); if (!v) return; const a = ABILITIES[ev.id]; if (ev.id === 'holy_strike') play(v.anim, 'melee', 0.06, 0.32); else if (ev.id === 'shield_bash') play(v.anim, 'bash', 0.05, 0.3); else if (a.target === 'enemy') play(v.anim, 'cast', 0.05, 0.35); else play(v.anim, 'raise', 0.18, 0.4); }
-    else if (ev.e === 'damage') { const v = this.view(ev.target); if (!v) return; v.rig.hit(ev.school === 'frost' ? '#6fc8ff' : ev.school === 'physical' ? '#ffffff' : '#ff9a60'); if (!v.anim.action) play(v.anim, 'hurt', 0, 0.22); }
+    if (ev.e === 'swing') { const v = this.view(ev.source); if (!v) return; const enemy = typeof ev.source === 'number' ? (v as EnemyView).snap : null, w = enemy ? ENEMIES[enemy.type].windup : 0; if (!enemy) { if (ev.kind === 'melee') play(v.anim, 'melee', 0.1, 0.32); else if (ev.kind === 'bow') play(v.anim, 'bow', 0.08, 0.3); return; } play(v.anim, ev.kind === 'cast' ? 'raise' : ev.kind, ev.kind === 'heavy' && !ENEMIES[enemy.type].boss ? 1.05 : ev.kind === 'slam' ? 1.5 : ev.kind === 'cast' ? 1.3 : w, ev.kind === 'slam' ? 0.5 : 0.35); }
+    else if (ev.e === 'ability') { const v = this.view(ev.source); if (!v) return; const a = ABILITIES[ev.id]; if (ev.id === 'holy_strike' || ev.id === 'cleave' || ev.id === 'rend') play(v.anim, 'melee', 0.06, 0.32); else if (ev.id === 'crimson_feast') play(v.anim, 'heavy', 0.08, 0.36); else if (ev.id === 'swift_shot' || ev.id === 'venom_arrow') play(v.anim, 'bow', 0.05, 0.3); else if (ev.id === 'shield_bash') play(v.anim, 'bash', 0.05, 0.3); else if (a.target === 'enemy') play(v.anim, 'cast', 0.05, 0.35); else play(v.anim, 'raise', 0.18, 0.4); }
+    else if (ev.e === 'damage') { const v = this.view(ev.target); if (!v) return; v.rig.hit(ev.school === 'frost' ? '#6fc8ff' : ev.school === 'nature' ? '#8ee06a' : ev.school === 'blood' ? '#ff3a4a' : ev.school === 'physical' ? '#ffffff' : '#ff9a60'); if (!v.anim.action) play(v.anim, 'hurt', 0, 0.22); }
   }
   dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); this.enemies.clear(); this.players.clear(); }
 }

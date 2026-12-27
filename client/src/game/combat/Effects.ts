@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { heightAt, TAU, type School, type SimEvent } from '@echoes/shared';
+import { heightAt, TAU, type School, type ShieldKind, type SimEvent } from '@echoes/shared';
 import { Particles } from './Particles';
 
-export const SCHOOL_COLOR: Record<School, string> = { physical: '#ffe2b8', holy: '#ffd76a', arcane: '#c08bff', fire: '#ff7a2e', frost: '#8fe3ff', storm: '#a9c8ff', shadow: '#3dffc4' };
+export const SCHOOL_COLOR: Record<School, string> = { physical: '#ffe2b8', holy: '#ffd76a', arcane: '#c08bff', fire: '#ff7a2e', frost: '#8fe3ff', storm: '#a9c8ff', shadow: '#3dffc4', nature: '#8ee06a', blood: '#ff4a5a' };
 type Ev<K extends SimEvent['e']> = Extract<SimEvent, { e: K }>;
 interface Timed { t: number; life: number; update(k: number, dt: number): void; end(): void }
 
@@ -60,17 +60,17 @@ export class Effects {
 
   projectile(e: Ev<'projectile'>) {
     const from = new THREE.Vector3(...e.from), to = new THREE.Vector3(...e.to), at = new THREE.Vector3(), prev = from.clone();
-    let m: THREE.Mesh; const color = e.kind === 'fireball' ? '#ff8a35' : e.kind === 'arrow' ? '#cfe8a0' : e.kind === 'wand' ? '#9f8bff' : '#c98bff';
-    if (e.kind === 'arrow') { m = this.mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e8dcc0' })); m.lookAt(to.clone().sub(from).add(m.position)); }
+    let m: THREE.Mesh; const arrow = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'swift_shot' || e.kind === 'venom_arrow', color = e.kind === 'fireball' ? '#ff8a35' : e.kind === 'arrow' ? '#cfe8a0' : e.kind === 'wand' ? '#9f8bff' : e.kind === 'venom_arrow' ? '#8ee06a' : arrow ? '#ffe2b8' : '#c98bff';
+    if (arrow) { m = this.mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.kind === 'venom_arrow' ? '#b8ff8a' : '#e8dcc0' })); m.lookAt(to.clone().sub(from).add(m.position)); }
     else m = this.mesh(new THREE.IcosahedronGeometry(e.kind === 'fireball' ? 0.3 : e.kind === 'wand' ? 0.13 : 0.19, 1), this.glow(new THREE.Color(color).multiplyScalar(1.6)), 4);
     const c = new THREE.Color(color);
     this.add(e.time, (k) => {
       if (e.target !== null) { const p = this.locate(e.target, 0.55); if (p) to.copy(p); }
-      at.lerpVectors(from, to, k); if (e.kind === 'fireball') at.y += Math.sin(k * Math.PI) * 0.7; m.position.copy(at); if (e.kind !== 'arrow') { m.rotation.x += 0.3; m.rotation.y += 0.2; }
-      const d = at.distanceTo(prev), n = Math.ceil(d * (e.kind === 'fireball' ? 7 : e.kind === 'arrow' ? 1.5 : 5) * this.particles.density);
+      at.lerpVectors(from, to, k); if (e.kind === 'fireball') at.y += Math.sin(k * Math.PI) * 0.7; m.position.copy(at); if (!arrow) { m.rotation.x += 0.3; m.rotation.y += 0.2; }
+      const d = at.distanceTo(prev), n = Math.ceil(d * (e.kind === 'fireball' ? 7 : e.kind === 'venom_arrow' ? 4 : arrow ? 1.5 : 5) * this.particles.density);
       for (let i = 0; i < n; i++) { const u = i / n, j = e.kind === 'fireball' ? 0.3 : 0.1; this.particles.emit(prev.x + (at.x - prev.x) * u + (Math.random() - 0.5) * j, prev.y + (at.y - prev.y) * u + (Math.random() - 0.5) * j, prev.z + (at.z - prev.z) * u + (Math.random() - 0.5) * j, 0, e.kind === 'fireball' ? 0.8 : 0.1, 0, c.r, c.g, c.b, e.kind === 'fireball' ? 0.4 : 0.2, e.kind === 'fireball' ? 0.4 : 0.28); }
       prev.copy(at);
-    }, () => { this.drop(m); if (e.kind !== 'arrow') { this.particles.burst({ x: at.x, y: at.y, z: at.z, n: e.kind === 'fireball' ? 46 : 14, color, color2: e.kind === 'fireball' ? '#ffd86a' : '#ffffff', speed: e.kind === 'fireball' ? 6 : 3.4, size: e.kind === 'fireball' ? 0.42 : 0.2, life: 0.5 }); this.flash(at.x, at.y, at.z, color, e.kind === 'fireball' ? 60 : 16); } });
+    }, () => { this.drop(m); if (!arrow) { this.particles.burst({ x: at.x, y: at.y, z: at.z, n: e.kind === 'fireball' ? 46 : 14, color, color2: e.kind === 'fireball' ? '#ffd86a' : '#ffffff', speed: e.kind === 'fireball' ? 6 : 3.4, size: e.kind === 'fireball' ? 0.42 : 0.2, life: 0.5 }); this.flash(at.x, at.y, at.z, color, e.kind === 'fireball' ? 60 : 16); } });
   }
 
   impact(x: number, z: number, r: number, school: School, y = heightAt(x, z)) {
@@ -95,12 +95,24 @@ export class Effects {
     }
     this.flash(p.x, p.y + 3, p.z, '#bcd2ff', 260, 0.35); this.particles.burst({ x: p.x, y: p.y + 0.4, z: p.z, n: 60, color: '#a9c8ff', color2: '#ffffff', speed: 9, size: 0.3, life: 0.5, gravity: 9 }); this.shockwave(p.x, p.y - 0.8, p.z, 3.4, '#a9c8ff', 0.4);
   }
+  /** Spikes that rise out of the ground in a circle, then sink. */
+  private spikes(x: number, z: number, r: number, count: number, color: string, emissive: string, life: number, width = 0.24, lean = 0.45) {
+    const g = new THREE.ConeGeometry(width, 1.5, 4), im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color, emissive, transparent: true, opacity: 0.9, flatShading: true }), count), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const spots = Array.from({ length: count }, (_, i) => { const a = (i / count) * TAU + Math.random() * 0.2, d = r * (0.35 + (i % 3) * 0.29); return { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, a, d: d / r, s: 0.6 + Math.random() * 0.8 }; }); im.frustumCulled = false; this.group.add(im);
+    this.add(life, (k) => { spots.forEach((s, i) => { const u = Math.min(1, Math.max(0, (k * life - s.d * 0.25) / 0.18)), f = 1 - Math.max(0, (k - 0.7) / 0.3); q.setFromEuler(e.set(Math.cos(s.a) * lean, 0, -Math.sin(s.a) * lean)); im.setMatrixAt(i, mt.compose(new THREE.Vector3(s.x, heightAt(s.x, s.z) - 0.6 + u * 1.1 * f, s.z), q, new THREE.Vector3(s.s, s.s * u, s.s))); }); im.instanceMatrix.needsUpdate = true; }, () => { this.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
+  }
+  brambles(x: number, y: number, z: number, r: number, life: number) { this.shockwave(x, y, z, r, '#8ee06a', 0.45); this.spikes(x, z, r, 26, '#5f7a3a', '#1f3a12', life, 0.13, -0.55); this.particles.burst({ x, y: y + 0.3, z, n: 40, color: '#8ee06a', color2: '#5a3f26', speed: r, ring: true, size: 0.28, life: 0.6, gravity: 5 }); }
+  /** Arrows falling on a circle for as long as the ability lasts. */
+  arrowRain(x: number, y: number, z: number, r: number, life: number) {
+    this.decal('circle', x, z, r, 0, 0, y, '#ffcf8a', life, 1); const n = 22, g = new THREE.CylinderGeometry(0.03, 0.03, 1.5, 3), im = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#ffe9c4' }), n), mt = new THREE.Matrix4(); im.frustumCulled = false; this.group.add(im);
+    const drops = Array.from({ length: n }, (_, i) => ({ x, z, t: -i / n })); const aim = (d: { x: number; z: number }) => { const a = Math.random() * TAU, q = Math.sqrt(Math.random()) * r; d.x = x + Math.sin(a) * q; d.z = z + Math.cos(a) * q; }; drops.forEach(aim);
+    this.add(life, (_k, dt) => { drops.forEach((d, i) => { d.t += dt * 2.6; if (d.t > 1) { this.particles.emit(d.x, y + 0.2, d.z, 0, 1.2, 0, 1, 0.85, 0.6, 0.3, 0.3); d.t -= 1; aim(d); } im.setMatrixAt(i, mt.makeTranslation(d.x, d.t < 0 ? -500 : y + 13 * (1 - d.t), d.z)); }); im.instanceMatrix.needsUpdate = true; }, () => { this.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
+  }
+  /** Sweeping cuts around a spinning fighter. */
+  whirl(id: string, life: number) { let next = 0, turn = 0; this.add(life, (_k, dt) => { next -= dt; if (next > 0) return; next = 0.16; const p = this.locate(id, 0.5); if (!p) return; turn += 2.3; this.slash(p, turn, turn % 4.6 < 2.3 ? '#ff9a7a' : '#e0402e', 1.6, 0.08); }); }
   frostNova(x: number, y: number, z: number, r: number) {
     this.shockwave(x, y, z, r, '#9be8ff', 0.5); this.particles.burst({ x, y: y + 0.4, z, n: 90, color: '#8fe3ff', color2: '#ffffff', speed: r * 2.1, ring: true, size: 0.4, life: 0.6, gravity: 0, drag: 2.6 }); this.flash(x, y + 1, z, '#8fe3ff', 90, 0.4);
-    // Ice shards rise out of the ground
-    const g = new THREE.ConeGeometry(0.24, 1.5, 4), im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: '#bfeeff', emissive: '#3f9fd0', transparent: true, opacity: 0.86, flatShading: true }), 30), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    const spots = Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * TAU + Math.random() * 0.2, d = r * (0.35 + (i % 3) * 0.29); return { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, a, d: d / r, s: 0.6 + Math.random() * 0.8 }; }); im.frustumCulled = false; this.group.add(im);
-    this.add(1.5, (k) => { spots.forEach((s, i) => { const u = Math.min(1, Math.max(0, (k * 1.5 - s.d * 0.25) / 0.12)), f = 1 - Math.max(0, (k - 0.7) / 0.3); q.setFromEuler(e.set(Math.cos(s.a) * 0.45, 0, -Math.sin(s.a) * 0.45)); im.setMatrixAt(i, mt.compose(new THREE.Vector3(s.x, heightAt(s.x, s.z) - 0.6 + u * 1.1 * f, s.z), q, new THREE.Vector3(s.s, s.s * u, s.s))); }); im.instanceMatrix.needsUpdate = true; }, () => { this.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
+    this.spikes(x, z, r, 30, '#bfeeff', '#3f9fd0', 1.5);
   }
   consecration(x: number, y: number, z: number, r: number, life: number) { this.decal('circle', x, z, r, 0, 0, y, '#ffcf55', life, 1); this.shockwave(x, y, z, r, '#ffe08a', 0.5); this.add(life, (_k, dt) => { if (Math.random() < dt * 34 * this.particles.density) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * r; this.particles.emit(x + Math.sin(a) * d, y + 0.15, z + Math.cos(a) * d, 0, 1.6 + Math.random(), 0, 1, 0.78, 0.3, 0.3, 1); } }); }
   column(id: string | number, color: string, color2: string, life = 0.9) {
@@ -116,7 +128,8 @@ export class Effects {
   clear() { for (const a of this.active) a.end(); this.active = []; this.telegraphs.clear(); }
 }
 
-/** Soft glowing bubble used by Divine Shield and Arcane Shield. */
+const SHIELDS = { divine: ['#ffce55', 1], arcane: ['#a06bff', 1], wind: ['#8ee06a', 0.6], rage: ['#ff3a3a', 0.28] } as const;
+/** Soft glowing bubble around a protected or enraged player. */
 export function shieldMesh() {
   const u = { color: { value: new THREE.Color() }, uTime: { value: 0 }, power: { value: 0 } };
   const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 3), new THREE.ShaderMaterial({
@@ -125,7 +138,7 @@ export function shieldMesh() {
     fragmentShader: 'varying vec3 vN, vV, vO; uniform vec3 color; uniform float uTime, power; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.4); vec2 g = vec2(atan(vO.x, vO.z) * 4.0, vO.y * 4.0); g.x += mod(floor(g.y), 2.0) * 0.5; vec2 c = abs(fract(g) - 0.5); float hex = smoothstep(0.42, 0.5, max(c.x, c.y)); float a = f * 1.1 + hex * 0.22 + 0.05 + 0.12 * smoothstep(0.1, 0.0, abs(fract(vO.y * 0.4 - uTime * 0.5) - 0.5)); gl_FragColor = vec4(color, a * power);\n#include <colorspace_fragment>\n}',
   }));
   m.renderOrder = 4; m.visible = false; m.scale.y = 1.12;
-  return { mesh: m, update(dt: number, kind: 'none' | 'divine' | 'arcane') { u.uTime.value += dt; const on = kind !== 'none'; if (on) u.color.value.set(kind === 'divine' ? '#ffce55' : '#a06bff'); u.power.value += ((on ? 1 : 0) - u.power.value) * Math.min(1, dt * 9); m.visible = u.power.value > 0.02; m.rotation.y += dt * 0.5; } };
+  return { mesh: m, update(dt: number, kind: ShieldKind) { u.uTime.value += dt; const s = kind === 'none' ? null : SHIELDS[kind]; if (s) u.color.value.set(s[0]); u.power.value += ((s ? s[1] : 0) - u.power.value) * Math.min(1, dt * 9); m.visible = u.power.value > 0.02; m.rotation.y += dt * 0.5; } };
 }
 /** Ground ring under the selected target. */
 export function selectionRing() {

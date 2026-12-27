@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, CLASS_ABILITIES, dist2, ENEMIES, heightAt, insideCrypt, ITEMS, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { ABILITIES, angleDiff, CHAMPIONS, CLASS_ABILITIES, dist2, ENEMIES, heightAt, insideCrypt, ITEMS, openTalentTiers, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
@@ -109,7 +109,7 @@ export class Engine {
     shared.uTime.value += gdt;
     if (this.spawned) {
       const canDodge = (self?.cooldowns.dodge?.t1 ?? 0) <= this.views.now + 0.02;
-      const ev = paused ? { jumped: false, dodged: false, landed: 0 } : this.player.update(gdt, this.input, this.cam.yaw, !dead, canDodge);
+      this.player.boost = self?.effects.some((e) => e.id === 'winds_grace' && e.until > this.views.now) ? 1.35 : 1; const ev = paused ? { jumped: false, dodged: false, landed: 0 } : this.player.update(gdt, this.input, this.cam.yaw, !dead, canDodge);
       const mine = this.views.players.get(this.net.playerId);
       if (ev.jumped) { this.net.send({ c: 'jump' }); audio.jump(); } if (ev.landed > 5) { audio.footstep(this.surface(), 2); if (ev.landed > 14) this.cam.shake(0.12); }
       if (ev.dodged) { this.net.send({ c: 'dodge' }); if (mine) mine.anim.dodge = 0.42; audio.dodge(); const p = this.player.pos; this.fx.particles.burst({ x: p.x, y: p.y + 0.2, z: p.z, n: 12, color: '#8a7a66', speed: 2, size: 0.4, life: 0.5, gravity: 0 }); }
@@ -123,10 +123,10 @@ export class Engine {
     shared.uReach.value = this.cam.update(dt, this.input, pos, inside);
     this.views.update(gdt, paused, camera.position, far, { pos, yaw: this.player.yaw, speed: this.player.speed, grounded: this.player.grounded, vy: v.y, heading: angleDiff(this.player.yaw, Math.atan2(v.x, v.z)) });
     this.sky.update(gdt, pos, inside, far, useSettings.getState().dayCycle); this.veg.update(camera.position, far); this.veg.group.visible = !this.plain && (!inside || pos.z > -112); this.crypt.visible = !this.plain && pos.z < -40; if (this.plain) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
-    this.props.update(gdt, pos, self, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.clientHeight);
+    this.props.update(gdt, pos, self, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.clientHeight);
     const tv = this.targetId === null ? null : this.views.enemies.get(this.targetId) ?? null; if (this.targetId !== null && (!tv || tv.snap.state === 'dead')) this.setTarget(null);
     if (tv && dist2(tv.x, tv.z, pos.x, pos.z) > 60) this.setTarget(null);
-    this.ring.update(tv?.x ?? 0, tv?.y ?? 0, tv?.z ?? 0, tv ? ENEMIES[tv.snap.type].radius + 0.4 : 1, tv?.snap.type === 'dummy' ? '#ffd45a' : '#ff4a3a', !!tv);
+    this.ring.update(tv?.x ?? 0, tv?.y ?? 0, tv?.z ?? 0, tv ? ENEMIES[tv.snap.type].radius * (tv.snap.champion ? CHAMPIONS[tv.snap.champion].size : 1) + 0.4 : 1, tv?.snap.type === 'dummy' ? '#ffd45a' : '#ff4a3a', !!tv);
     // Fade your own body when the camera is pressed against it
     const mine = this.views.players.get(this.net.playerId); if (mine) mine.rig.root.visible = camera.position.distanceTo(new THREE.Vector3(pos.x, pos.y + 1.4, pos.z)) > 0.95;
     this.overlay.update(this.views, this.props, this.net.playerId, this.targetId, pos);
@@ -153,8 +153,8 @@ export class Engine {
     this.views.push(f.snap); const me = f.snap.players.find((p) => p.id === this.net.playerId); if (!me) return;
     if (!this.spawned) { this.spawned = true; this.player.teleport(me.x, me.y, me.z); this.player.yaw = me.yaw; this.cam.snap(me.yaw); }
     if (me.dead && !this.wasDead) { this.setTarget(null); } this.wasDead = me.dead;
-    const target = this.targetId === null ? null : f.snap.enemies.find((e) => e.id === this.targetId) ?? null, boss = f.snap.enemies.find((e) => e.type === 'guardian' && (e.state === 'chase' || e.state === 'windup' || e.state === 'stunned')) ?? null, ui = this.ui, patch: Partial<typeof ui> = {};
-    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed;
+    const target = this.targetId === null ? null : f.snap.enemies.find((e) => e.id === this.targetId) ?? null, boss = f.snap.enemies.find((e) => ENEMIES[e.type].boss && (e.state === 'chase' || e.state === 'windup' || e.state === 'stunned')) ?? null, ui = this.ui, patch: Partial<typeof ui> = {};
+    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.ailment === b?.ailment;
     if (!same(target, ui.target)) patch.target = target; const near = boss && dist2(boss.x, boss.z, me.x, me.z) < 45 ? boss : null; if (!same(near, ui.boss)) patch.boss = near; if (f.self) patch.self = f.self; if (f.snap.players.length !== ui.online) patch.online = f.snap.players.length;
     const o = ui.me; if (!o || o.hp !== me.hp || o.mp !== me.mp || o.maxHp !== me.maxHp || o.maxMp !== me.maxMp || o.level !== me.level || o.dead !== me.dead || o.shield !== me.shield || o.cast?.t0 !== me.cast?.t0) patch.me = me;
     if (Object.keys(patch).length) useGame.setState(patch); bridge.view.enemies = f.snap.enemies; bridge.view.players = f.snap.players;
@@ -172,9 +172,9 @@ export class Engine {
         return;
       }
       case 'evade': this.overlay.float(at(ev.target, 1), 'Dodged', 'evade'); return;
-      case 'heal': this.overlay.float(at(ev.target, 1), `+${ev.amount}`, 'heal'); this.fx.column(ev.target, '#ffe38a', '#9dff9a', 0.8); return;
+      case 'heal': if (ev.amount) this.overlay.float(at(ev.target, 1), `+${ev.amount}`, 'heal'); this.fx.column(ev.target, '#ffe38a', '#9dff9a', 0.8); return;
       case 'mana': this.overlay.float(at(ev.target, 1), `+${ev.amount}`, 'mana'); return;
-      case 'swing': { const p = at(ev.source); if (!p) return; if (ev.kind === 'bow') setTimeout(() => audio.bow(p), 900); else if (ev.kind === 'melee') { const mine = typeof ev.source === 'string', v = this.views.view(ev.source)!; if (mine) { audio.swing(p); this.fx.slash(p, v.yaw, '#fff1d0', 0.75, 0.4); if (ev.source === meId && ui.target) this.player.faceTowards(ui.target.x, ui.target.z); } else setTimeout(() => audio.swing(p), 380); } return; }
+      case 'swing': { const p = at(ev.source); if (!p) return; if (ev.kind === 'bow') { if (typeof ev.source === 'string') audio.bow(p); else setTimeout(() => audio.bow(p), 900); } else if (ev.kind === 'melee') { const mine = typeof ev.source === 'string', v = this.views.view(ev.source)!; if (mine) { audio.swing(p); this.fx.slash(p, v.yaw, '#fff1d0', 0.75, 0.4); if (ev.source === meId && ui.target) this.player.faceTowards(ui.target.x, ui.target.z); } else setTimeout(() => audio.swing(p), 380); } return; }
       case 'ability': {
         const p = at(ev.source, 0.6); if (!p) return; const a: AbilityDef = ABILITIES[ev.id], v = this.views.view(ev.source)!, t = ev.target === null ? null : at(ev.target, 0.5); audio.ability(ev.id, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
         if (ev.id === 'holy_strike') { this.fx.slash(p, v.yaw, '#ffd45e', 1.1, -0.3); if (t) { this.fx.flash(t.x, t.y, t.z, '#ffd76a', 30); this.fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 20, color: '#ffd76a', color2: '#ffffff', speed: 5, size: 0.26, life: 0.45 }); } }
@@ -182,6 +182,13 @@ export class Engine {
         else if (ev.id === 'consecration') this.fx.consecration(ev.x, v.y, ev.z, a.radius, a.duration);
         else if (ev.id === 'frost_nova') this.fx.frostNova(ev.x, v.y, ev.z, a.radius);
         else if (ev.id === 'lightning_strike' && t) { this.fx.lightning(t); this.cam.shake(0.2); }
+        else if (ev.id === 'bramble_snare' && t) this.fx.brambles(t.x, this.views.view(ev.target!)!.y, t.z, a.radius, a.duration);
+        else if (ev.id === 'rain_of_arrows' && t) this.fx.arrowRain(t.x, this.views.view(ev.target!)!.y, t.z, a.radius, a.duration + (ev.source === meId && ui.self?.save.talents[9] === 'tempest' ? 2 : 0));
+        else if (ev.id === 'winds_grace') this.fx.column(ev.source, '#8ee06a', '#e8ffd0');
+        else if (ev.id === 'blood_howl') { this.fx.column(ev.source, '#ff3a3a', '#ffb08a'); this.fx.shockwave(p.x, v.y, p.z, 6, '#ff5a4a', 0.5); this.cam.shake(0.1); }
+        else if (ev.id === 'whirlwind') this.fx.whirl(ev.source, a.duration + (ev.source === meId && ui.self?.save.talents[9] === 'cyclone' ? 2 : 0));
+        else if (ev.id === 'cleave') this.fx.slash(p, v.yaw, '#ffd9c0', 1.35, 0.1);
+        else if ((ev.id === 'rend' || ev.id === 'crimson_feast') && t) { this.fx.slash(p, v.yaw, '#ff4a4a', ev.id === 'rend' ? 1 : 1.3, ev.id === 'rend' ? 0.9 : -0.5); this.fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: ev.id === 'rend' ? 18 : 34, color: '#ff3a4a', color2: '#7a1020', speed: 5, size: 0.24, life: 0.5, gravity: 10 }); }
         else if (ev.id === 'divine_shield') this.fx.column(ev.source, '#ffcf55', '#ffffff'); else if (ev.id === 'arcane_shield') this.fx.column(ev.source, '#a06bff', '#6fd0ff');
         return;
       }
@@ -190,10 +197,10 @@ export class Engine {
       case 'telegraphEnd': this.fx.telegraphEnd(ev.id); return;
       case 'impact': { const y = dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 30 && insideCrypt(ev.x, -2, ev.z) ? heightAt(ev.x, ev.z) : undefined; this.fx.impact(ev.x, ev.z, ev.r, ev.school, y); audio.boom(ev); if (dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 14) this.cam.shake(0.18); return; }
       case 'aggro': { const v = this.views.enemies.get(ev.enemy); if (!v) return; if (v.snap.type === 'wolf') audio.growl(v); else if (v.snap.type === 'skeleton' || v.snap.type === 'archer') audio.rattle(v); this.overlay.float(at(ev.enemy, 1.25), '!', 'aggro'); return; }
-      case 'boss': audio.boss(); ui.toast({ title: ev.text, sub: 'Crypt Guardian', tone: 'boss' }); ui.log(ev.text, 'combat', 'Crypt Guardian'); this.cam.shake(0.3); return;
-      case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null }); say('You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { if (v.snap.type === 'wolf') audio.growl(v); else audio.rattle(v); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: v.snap.type === 'guardian' ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: v.snap.type === 'guardian' ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (v.snap.type === 'guardian') { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
+      case 'boss': audio.boss(); ui.toast({ title: ev.text, sub: ev.name, tone: 'boss' }); ui.log(ev.text, 'combat', ev.name); this.cam.shake(0.3); return;
+      case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null }); say('You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { if (v.snap.type === 'wolf') audio.growl(v); else audio.rattle(v); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ENEMIES[v.snap.type].boss ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: ENEMIES[v.snap.type].boss ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (ENEMIES[v.snap.type].boss) { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
       case 'respawn': if (ev.target === meId) useGame.setState({ diedAt: null }); this.fx.column(ev.target, '#8fd8ff', '#ffffff', 1.2); return;
-      case 'levelup': this.fx.column(ev.target, '#ffd45e', '#fff3c0', 1.9); if (ev.target === meId) { audio.ui('level'); const u = CLASS_ABILITIES[ui.me!.cls].find((a) => a.unlock === ev.level); ui.toast({ title: `Level ${ev.level}`, sub: u ? `New ability: ${u.name}. You gained a skill point.` : 'You grow stronger. You gained a skill point.', tone: 'level' }); say(`You reached level ${ev.level}.${u ? ` ${u.name} unlocked on key ${u.slot}.` : ''}`, 'quest'); } return;
+      case 'levelup': this.fx.column(ev.target, '#ffd45e', '#fff3c0', 1.9); if (ev.target === meId) { audio.ui('level'); const u = CLASS_ABILITIES[ui.me!.cls].find((a) => a.unlock === ev.level), talent = openTalentTiers(ev.level, ui.self?.save.talents ?? {}).length > 0; ui.toast({ title: `Level ${ev.level}`, sub: u ? `New ability: ${u.name}. You gained a skill point.${talent ? ' Press C to choose a talent.' : ''}` : talent ? 'You can choose a talent. Press C.' : 'You grow stronger. You gained a skill point.', tone: 'level' }); say(`You reached level ${ev.level}.${u ? ` ${u.name} unlocked on key ${u.slot}.` : ''}`, 'quest'); } return;
       case 'xp': this.overlay.float(at(meId, 1.15), `+${ev.amount} XP`, 'exp'); say(`You gain ${ev.amount} experience.`, 'system'); return;
       case 'gold': audio.ui('coin'); say(`You receive ${ev.amount} gold.`, 'loot'); return;
       case 'item': audio.ui('item'); say(`You receive ${ITEMS[ev.id].name}${ev.qty > 1 ? ` x${ev.qty}` : ''}.`, 'loot'); return;

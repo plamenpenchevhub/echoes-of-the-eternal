@@ -1,8 +1,9 @@
+import type { ClassId } from './progression';
 import type { SlotId } from './items';
 import { PLACES } from '../world/terrain';
 import { WOLF_DENS } from '../world/layout';
 
-export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'dummy';
+export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy';
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 export interface EnemyDef {
   type: EnemyType; name: string; hp: number; damage: number; armor: number; xp: number;
@@ -10,6 +11,8 @@ export interface EnemyDef {
   /** Seconds between attacks, and how long the wind-up can be read before the hit lands. */
   interval: number; windup: number; respawn: number;
   gold: [number, number]; loot: LootEntry[];
+  /** Bosses get a large health bar, resist stuns and roots, and keep the numbers written here. */
+  boss?: true;
 }
 const potions: LootEntry[] = [{ id: 'health_potion', chance: 0.22 }, { id: 'mana_potion', chance: 0.16 }];
 export const ENEMIES: Record<EnemyType, EnemyDef> = {
@@ -17,18 +20,34 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   bandit: { type: 'bandit', name: 'Corrupted Bandit', hp: 74, damage: 10, armor: 12, xp: 24, speed: 5.4, walk: 1.5, aggro: 12, leash: 32, range: 2.5, radius: 0.5, height: 1.9, interval: 2.1, windup: 0.55, respawn: 55, gold: [3, 8], loot: [{ id: 'ashfang_badge', chance: 0.6 }, { id: 'leather_armor', chance: 0.14 }, { id: 'marchers_greaves', chance: 0.1 }, { id: 'moonstone_amulet', chance: 0.05 }, ...potions] },
   skeleton: { type: 'skeleton', name: 'Skeleton Warrior', hp: 80, damage: 11, armor: 14, xp: 28, speed: 4.6, walk: 1.2, aggro: 11, leash: 30, range: 2.5, radius: 0.5, height: 1.9, interval: 2.2, windup: 0.6, respawn: 55, gold: [2, 6], loot: [{ id: 'bone_dust', chance: 0.65 }, { id: 'crypt_ring', chance: 0.07 }, { id: 'marchers_greaves', chance: 0.08 }, ...potions] },
   archer: { type: 'archer', name: 'Undead Archer', hp: 56, damage: 12, armor: 6, xp: 28, speed: 4.4, walk: 1.2, aggro: 19, leash: 34, range: 17, radius: 0.5, height: 1.9, interval: 2.7, windup: 1, respawn: 60, gold: [2, 6], loot: [{ id: 'bone_dust', chance: 0.65 }, { id: 'leather_gloves', chance: 0.1 }, ...potions] },
-  guardian: { type: 'guardian', name: 'Crypt Guardian', hp: 1150, damage: 22, armor: 30, xp: 320, speed: 4.6, walk: 1.4, aggro: 15, leash: 27, range: 4.2, radius: 1.5, height: 4.2, interval: 2.4, windup: 0.95, respawn: 120, gold: [60, 90], loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }, { id: 'mana_potion', chance: 1, min: 2, max: 3 }] },
+  guardian: { type: 'guardian', name: 'Crypt Guardian', hp: 1150, damage: 22, armor: 30, xp: 320, speed: 4.6, walk: 1.4, aggro: 15, leash: 27, range: 4.2, radius: 1.5, height: 4.2, interval: 2.4, windup: 0.95, respawn: 120, boss: true, gold: [60, 90], loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }, { id: 'mana_potion', chance: 1, min: 2, max: 3 }] },
+  king: { type: 'king', name: 'The Hollow King', hp: 5600, damage: 40, armor: 40, xp: 620, speed: 5, walk: 1.4, aggro: 24, leash: 34, range: 4.4, radius: 1.5, height: 4.6, interval: 2.2, windup: 0.95, respawn: 90, boss: true, gold: [140, 180], loot: [{ id: 'health_potion', chance: 1, min: 3, max: 4 }, { id: 'mana_potion', chance: 1, min: 3, max: 4 }] },
   dummy: { type: 'dummy', name: 'Training Dummy', hp: 400, damage: 0, armor: 0, xp: 0, speed: 0, walk: 0, aggro: 0, leash: 0, range: 0, radius: 0.5, height: 1.9, interval: 99, windup: 0, respawn: 6, gold: [0, 0], loot: [] },
 };
-/** The Guardian always gives one of its two relics, matched to the killer's class, plus rarer class loot. */
-export const BOSS_CLASS_LOOT: Record<string, { id: string; chance: number }[]> = {
-  templar: [{ id: 'oathkeeper', chance: 1 }, { id: 'raven_helm', chance: 0.35 }],
-  arcanist: [{ id: 'veilpiercer', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
+/** Each boss always gives one relic matched to the killer's class, plus rarer class loot. */
+export const BOSS_CLASS_LOOT: Partial<Record<EnemyType, Record<ClassId, { id: string; chance: number }[]>>> = {
+  guardian: {
+    templar: [{ id: 'oathkeeper', chance: 1 }, { id: 'raven_helm', chance: 0.35 }],
+    arcanist: [{ id: 'veilpiercer', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
+    ranger: [{ id: 'last_watch', chance: 1 }, { id: 'stalkers_cowl', chance: 0.35 }],
+    reaver: [{ id: 'oathbreaker', chance: 1 }, { id: 'bonebrow_helm', chance: 0.35 }],
+  },
+  king: { templar: [{ id: 'dawnbringer', chance: 1 }], arcanist: [{ id: 'starfall', chance: 1 }], ranger: [{ id: 'winters_verdict', chance: 1 }], reaver: [{ id: 'kingsbane', chance: 1 }] },
 };
-/** Health and damage multipliers by level. The Guardian's numbers are already final. */
-export const enemyScale = (type: EnemyType, level: number) => (type === 'guardian' || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
+/** Health and damage multipliers by level. Boss numbers are already final. */
+export const enemyScale = (type: EnemyType, level: number) => (ENEMIES[type].boss || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
 
-export interface EnemySpawn { type: EnemyType; x: number; z: number; level: number; patrol: number }
+/** Named enemies: a stronger, larger version of a normal kind that also slams the ground. They always drop their relic. */
+export type ChampionId = 'greymaw' | 'varrik' | 'choirmaster';
+export interface ChampionDef { id: ChampionId; name: string; hp: number; damage: number; xp: number; size: number; tint: string; loot: LootEntry[]; gold: [number, number]; respawn: number }
+export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
+  greymaw: { id: 'greymaw', name: 'Old Greymaw', hp: 15, damage: 1.7, xp: 5, size: 1.55, tint: '#d9dcf2', gold: [25, 40], respawn: 180, loot: [{ id: 'greymaws_mantle', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
+  varrik: { id: 'varrik', name: 'Captain Varrik', hp: 12, damage: 1.5, xp: 5, size: 1.22, tint: '#ffb9a0', gold: [35, 55], respawn: 180, loot: [{ id: 'varriks_grips', chance: 1 }, { id: 'ashfang_badge', chance: 1, min: 3, max: 5 }] },
+  choirmaster: { id: 'choirmaster', name: 'The Choirmaster', hp: 11, damage: 1.45, xp: 5, size: 1.28, tint: '#b8a8ff', gold: [35, 55], respawn: 180, loot: [{ id: 'choirmasters_treads', chance: 1 }, { id: 'bone_dust', chance: 1, min: 3, max: 5 }] },
+};
+export const enemyName = (e: { type: EnemyType; champion?: ChampionId }) => (e.champion ? CHAMPIONS[e.champion].name : ENEMIES[e.type].name);
+
+export interface EnemySpawn { type: EnemyType; x: number; z: number; level: number; patrol: number; champion?: ChampionId }
 export const SPAWNS: EnemySpawn[] = [
   { type: 'dummy', x: 9, z: 27, level: 1, patrol: 0 }, { type: 'dummy', x: 12.5, z: 26, level: 1, patrol: 0 },
   ...WOLF_DENS.flatMap((d, i) => [0, 1].map((k): EnemySpawn => ({ type: 'wolf', x: d.x + (k ? 4 : -3), z: d.z + (k ? -2 : 3), level: i < 2 || i === 3 ? 1 : 2, patrol: 9 }))),
@@ -39,18 +58,31 @@ export const SPAWNS: EnemySpawn[] = [
   { type: 'skeleton', x: -5, z: -131, level: 4, patrol: 2.5 }, { type: 'skeleton', x: 5, z: -134, level: 4, patrol: 2.5 }, { type: 'skeleton', x: 0, z: -141, level: 5, patrol: 2.5 },
   { type: 'archer', x: 9, z: -139.5, level: 4, patrol: 0 },
   { type: 'guardian', x: 0, z: -171, level: 6, patrol: 0 },
+  // Chapter two: three named enemies and their followers, far from the early roads
+  { type: 'wolf', x: 133, z: -1, level: 6, patrol: 4, champion: 'greymaw' }, { type: 'wolf', x: 126, z: 8, level: 6, patrol: 6 }, { type: 'wolf', x: 141, z: 9, level: 6, patrol: 6 }, { type: 'wolf', x: 124, z: -11, level: 6, patrol: 6 },
+  { type: 'bandit', x: -135, z: -47, level: 6, patrol: 3, champion: 'varrik' }, { type: 'bandit', x: -124, z: -42, level: 6, patrol: 5 }, { type: 'bandit', x: -126, z: -56, level: 6, patrol: 5 }, { type: 'bandit', x: -143, z: -37, level: 7, patrol: 5 },
+  { type: 'skeleton', x: 61, z: -130, level: 7, patrol: 3, champion: 'choirmaster' }, { type: 'skeleton', x: 53, z: -121, level: 7, patrol: 5 }, { type: 'skeleton', x: 70, z: -121, level: 7, patrol: 5 }, { type: 'archer', x: 52, z: -136, level: 7, patrol: 3 },
 ];
 
-export interface ChestDef { id: string; name: string; x: number; z: number; rot: number; gold: number; items: Record<'templar' | 'arcanist', [string, number][]> }
-const same = (l: [string, number][]) => ({ templar: l, arcanist: l });
+export interface ChestDef { id: string; name: string; x: number; z: number; rot: number; gold: number; items: Record<ClassId, [string, number][]> }
+const same = (l: [string, number][]): Record<ClassId, [string, number][]> => ({ templar: l, arcanist: l, ranger: l, reaver: l });
 export const CHESTS: ChestDef[] = [
   { id: 'chapel', name: 'Weathered Alms Box', x: -30, z: 80, rot: 2.3, gold: 8, items: same([['traveler_boots', 1], ['health_potion', 2]]) },
   { id: 'island', name: 'Drowned Coffer', x: 102, z: 94, rot: -2.2, gold: 18, items: same([['moonstone_amulet', 1], ['mana_potion', 2]]) },
   { id: 'hollow', name: "Hunter's Cache", x: -128, z: 96, rot: 1.9, gold: 14, items: same([['wolfhide_mantle', 1], ['wolf_pelt', 3]]) },
-  { id: 'vael', name: 'Reliquary of Vael', x: 105, z: -66, rot: 0, gold: 25, items: { templar: [['sunward_bulwark', 1]], arcanist: [['charred_grimoire', 1]] } },
+  { id: 'vael', name: 'Reliquary of Vael', x: 105, z: -66, rot: 0, gold: 25, items: { templar: [['sunward_bulwark', 1]], arcanist: [['charred_grimoire', 1]], ranger: [['ravenfletch_quiver', 1]], reaver: [['howling_horn', 1]] } },
   { id: 'ashfang', name: "Captain's Strongbox", x: -108.5, z: 1.5, rot: 1.6, gold: 20, items: same([['leather_armor', 1], ['health_potion', 2]]) },
-  { id: 'crypt', name: 'Embalmed Chest', x: -10, z: -143, rot: 0.8, gold: 30, items: { templar: [['gravewarden_sword', 1], ['health_potion', 2]], arcanist: [['gloamwood_staff', 1], ['health_potion', 2]] } },
+  { id: 'crypt', name: 'Embalmed Chest', x: -10, z: -143, rot: 0.8, gold: 30, items: { templar: [['gravewarden_sword', 1], ['health_potion', 2]], arcanist: [['gloamwood_staff', 1], ['health_potion', 2]], ranger: [['hollowthorn', 1], ['health_potion', 2]], reaver: [['gravebite', 1], ['health_potion', 2]] } },
 ];
 export const CRATES = [{ x: -96, z: -5 }, { x: -104, z: -9 }, { x: -91, z: 6 }, { x: -103, z: 13 }, { x: -112, z: 2 }];
+/** Old shrines that chapter two asks the player to rekindle, and who comes to stop it. The shrines themselves are in `layout.ts`. */
+export const WARDS: { name: string; x: number; z: number; foes: EnemyType[] }[] = [
+  { name: 'Western Wardstone', x: -60, z: -10, foes: ['skeleton', 'skeleton', 'archer'] },
+  { name: 'Eastern Wardstone', x: 38, z: -30, foes: ['skeleton', 'archer', 'skeleton'] },
+  { name: 'Southern Wardstone', x: -70, z: 84, foes: ['skeleton', 'skeleton', 'skeleton'] },
+];
+export const WARD_FOE_LEVEL = 7;
+/** Where the Hollow King is called out, at the Ruins of Vael. */
+export const SEAL = { x: 105, z: -60 };
 export const RESPAWNS = [{ x: 4, z: 66, name: 'Hollowmere' }, { x: 5, z: -53, name: 'the Quiet Stones shrine' }];
 export type { SlotId };

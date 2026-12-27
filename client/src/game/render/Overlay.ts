@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ENEMIES } from '@echoes/shared';
+import { CHAMPIONS, ENEMIES, enemyName } from '@echoes/shared';
 import type { EntityViews } from '../enemies/EntityViews';
 import type { Props } from '../world/Props';
 
@@ -23,7 +23,7 @@ export class Overlay {
       if (key !== p.key) { p.key = key; p.name.textContent = name; p.el.className = `plate ${cls} ${extra}`; if (hp !== null) p.fill.style.transform = `scaleX(${hp})`; }
       p.el.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px) translate(-50%,-100%) scale(${Math.max(0.62, 1.08 - dist * 0.014).toFixed(3)})`;
     };
-    for (const e of views.enemies.values()) { const n = e.snap, d = Math.hypot(e.x - focus.x, e.z - focus.z), fighting = n.state === 'chase' || n.state === 'windup' || n.state === 'stunned'; if (n.state === 'dead' || (n.type === 'guardian' && fighting) || !e.rig.root.visible || Math.abs(e.y - focus.y) > 8) continue; if (d > (fighting || n.id === target ? 45 : 22)) continue; put(`e${n.id}`, 'enemy', e.x, e.y + ENEMIES[n.type].height * (n.type === 'guardian' ? 1.12 : 1) + 0.45, e.z, d, `${n.level}  ${ENEMIES[n.type].name}`, n.hp / n.maxHp, `${n.id === target ? 'target' : ''} ${fighting ? 'hot' : ''}`); }
+    for (const e of views.enemies.values()) { const n = e.snap, d = Math.hypot(e.x - focus.x, e.z - focus.z), fighting = n.state === 'chase' || n.state === 'windup' || n.state === 'stunned'; if (n.state === 'dead' || (ENEMIES[n.type].boss && fighting) || !e.rig.root.visible || Math.abs(e.y - focus.y) > 8) continue; if (d > (fighting || n.id === target ? 45 : 22)) continue; put(`e${n.id}`, 'enemy', e.x, e.y + ENEMIES[n.type].height * (ENEMIES[n.type].boss ? 1.12 : n.champion ? CHAMPIONS[n.champion].size : 1) + 0.45, e.z, d, `${n.level}  ${enemyName(n)}`, n.hp / n.maxHp, `${n.id === target ? 'target' : ''} ${fighting ? 'hot' : ''} ${n.champion ? 'champion' : ''}`); }
     for (const p of views.players.values()) if (p.snap.id !== me) put(`p${p.snap.id}`, 'ally', p.x, p.y + 2.25, p.z, Math.hypot(p.x - focus.x, p.z - focus.z), `${p.snap.name}  ${p.snap.level}`, p.snap.hp / p.snap.maxHp, '');
     for (const n of props.npcs) { const d = Math.hypot(n.def.x - focus.x, n.def.z - focus.z); if (d < 20) put(`n${n.def.id}`, 'npc', n.def.x, n.y + (n.mark.visible ? 2.95 : 2.2), n.def.z, d, n.def.name, null, ''); }
     for (const [id, p] of this.plates) if (!seen.has(id)) { p.el.remove(); this.plates.delete(id); }
