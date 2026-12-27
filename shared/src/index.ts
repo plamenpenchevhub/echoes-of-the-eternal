@@ -3,6 +3,7 @@ export * from './world/terrain';
 export * from './world/layout';
 export * from './world/collision';
 export * from './data/progression';
+export * from './data/talents';
 export * from './data/abilities';
 export * from './data/items';
 export * from './data/enemies';

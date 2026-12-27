@@ -41,6 +41,8 @@ function buildStructures(): Structure[] {
     S('shrine', 9, -56, -60, 1.6, 1.6, 3),
     S('shrine', 9, 69, 200, 1.6, 1.6, 3),
     S('watchtower', -9, 12, 0, 3, 3, 8),
+    // Wardstones; keep in step with WARDS in data/enemies.ts
+    S('shrine', -60, -10, 40, 1.6, 1.6, 3), S('shrine', 38, -30, -30, 1.6, 1.6, 3), S('shrine', -70, 84, 120, 1.6, 1.6, 3),
     // Bandit camp
     S('campfire', -100, 0, 0, 1.2, 1.2, 1),
     S('tent', -110, -6, 60, 4.4, 4.4, 3.4), S('tent', -108, 9, 130, 4.4, 4.4, 3.4),

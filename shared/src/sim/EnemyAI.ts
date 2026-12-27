@@ -1,3 +1,4 @@
+import { WARD_FOE_LEVEL } from '../data/enemies';
 import { angleDiff, clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
@@ -18,8 +19,9 @@ export class EnemyAI {
     e.target = playerId; e.state = 'chase'; e.losLostAt = 0;
     e.nextAttack = Math.max(e.nextAttack, this.sim.time + 0.4);
     this.sim.emit({ e: 'aggro', enemy: e.id });
-    if (e.type === 'guardian' && e.phase === 0) { e.phase = 1; this.sim.emit({ e: 'boss', text: 'WHO WAKES THE WATCH?' }); }
+    if (this.sim.def(e).boss && e.phase === 0) { e.phase = 1; this.say(e, e.type === 'king' ? 'THAT IS MINE. GIVE IT BACK.' : 'WHO WAKES THE WATCH?'); }
   }
+  private say(e: Enemy, text: string) { this.sim.emit({ e: 'boss', name: this.sim.def(e).name, text, x: e.x, z: e.z }); }
   /** Nearby creatures of the same kind join the fight. */
   private alertPack(e: Enemy, playerId: string) {
     for (const o of this.sim.enemies.values())
@@ -29,8 +31,19 @@ export class EnemyAI {
   stun(e: Enemy, seconds: number) {
     if (e.state === 'dead' || e.type === 'dummy') return;
     this.cancel(e);
-    e.stunUntil = this.sim.time + (e.type === 'guardian' ? seconds * 0.5 : seconds);
+    e.stunUntil = this.sim.time + (this.sim.def(e).boss ? seconds * 0.5 : seconds);
     e.state = 'stunned';
+  }
+  slow(e: Enemy, amount: number, seconds: number) {
+    if (e.state === 'dead') return;
+    // A weaker slow never replaces a stronger one that is still running.
+    if (this.sim.time < e.slowUntil && e.slow > amount) return;
+    e.slow = amount; e.slowUntil = this.sim.time + seconds;
+  }
+  /** Holds an enemy in place. It can still attack whoever is in reach. */
+  root(e: Enemy, seconds: number) {
+    if (e.state === 'dead' || e.type === 'dummy') return;
+    e.rootUntil = Math.max(e.rootUntil, this.sim.time + (this.sim.def(e).boss ? seconds * 0.4 : seconds));
   }
   cancel(e: Enemy) {
     for (const h of this.sim.hazards) if (h.source === e.id) this.sim.emit({ e: 'telegraphEnd', id: h.id, hit: false });
@@ -47,8 +60,8 @@ export class EnemyAI {
       const a = list[i], b = list[j], d = dist2(a.x, a.z, b.x, b.z), m = sim.def(a).radius + sim.def(b).radius + 0.5;
       if (d < m && d > 1e-3) {
         const k = ((m - d) / d) * 0.3, dx = (a.x - b.x) * k, dz = (a.z - b.z) * k;
-        if (a.type !== 'guardian') this.place(a, a.x + dx, a.z + dz);
-        if (b.type !== 'guardian') this.place(b, b.x - dx, b.z - dz);
+        if (!sim.def(a).boss) this.place(a, a.x + dx, a.z + dz);
+        if (!sim.def(b).boss) this.place(b, b.x - dx, b.z - dz);
       }
     }
     this.stepHazards();
@@ -86,7 +99,7 @@ export class EnemyAI {
     e.target = best.save.id;
     const d = dist2(best.x, best.z, e.x, e.z), blocked = lineBlocked(e.x, e.y, e.z, best.x, best.y, best.z);
     const reach = d - def.radius * 0.5 <= def.range && !blocked && Math.abs(best.y - e.y) < 3.5;
-    if (e.type === 'guardian') this.guardianPhases(e);
+    if (e.type === 'guardian') this.guardianPhases(e); else if (e.type === 'king') this.kingPhases(e);
     if (reach) {
       e.yaw += clamp(angleDiff(e.yaw, Math.atan2(best.x - e.x, best.z - e.z)), -7 * dt, 7 * dt);
       if (e.type === 'archer' && d < 5 && t < e.nextAttack) this.walk(e, e.x + (e.x - best.x), e.z + (e.z - best.z), def.walk * 1.6, dt, false);
@@ -96,8 +109,10 @@ export class EnemyAI {
 
   private giveUp(e: Enemy) {
     this.cancel(e);
-    e.state = 'return'; e.target = null; e.threat.clear(); e.tagged.clear(); e.stateUntil = this.sim.time + 14; e.slowUntil = 0;
-    if (e.type === 'guardian') { e.phase = 0; e.summoned = false; this.sim.dismissSummons(); }
+    e.state = 'return'; e.target = null; e.threat.clear(); e.tagged.clear(); e.stateUntil = this.sim.time + 14; e.slowUntil = 0; e.rootUntil = 0; e.dots = [];
+    if (this.sim.def(e).boss) { e.phase = 0; e.summoned = 0; this.sim.dismiss(`boss:${e.id}`); }
+    // Called enemies have no home to go back to.
+    if (e.group) this.sim.enemies.delete(e.id);
   }
 
   private look(e: Enemy): Player | null {
@@ -123,6 +138,7 @@ export class EnemyAI {
   private walk(e: Enemy, x: number, z: number, speed: number, dt: number, turn = true): boolean {
     const d = dist2(x, z, e.x, e.z);
     if (d < 0.6) return true;
+    if (this.sim.time < e.rootUntil) return false;
     const slow = this.sim.time < e.slowUntil ? 1 - e.slow : 1;
     let a = Math.atan2(x - e.x, z - e.z);
     if (e.stuck > 0) { a += e.side * 1.25; e.stuck -= dt; }
@@ -148,6 +164,11 @@ export class EnemyAI {
     const cone = (r: number, arc: number, damage: number, visible: boolean, school: Hazard['school'] = 'physical') => this.hazard(e, { shape: 'cone', x: e.x, z: e.z, r, yaw, arc, damage, school, visible }, wind);
     if (e.type === 'archer') { kind = 'bow'; e.yaw = yaw; this.sim.emit({ e: 'telegraph', id: this.nextHazard++, source: e.id, shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw, arc: 0.5, time: wind }); }
     else if (e.type === 'guardian') return this.guardianAttack(e, p, yaw);
+    else if (e.type === 'king') return this.kingAttack(e, p, yaw);
+    else if (e.champion && e.attackCount % 3 === 0) {
+      // Champions break the ground under their target.
+      wind = 1.25; kind = 'slam'; this.hazard(e, { shape: 'circle', x: p.x, z: p.z, r: 4, yaw: 0, arc: 0, damage: e.damage * 1.9, school: 'shadow', visible: true }, wind);
+    }
     else if ((e.type === 'bandit' || e.type === 'skeleton') && e.attackCount % 3 === 0) { wind = 1.05; kind = 'heavy'; cone(3.9, 1.0, e.damage * 1.9, true, e.type === 'skeleton' ? 'shadow' : 'physical'); }
     else cone(def.range + 0.9, 0.9, e.damage, false);
     e.yaw = yaw; e.state = 'windup'; e.stateUntil = t + wind; e.nextAttack = t + wind + def.interval * (0.85 + sim.rng() * 0.3);
@@ -163,11 +184,39 @@ export class EnemyAI {
   private guardianPhases(e: Enemy) {
     const f = e.hp / e.maxHp;
     if (f < 0.55 && !e.summoned) {
-      e.summoned = true; e.phase = 2;
-      this.sim.emit({ e: 'boss', text: 'RISE. YOUR WATCH IS NOT OVER.' });
-      this.sim.summon('skeleton', e.x - 9, e.z + 4, 3, e.target); this.sim.summon('skeleton', e.x + 9, e.z + 4, 3, e.target);
+      e.summoned = 1; e.phase = 2;
+      this.say(e, 'RISE. YOUR WATCH IS NOT OVER.');
+      for (const k of [-9, 9]) this.sim.summon('skeleton', e.x + k, e.z + 4, 3, e.target, `boss:${e.id}`);
     }
-    if (f < 0.25 && e.phase === 2) { e.phase = 3; this.sim.emit({ e: 'boss', text: 'THE OATH... BURNS...' }); }
+    if (f < 0.25 && e.phase === 2) { e.phase = 3; this.say(e, 'THE OATH... BURNS...'); }
+  }
+  private kingPhases(e: Enemy) {
+    const f = e.hp / e.maxHp, group = `boss:${e.id}`;
+    if (f < 0.7 && e.summoned === 0) {
+      e.summoned = 1; e.phase = 2; this.say(e, 'MY COURT IS ALWAYS IN SESSION.');
+      for (const k of [-6, 6]) this.sim.summon('skeleton', e.x + k, e.z + 3, WARD_FOE_LEVEL, e.target, group);
+    }
+    if (f < 0.35 && e.summoned === 1) {
+      e.summoned = 2; e.phase = 3; this.say(e, 'I SOLD THEM ALL FOR THIS. I WILL HAVE IT.');
+      for (const k of [-6, 6]) this.sim.summon('archer', e.x + k, e.z - 3, WARD_FOE_LEVEL, e.target, group);
+    }
+  }
+  private kingAttack(e: Enemy, p: Player, yaw: number) {
+    const { sim } = this, t = sim.time, rage = e.phase === 3 ? 0.85 : 1, n = e.attackCount % 5;
+    let wind = 1.05 * rage, kind: 'slam' | 'heavy' | 'cast' = 'heavy';
+    if (n === 2) {
+      // Rift: the ground opens in a line from the king through his target. Step aside.
+      wind = 1.15 * rage; kind = 'slam';
+      for (let i = 0; i < 6; i++) { const d = 3 + i * 3.4; this.hazard(e, { shape: 'circle', x: e.x + Math.sin(yaw) * d, z: e.z + Math.cos(yaw) * d, r: 2.3, yaw: 0, arc: 0, damage: e.damage * 1.7, school: 'arcane', visible: true }, wind + i * 0.16); }
+    } else if (n === 4) {
+      // Court of Ash: burning ground all around him, with gaps to stand in.
+      wind = 1.5 * rage; kind = 'cast';
+      const count = e.phase >= 2 ? 8 : 6, turn = sim.rng() * TAU;
+      for (let i = 0; i < count; i++) { const a = turn + (i / count) * TAU, d = i % 2 ? 4.5 : 9; this.hazard(e, { shape: 'circle', x: e.x + Math.sin(a) * d, z: e.z + Math.cos(a) * d, r: 2.9, yaw: 0, arc: 0, damage: e.damage * 1.5, school: 'arcane', visible: true }, wind); }
+      for (const o of sim.players.values()) if (!o.dead && e.threat.has(o.save.id)) this.hazard(e, { shape: 'circle', x: o.x, z: o.z, r: 2.9, yaw: 0, arc: 0, damage: e.damage * 1.5, school: 'arcane', visible: true }, wind + 0.4);
+    } else this.hazard(e, { shape: 'cone', x: e.x, z: e.z, r: 6.6, yaw, arc: 0.95, damage: e.damage, school: 'physical', visible: true }, wind);
+    e.yaw = yaw; e.state = 'windup'; e.stateUntil = t + wind; e.nextAttack = t + wind + sim.def(e).interval * (e.phase === 3 ? 0.6 : 0.85);
+    sim.emit({ e: 'swing', source: e.id, kind });
   }
 
   private guardianAttack(e: Enemy, p: Player, yaw: number) {

@@ -6,9 +6,9 @@ export interface AnimState {
   /** Horizontal speed in m/s and heading relative to where the body faces. */
   speed: number; heading: number; airborne: boolean; vy: number;
   action: { kind: ActionKind; t: number; wind: number; hit: number } | null;
-  casting: boolean; stunned: boolean; combat: boolean; dead: number; dodge: number; phase: number; time: number; idleStyle?: 'npc' | 'smith';
+  casting: boolean; stunned: boolean; combat: boolean; dead: number; dodge: number; /** Seconds spent in a whirlwind, or 0. */ spin: number; phase: number; time: number; idleStyle?: 'npc' | 'smith';
 }
-export const newAnim = (): AnimState => ({ speed: 0, heading: 0, airborne: false, vy: 0, action: null, casting: false, stunned: false, combat: false, dead: -1, dodge: 0, phase: 0, time: Math.random() * 10 });
+export const newAnim = (): AnimState => ({ speed: 0, heading: 0, airborne: false, vy: 0, action: null, casting: false, stunned: false, combat: false, dead: -1, dodge: 0, spin: 0, phase: 0, time: Math.random() * 10 });
 export function play(a: AnimState, kind: ActionKind, wind: number, hit = 0.28) { a.action = { kind, t: 0, wind, hit }; }
 
 /** Procedural humanoid animation. Builds a target pose each frame and lets the rig ease into it. */
@@ -41,6 +41,7 @@ export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
   p.weapon = [a.speed > 0.2 ? 0.75 * run : 0.15 + (a.combat ? 0.6 : 0), 0, 0];
   if (a.airborne) { const up = clamp(a.vy / 8, -1, 1); p.legL = [-0.75 - up * 0.2, 0, 0.05]; p.shinL = [1.1, 0, 0]; p.legR = [0.15 - up * 0.25, 0, -0.05]; p.shinR = [0.6, 0, 0]; p.armL = [-0.5, 0, 0.75]; p.armR = [-0.5, 0, -0.75]; p.foreL = p.foreR = [-0.6, 0, 0]; p.spine = [0.12, 0, 0]; p.cape = [0.7 - up * 0.5, 0, 0]; }
   if (a.casting) { const w = Math.sin(t * 9) * 0.06; p.armL = [-1.55 + w, 0, 0.35]; p.armR = [-1.35 - w, 0, -0.3]; p.foreL = [-0.5, 0, 0]; p.foreR = [-0.6, 0, 0]; p.spine = [-0.08, 0, 0]; p.head = [0.05, 0, 0]; }
+  p.tail = [Math.sin(t * 1.7) * 0.06 + run * 0.55, Math.sin(t * 2.3) * 0.16 + Math.sin(a.phase) * 0.12 * run, 0];
   const act = a.action;
   if (act) {
     p.weapon = [0, 0, 0];
@@ -55,6 +56,7 @@ export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
     else if (act.kind === 'bow') { p.spine = [0, 1.15 * k, 0]; p.head = [0, -1.05 * k, 0]; p.armR = [-0.35, 0, -1.4 * k]; p.foreR = [0, 0, 0]; p.armL = [-1.5 * k, 0, -0.35]; p.foreL = [-1.5 * k + 0.9 * h, 0, 0]; }
     else if (act.kind === 'hurt') { const u = 1 - h; p.spine = [-0.25 * u, 0.3 * u, 0]; p.head = [-0.3 * u, 0, 0]; }
   }
+  if (a.spin > 0) { p.weapon = [0, 0, 0]; p.armR = [-1.45, 0, -0.75]; p.armL = [-1.2, 0, 0.9]; p.foreR = p.foreL = [-0.1, 0, 0]; p.spine = [0.18, 0, 0]; p.cape = [1, 0, 0]; rate = 24; }
   if (a.dodge > 0) { a.dodge = Math.max(0, a.dodge - dt); const u = 1 - a.dodge / 0.42; rig.bones.hips.rotation.x = u * TAU * 0.98; rate = 26; p.hips = [u >= 0.97 ? 0 : u * TAU, 0, 0]; p.legL = p.legR = [-1.5, 0, 0]; p.shinL = p.shinR = [1.9, 0, 0]; p.armL = [-1, 0, 0.2]; p.armR = [-1, 0, -0.2]; p.spine = [0.8, 0, 0]; y = -0.38 * Math.sin(u * Math.PI); if (a.dodge === 0) rig.bones.hips.rotation.x = 0; }
   if (a.stunned) { p.head = [0.45, Math.sin(t * 5) * 0.35, 0.2 * Math.cos(t * 5)]; p.spine = [0.4, Math.sin(t * 2.5) * 0.12, 0]; p.armL = [-0.1, 0, 0.2]; p.armR = [-0.1, 0, -0.2]; p.legL = p.legR = [-0.25, 0, 0]; p.shinL = p.shinR = [0.5, 0, 0]; y = -0.07; }
   rig.apply(p, rate, dt, [0, y, z]);

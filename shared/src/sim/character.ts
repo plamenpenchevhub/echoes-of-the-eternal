@@ -1,21 +1,23 @@
 import { ABILITIES, type AbilityId } from '../data/abilities';
 import { BAG_SIZE, ITEMS, SLOTS } from '../data/items';
-import { CLASSES, LEVEL_CAP, xpToNext, type ClassId } from '../data/progression';
+import { CLASSES, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
 import { QUESTS, type QuestId } from '../data/quests';
+import { WARDS } from '../data/enemies';
+import { TALENTS, TALENT_TIERS } from '../data/talents';
 import { heightAt } from '../world/terrain';
 import type { Appearance, CharacterSave, CharacterSummary, Stats } from './types';
 
 export const START_POS = { x: 3, z: 26, yaw: 0 };
 export const NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,14}[A-Za-z]$/;
 
-export function createCharacter(id: string, name: string, cls: ClassId, appearance: Appearance): CharacterSave {
+export function createCharacter(id: string, name: string, cls: ClassId, appearance: Appearance, race: RaceId = 'human'): CharacterSave {
   const def = CLASSES[cls];
   const bag: CharacterSave['bag'] = Array(BAG_SIZE).fill(null);
   def.starting.bag.forEach(([item, qty], i) => (bag[i] = { id: item, qty }));
   const save: CharacterSave = {
-    version: 1, id, name, race: 'human', cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, ranks: {},
+    version: 1, id, name, race, cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, ranks: {},
     bag, equipment: { ...def.starting.equipment }, quests: { q1: { status: 'active', progress: QUESTS.q1.objectives.map(() => 0) } },
-    chests: {}, crates: [], pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
+    chests: {}, crates: [], wards: [], talents: {}, pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
   };
   const s = computeStats(save);
   save.hp = s.maxHp; save.mp = s.maxMp;
@@ -23,16 +25,16 @@ export function createCharacter(id: string, name: string, cls: ClassId, appearan
 }
 
 export function computeStats(save: CharacterSave): Stats {
-  const def = CLASSES[save.cls], n = save.level - 1;
-  let str = def.base.str + def.perLevel.str * n, int = def.base.int + def.perLevel.int * n;
-  let sta = def.base.sta + def.perLevel.sta * n, armor = def.base.armor + def.perLevel.armor * n, weapon = 0;
+  const def = CLASSES[save.cls], n = save.level - 1, born = RACES[save.race].bonus, talents = Object.values(save.talents);
+  let str = def.base.str + (born.str ?? 0) + def.perLevel.str * n, int = def.base.int + (born.int ?? 0) + def.perLevel.int * n;
+  let sta = def.base.sta + (born.sta ?? 0) + def.perLevel.sta * n, armor = def.base.armor + (born.armor ?? 0) + def.perLevel.armor * n, weapon = 0;
   for (const slot of SLOTS) {
     const it = save.equipment[slot] ? ITEMS[save.equipment[slot]!] : null;
     if (!it) continue;
     str += it.str ?? 0; int += it.int ?? 0; sta += it.sta ?? 0; armor += it.armor ?? 0; weapon += it.weapon ?? 0;
   }
   str = Math.round(str); int = Math.round(int); sta = Math.round(sta); armor = Math.round(armor);
-  return { str, int, sta, armor, weapon, maxHp: 40 + sta * 6, maxMp: 40 + int * 5, power: def.primary === 'str' ? str : int, crit: 0.06 + (str + int) * 0.0008 };
+  return { str, int, sta, armor, weapon, maxHp: Math.round((40 + sta * 6) * (talents.includes('iron_blood') ? 1.12 : 1)), maxMp: 40 + int * 5, power: def.primary === 'str' ? str : int, crit: (talents.includes('keen_edge') ? 0.12 : 0.06) + (str + int) * 0.0008 };
 }
 
 export const summarize = (s: CharacterSave): CharacterSummary => ({ id: s.id, name: s.name, race: s.race, cls: s.cls, level: s.level, appearance: s.appearance, equipment: s.equipment, updatedAt: s.updatedAt });
@@ -43,8 +45,8 @@ const num = (v: unknown, lo: number, hi: number, fallback: number) => (typeof v 
 export function sanitizeSave(raw: unknown): CharacterSave | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<CharacterSave>;
-  if (typeof r.id !== 'string' || typeof r.name !== 'string' || (r.cls !== 'templar' && r.cls !== 'arcanist')) return null;
-  const base = createCharacter(r.id, r.name.slice(0, 16), r.cls, { skin: num(r.appearance?.skin, 0, 9, 0) | 0, hair: num(r.appearance?.hair, 0, 9, 0) | 0, hairStyle: num(r.appearance?.hairStyle, 0, 9, 0) | 0 });
+  if (typeof r.id !== 'string' || typeof r.name !== 'string' || typeof r.cls !== 'string' || !Object.hasOwn(CLASSES, r.cls)) return null;
+  const base = createCharacter(r.id, r.name.slice(0, 16), r.cls, { skin: num(r.appearance?.skin, 0, 9, 0) | 0, hair: num(r.appearance?.hair, 0, 9, 0) | 0, hairStyle: num(r.appearance?.hairStyle, 0, 9, 0) | 0 }, typeof r.race === 'string' && Object.hasOwn(RACES, r.race) ? r.race : 'human');
   const level = num(r.level, 1, LEVEL_CAP, 1) | 0;
   const bag: CharacterSave['bag'] = Array(BAG_SIZE).fill(null);
   if (Array.isArray(r.bag)) r.bag.slice(0, BAG_SIZE).forEach((s, i) => { if (s && ITEMS[s.id]) bag[i] = { id: s.id, qty: num(s.qty, 1, ITEMS[s.id].stack, 1) | 0 }; });
@@ -60,9 +62,11 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   for (const id of Object.keys(ABILITIES) as AbilityId[]) if (r.ranks?.[id]) ranks[id] = num(r.ranks[id], 1, 5, 1) | 0;
   const chests: CharacterSave['chests'] = {};
   for (const [k, v] of Object.entries(r.chests ?? {})) if (Array.isArray(v)) chests[k] = v.filter((s) => s && ITEMS[s.id]).map((s) => ({ id: s.id, qty: num(s.qty, 1, 20, 1) | 0 }));
+  const talents: CharacterSave['talents'] = {};
+  for (const tier of TALENT_TIERS) { const id = r.talents?.[tier]; if (typeof id === 'string' && Object.hasOwn(TALENTS, id) && level >= tier) { const t = TALENTS[id]; if (t.tier === tier && (!t.cls || t.cls === r.cls)) talents[tier] = id; } }
   const out: CharacterSave = {
     ...base, level, xp: num(r.xp, 0, Math.max(0, xpToNext(level) - 1), 0) | 0, gold: num(r.gold, 0, 1e7, 0) | 0, skillPoints: num(r.skillPoints, 0, LEVEL_CAP, 0) | 0,
-    ranks, bag, equipment, quests, chests, crates: Array.isArray(r.crates) ? r.crates.filter((n) => Number.isInteger(n)) : [],
+    ranks, bag, equipment, quests, chests, talents, wards: Array.isArray(r.wards) ? [...new Set(r.wards)].filter((n) => Number.isInteger(n) && n >= 0 && n < WARDS.length) : [], crates: Array.isArray(r.crates) ? r.crates.filter((n) => Number.isInteger(n)) : [],
     pos: { x: num(r.pos?.x, -190, 190, base.pos.x), y: num(r.pos?.y, -10, 90, base.pos.y), z: num(r.pos?.z, -190, 190, base.pos.z), yaw: num(r.pos?.yaw, -10, 10, 0) },
     playedSeconds: num(r.playedSeconds, 0, 1e9, 0), updatedAt: num(r.updatedAt, 0, 1e15, Date.now()),
   };

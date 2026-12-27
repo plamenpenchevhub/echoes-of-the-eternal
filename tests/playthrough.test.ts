@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALTAR, CHESTS, CLASS_ABILITIES, CRATES, createCharacter, dist2, GameSim, heightAt, ITEMS, lineBlocked, NPC_BY_ID, QUESTS, resolveCircle, sanitizeSave, type ClassId, type EnemyType, type QuestId, type SimEvent } from '../shared/src/index';
+import { ALTAR, CHESTS, CHAMPIONS, CLASS_ABILITIES, CLASSES, CRATES, createCharacter, dist2, GameSim, heightAt, ITEMS, lineBlocked, NPC_BY_ID, QUESTS, resolveCircle, sanitizeSave, SEAL, talentsFor, TALENT_TIERS, WARDS, type ClassId, type Enemy, type EnemyType, type QuestId, type RaceId, type SimEvent } from '../shared/src/index';
 
 /** Plays the whole storyline through the same commands a browser client sends. */
 class Bot {
   sim: GameSim; id = 'bot'; events: SimEvent[] = []; deaths = 0; seconds = 0;
-  constructor(public cls: ClassId, seed: number) {
+  constructor(public cls: ClassId, seed: number, race: RaceId = 'human', private pick = 0) {
     this.sim = new GameSim(seed);
-    this.sim.addPlayer(createCharacter(this.id, 'Botwin', cls, { skin: 0, hair: 0, hairStyle: 0 }));
+    this.sim.addPlayer(createCharacter(this.id, 'Botwin', cls, { skin: 0, hair: 0, hairStyle: 0 }, race));
   }
   get p() { return this.sim.players.get(this.id)!; }
   tick() {
@@ -34,15 +34,15 @@ class Bot {
   }
   route(...pts: [number, number][]) { for (const [x, z] of pts) this.goto(x, z, 2.5); }
   potion(kind: 'heal' | 'mana') { const i = this.p.save.bag.findIndex((s) => s && ITEMS[s.id][kind]); if (i >= 0) this.sim.handle(this.id, { c: 'use', index: i }); }
-  kill(type: EnemyType, need: number) {
+  kill(type: EnemyType, need: number, only: (e: Enemy) => boolean = (e) => !e.champion) {
     for (let n = 0; n < need; ) {
-      const e = [...this.sim.enemies.values()].filter((e) => e.type === type && e.state !== 'dead').sort((a, b) => dist2(this.p.x, this.p.z, a.x, a.z) - dist2(this.p.x, this.p.z, b.x, b.z))[0];
+      const e = [...this.sim.enemies.values()].filter((e) => e.type === type && e.state !== 'dead' && only(e)).sort((a, b) => dist2(this.p.x, this.p.z, a.x, a.z) - dist2(this.p.x, this.p.z, b.x, b.z))[0];
       if (!e) { this.tick(); continue; }
       // A careful player tops up before the next fight.
       while (this.p.save.hp < this.p.stats.maxHp * 0.85 && this.sim.time > this.p.combatUntil) this.tick();
       const t0 = this.seconds, d0 = this.deaths;
       while (e.state !== 'dead' && this.seconds - t0 < 240 && this.deaths === d0) {
-        const p = this.p, d = dist2(p.x, p.z, e.x, e.z), want = this.cls === 'templar' ? 2.4 : 16;
+        const p = this.p, d = dist2(p.x, p.z, e.x, e.z), want = CLASSES[this.cls].attack === 'melee' ? 2.4 : 16;
         const danger = this.sim.hazards.find((h) => h.visible && dist2(p.x, p.z, h.x, h.z) < h.r + 0.4);
         if (danger && this.sim.time > danger.at - 1.1) {
           const a = danger.shape === 'cone' ? danger.yaw + Math.PI / 2 : Math.atan2(p.x - danger.x, p.z - danger.z + 0.01);
@@ -50,13 +50,13 @@ class Bot {
           if (danger.at - this.sim.time < 0.3) this.sim.handle(this.id, { c: 'dodge' });
         } else if (d - this.sim.def(e).radius > want || lineBlocked(p.x, p.y, p.z, e.x, e.y, e.z)) this.step(e.x, e.z);
         this.sim.handle(this.id, { c: 'target', id: e.id });
-        const hurt = p.save.hp < p.stats.maxHp * 0.5;
+        const hurt = p.save.hp < p.stats.maxHp * 0.5, heals = (id: string) => id === 'healing_light' || id === 'crimson_feast';
         if (hurt) this.potion('heal');
         if (p.save.mp < 20) this.potion('mana');
         for (const a of [...CLASS_ABILITIES[this.cls]].reverse()) {
           if (a.unlock > p.save.level || p.save.mp < a.mana) continue;
-          if (a.id === 'healing_light' && !hurt) continue;
-          if (a.target === 'self' && a.id !== 'healing_light' && d > 7) continue;
+          if (heals(a.id) && !hurt) continue;
+          if (a.target === 'self' && a.id !== 'healing_light' && a.id !== 'winds_grace' && d > 7) continue;
           this.sim.handle(this.id, { c: 'ability', id: a.id, target: e.id });
         }
         this.tick();
@@ -69,6 +69,7 @@ class Bot {
     }
   }
   gear() {
+    this.p.save.bag.forEach((s, i) => { if (s && ITEMS[s.id].kind === 'junk') this.sim.handle(this.id, { c: 'discard', index: i }); });
     this.p.save.bag.forEach((s, i) => {
       const it = s && ITEMS[s.id];
       if (!it?.slot || (it.cls && it.cls !== this.cls) || (it.level ?? 1) > this.p.save.level) return;
@@ -77,19 +78,21 @@ class Bot {
       if (score(it) > score(now ? ITEMS[now] : undefined)) this.sim.handle(this.id, { c: 'equip', index: i });
     });
     for (const a of CLASS_ABILITIES[this.cls]) this.sim.handle(this.id, { c: 'rank', ability: a.id });
+    for (const t of TALENT_TIERS) if (!this.p.save.talents[t]) this.sim.handle(this.id, { c: 'talent', id: talentsFor(this.cls, t)[this.pick].id });
   }
   talk(npc: string) { const n = NPC_BY_ID[npc]; this.goto(n.x, n.z, 3); this.sim.handle(this.id, { c: 'interact', kind: 'npc', id: npc }); this.tick(); }
   turnin(q: QuestId) {
     assert.equal(this.p.save.quests[q]?.status, 'ready', `${q} should be ready: ${JSON.stringify(this.p.save.quests[q])}`);
     this.talk(QUESTS[q].turnIn); this.sim.handle(this.id, { c: 'turnin', quest: q }); this.gear();
-    assert.equal(this.p.save.quests[q]?.status, 'done');
+    assert.equal(this.p.save.quests[q]?.status, QUESTS[q].chapter === 'bounty' ? undefined : 'done');
   }
   accept(q: QuestId) { this.talk(QUESTS[q].giver); this.sim.handle(this.id, { c: 'accept', quest: q }); assert.equal(this.p.save.quests[q]?.status, 'active'); }
 }
 
-for (const cls of ['templar', 'arcanist'] as const) for (const seed of [11, 42, 99]) {
-  test(`${cls} can finish the whole storyline (seed ${seed})`, () => {
-    const b = new Bot(cls, seed), log: string[] = [];
+const RUNS: [number, RaceId][] = [[11, 'human'], [42, 'vargr'], [99, 'upir']];
+for (const cls of Object.keys(CLASSES) as ClassId[]) for (const [seed, race] of RUNS) {
+  test(`${race} ${cls} can finish the whole storyline (seed ${seed})`, () => {
+    const b = new Bot(cls, seed, race, seed % 2), log: string[] = [];
     const mark = (s: string) => log.push(`${s} L${b.p.save.level} ${Math.round(b.seconds)}s d${b.deaths}`);
     b.route([8, 33]); b.sim.handle(b.id, { c: 'jump' }); b.sim.handle(b.id, { c: 'dodge' });
     const dummy = [...b.sim.enemies.values()].find((e) => e.type === 'dummy')!;
@@ -108,10 +111,36 @@ for (const cls of ['templar', 'arcanist'] as const) for (const seed of [11, 42, 
     b.kill('guardian', 1); mark('boss');
     b.goto(ALTAR.x, ALTAR.z, 3.4); b.sim.handle(b.id, { c: 'interact', kind: 'artifact', id: '0' });
     b.route([0, -156], [0, -147], [0, -125], [0, -106], [0, -60], [-5, -38], [5, -14], [0, 8], [0, 30], [5, 38]); b.turnin('q5'); mark('q5');
+    assert.ok(b.p.save.level >= 6); assert.ok(b.deaths <= 6, `${b.deaths} deaths in chapter one`);
+
+    // Chapter two
+    const out: [number, number][] = [[6, 38], [0, 30], [0, 8], [0, 0]], home = [...out].reverse(), champion = (id: keyof typeof CHAMPIONS, type: EnemyType) => b.kill(type, 1, (e) => e.champion === id);
+    b.accept('q6'); b.route(...out, [30, 0], [66, -4], [110, -4]); champion('greymaw', 'wolf'); b.route([110, -4], [66, -4], [30, 0], [5, -14], [-5, -38], [0, -56], [28, -66], [40, -110]); champion('choirmaster', 'skeleton');
+    b.route([40, -110], [28, -66], [0, -56], [-5, -38], [-50, -40], [-100, -45]); champion('varrik', 'bandit'); b.route([-100, -45], [-50, -40], [-24, 5], ...home, [5, 38]); b.turnin('q6'); mark('q6');
+    b.route([6, 38], [8, 52], [-7, 66]); b.accept('q7'); b.route([-7, 66], [8, 52], ...out);
+    const ward = (i: number) => {
+      for (let tries = 0; tries < 4 && !b.p.save.wards.includes(i); tries++) {
+        b.goto(WARDS[i].x, WARDS[i].z, 3); while (b.p.save.hp < b.p.stats.maxHp * 0.9) b.tick();
+        b.sim.handle(b.id, { c: 'interact', kind: 'ward', id: String(i) }); const group = `ward:${b.id}`;
+        for (const type of WARDS[i].foes) if (b.p.ward) b.kill(type, 1, (e) => e.group === group);
+        for (let k = 0; k < 10; k++) b.tick();
+      }
+      assert.ok(b.p.save.wards.includes(i), `wardstone ${i} should burn`);
+    };
+    b.route([5, -14], [30, -20]); ward(1); b.route([30, -20], [5, -14], [0, 4], [-24, 10], [-52, 2]); ward(0); b.route([-52, 2], [-24, 10], ...home, [6, 38], [-8, 50], [-14, 50], [-44, 54], [-66, 66]); ward(2);
+    b.route([-66, 66], [-44, 54], [-14, 50], [-8, 60], [-7, 70]); b.turnin('q7'); mark('q7');
+    b.route([-7, 66], [8, 52], [6, 42]); b.accept('q8'); b.route(...out, [5, -14], [34, -20], [64, -34], [88, -46], [100, -56]);
+    for (let tries = 0; tries < 5 && b.p.save.quests.q8?.status === 'active'; tries++) {
+      b.goto(SEAL.x, SEAL.z, 3); while (b.p.save.hp < b.p.stats.maxHp * 0.95) b.tick();
+      b.sim.handle(b.id, { c: 'interact', kind: 'seal', id: '0' }); b.kill('king', 1);
+    }
+    mark('king'); b.route([88, -46], [64, -34], [34, -20], [5, -14], ...home, [5, 38]); b.turnin('q8'); mark('q8');
+    // A bounty can be taken again after it is paid.
+    b.accept('b1'); b.route([0, 8], [0, 0], [30, 0]); b.kill('wolf', 6); b.route([26, 0], [0, 0], [0, 8]); b.turnin('b1'); b.accept('b1'); mark('bounty');
     console.log(`${cls}/${seed}: ${log.join(' | ')} | gold ${b.p.save.gold} hp ${b.p.stats.maxHp}`);
-    assert.ok(b.p.save.level >= 6); assert.ok(b.deaths <= 6);
+    assert.ok(b.p.save.level >= 8); assert.ok(b.deaths <= 14, `${b.deaths} deaths`); assert.equal(Object.keys(b.p.save.talents).length, TALENT_TIERS.filter((t) => t <= b.p.save.level).length);
     const again = sanitizeSave(JSON.parse(JSON.stringify(b.sim.exportSave(b.id))));
-    assert.deepEqual(again?.quests, b.p.save.quests); assert.deepEqual(again?.equipment, b.p.save.equipment); assert.equal(again?.level, b.p.save.level);
+    assert.deepEqual(again?.quests, b.p.save.quests); assert.deepEqual(again?.equipment, b.p.save.equipment); assert.equal(again?.level, b.p.save.level); assert.deepEqual(again?.talents, b.p.save.talents); assert.equal(again?.race, race);
   });
 }
 
