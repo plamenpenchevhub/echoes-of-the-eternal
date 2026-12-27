@@ -53,3 +53,9 @@ export function fbm(x: number, z: number, octaves = 4): number {
   }
   return sum;
 }
+
+/** One full day lasts this many seconds. Everyone in a world shares its clock. */
+export const DAY_LENGTH = 960;
+/** Time of day from 0 to 1, where 0 is midnight. Worlds start in the afternoon. */
+export const dayAt = (time: number) => (0.6 + time / DAY_LENGTH) % 1;
+export const isNight = (time: number) => { const d = dayAt(time); return d < 0.24 || d > 0.77; };

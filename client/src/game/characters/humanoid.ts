@@ -1,156 +1,177 @@
 import * as THREE from 'three';
 import { ITEMS, type Appearance, type ClassId, type NpcDef, type RaceId, type SlotId } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
+import { joints, reshape, type Paint } from '../render/models';
 import { Rig, type BoneDef } from './Rig';
 
-export const HUMAN_BONES: BoneDef[] = [
-  { name: 'hips', parent: null, at: [0, 0.94, 0] }, { name: 'spine', parent: 'hips', at: [0, 1.06, 0] }, { name: 'head', parent: 'spine', at: [0, 1.58, 0.01] },
-  { name: 'armL', parent: 'spine', at: [0.31, 1.46, 0] }, { name: 'foreL', parent: 'armL', at: [0.36, 1.17, 0] }, { name: 'armR', parent: 'spine', at: [-0.31, 1.46, 0] }, { name: 'foreR', parent: 'armR', at: [-0.36, 1.17, 0] },
-  { name: 'legL', parent: 'hips', at: [0.13, 0.9, 0] }, { name: 'shinL', parent: 'legL', at: [0.14, 0.48, 0.01] }, { name: 'legR', parent: 'hips', at: [-0.13, 0.9, 0] }, { name: 'shinR', parent: 'legR', at: [-0.14, 0.48, 0.01] },
-  { name: 'weapon', parent: 'foreR', at: [-0.385, 0.87, 0.04] }, { name: 'shield', parent: 'foreL', at: [0.385, 0.93, 0.04] }, { name: 'cape', parent: 'spine', at: [0, 1.48, -0.16] }, { name: 'tail', parent: 'hips', at: [0, 0.98, -0.14] },
-];
-const B = Object.fromEntries(HUMAN_BONES.map((d, i) => [d.name, i])) as Record<string, number>;
+/** The order matches the bone numbers stored in the models. Keep in step with BONES in scripts/bake-heroes.mjs. */
+const PARENTS: Record<string, string | null> = { hips: null, spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', armR: 'spine', foreR: 'armR', legL: 'hips', shinL: 'legL', legR: 'hips', shinR: 'legR', weapon: 'foreR', shield: 'foreL', cape: 'spine', tail: 'hips' };
+const skeleton = (rig: 'man' | 'woman'): BoneDef[] => joints(rig).map(({ name, at }) => ({ name, at, parent: PARENTS[name] }));
+const MAN = skeleton('man'), WOMAN = skeleton('woman');
+const B = Object.fromEntries(MAN.map((d, i) => [d.name, i])) as Record<string, number>;
 
 /** What the creation screen offers each race. A saved look stores positions in these lists. */
-export const RACE_LOOKS: Record<RaceId, { skinName: string; skins: string[]; hairName: string; hairs: string[]; styles: string[] }> = {
-  human: { skinName: 'Skin', skins: ['#f0c8a4', '#dca47c', '#b97b52', '#8a5636', '#5f3b28'], hairName: 'Hair colour', hairs: ['#3a2417', '#8a4a22', '#d9a94f', '#1d1b24', '#b7b9c4', '#a8352c', '#5b3f86'], styles: ['Short', 'Long', 'Swept', 'Shaved'] },
-  vargr: { skinName: 'Fur', skins: ['#7d7f8c', '#5a4a40', '#a8794c', '#34333f', '#d4d2d6'], hairName: 'Mane', hairs: ['#3c3d4a', '#2c211c', '#6e4424', '#17161e', '#f0eee8', '#8a3a24', '#46607a'], styles: ['Short', 'Long', 'Swept', 'None'] },
-  upir: { skinName: 'Skin', skins: ['#e6e0ea', '#c9c4d8', '#b3b9cc', '#d8c6c0', '#8f88a4'], hairName: 'Hair colour', hairs: ['#15131c', '#ece8f0', '#5a1420', '#3b2a5c', '#7a7488', '#2a4a50', '#a8803c'], styles: ['Short', 'Long', 'Swept', 'Shaved'] },
+export const RACE_LOOKS: Record<RaceId, { skinName: string; skins: string[]; hairName: string; hairs: string[]; styles: string[]; womensStyles: string[] }> = {
+  human: { skinName: 'Skin', skins: ['#f0c8a4', '#dca47c', '#b97b52', '#8a5636', '#5f3b28'], hairName: 'Hair colour', hairs: ['#3a2417', '#8a4a22', '#d9a94f', '#1d1b24', '#b7b9c4', '#a8352c', '#5b3f86'], styles: ['Short', 'Long', 'Swept', 'Bald', 'Short, beard', 'Long, beard', 'Swept, beard', 'Bald, beard'], womensStyles: ['Bob', 'Long', 'Bun', 'Shaved', 'Braids'] },
+  vargr: { skinName: 'Fur', skins: ['#7d7f8c', '#5a4a40', '#a8794c', '#34333f', '#d4d2d6'], hairName: 'Mane', hairs: ['#3c3d4a', '#2c211c', '#6e4424', '#17161e', '#f0eee8', '#8a3a24', '#46607a'], styles: ['Short', 'Long', 'Swept', 'None'], womensStyles: ['Short', 'Long', 'Swept', 'None', 'Braids'] },
+  upir: { skinName: 'Skin', skins: ['#e6e0ea', '#c9c4d8', '#b3b9cc', '#d8c6c0', '#8f88a4'], hairName: 'Hair colour', hairs: ['#15131c', '#ece8f0', '#5a1420', '#3b2a5c', '#7a7488', '#2a4a50', '#a8803c'], styles: ['Short', 'Long', 'Swept', 'Bald', 'Short, beard', 'Long, beard', 'Swept, beard', 'Bald, beard'], womensStyles: ['Bob', 'Long', 'Bun', 'Shaved', 'Braids'] },
 };
 
 export type WeaponKind = 'sword' | 'staff' | 'greatsword' | 'bow' | 'axe' | 'greataxe' | 'hammer' | 'spear' | 'none';
+/** What a character is dressed in. `scout` is hooded leather, `bare` leaves the arms free, `cloth` is what villagers wear. */
+export type Outfit = 'plate' | 'robe' | 'scout' | 'bare' | 'cloth';
 export interface Look {
-  race?: RaceId;
+  race?: RaceId; female?: boolean; outfit: Outfit;
   skin: string; hair: string; hairStyle: number;
   torso: string; trim: string; legs: string; boots: string; gloves: string;
-  build?: 'human' | 'bone' | 'giant'; robe?: boolean; plate?: boolean; hood?: string; helm?: { color: string; accent: string; kind: 'raven' | 'open' | 'horned' | 'bone' | 'crown' };
+  /** Colour of armour plates. */
+  metal?: string;
+  /** The risen: gaunt, with a bare skull. */
+  undead?: boolean; hood?: string; helm?: { color: string; accent: string; kind: 'raven' | 'open' | 'horned' | 'bone' | 'crown' };
   shoulders?: { color: string; accent: string; fur?: boolean }; cape?: string; mask?: string; eyes?: string; beard?: boolean; apron?: string;
   weapon: WeaponKind; weaponColor: string; weaponAccent: string; weaponGlow?: number; offhand?: { kind: 'shield' | 'tome'; color: string; accent: string };
   /** Paler fur around a Vargr's mouth. */
-  muzzle?: string; bareArms?: boolean; quiver?: { color: string; accent: string }; horn?: { color: string; accent: string };
+  muzzle?: string; quiver?: { color: string; accent: string }; horn?: { color: string; accent: string };
 }
+
+const bonesOf = (l: Look) => (l.female ? WOMAN : MAN);
+/** Mixes two colours. */
+const blend = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 
 function weapon(b: GeoBuilder, l: Look) {
-  const [x, y, z] = HUMAN_BONES[B.weapon].at, o = { bone: B.weapon }, c = l.weaponColor, a = l.weaponAccent, g = l.weaponGlow ?? 0;
+  const [x, y, z] = bonesOf(l)[B.weapon].at, o = { bone: B.weapon }, c = l.weaponColor, a = l.weaponAccent, g = l.weaponGlow ?? 0;
   // Weapons point forward (+z) from the hand while the arm hangs down.
   b.push(x, y, z, 0, 1, Math.PI / 2 - 0.25);
-  if (l.weapon === 'sword' || l.weapon === 'greatsword') {
-    const s = l.weapon === 'greatsword' ? 1.5 : 1;
-    b.cyl(0.03 * s, 0.035 * s, 0.26 * s, '#3b2a22', [0, 0, 0], undefined, o, 5); b.ball(0.055 * s, a, [0, -0.16 * s, 0], undefined, o, 0);
-    b.box(0.34 * s, 0.06 * s, 0.09 * s, a, [0, 0.14 * s, 0], undefined, o); for (const k of [-1, 1]) b.cone(0.05 * s, 0.12 * s, a, [k * 0.19 * s, 0.17 * s, 0], [0, 0, -k * 0.6], o, 4);
-    b.taper(0.13 * s, 0.035, 0.09 * s, 0.03, 0.82 * s, c, [0, 0.57 * s, 0], undefined, { ...o, shade: 0.8 }); b.box(0.035 * s, 0.7 * s, 0.045, g ? c : '#ffffff', [0, 0.52 * s, 0], undefined, { ...o, glow: g * 1.2 }); b.add(new THREE.ConeGeometry(0.066 * s, 0.2 * s, 4).scale(1, 1, 0.3), c, [0, 1.08 * s, 0], undefined, o);
-  } else if (l.weapon === 'staff') {
-    b.cyl(0.028, 0.036, 1.75, c, [0, 0.12, 0], undefined, { ...o, shade: 0.8 }, 5); for (const k of [-1, 1]) { b.cyl(0.02, 0.03, 0.26, c, [k * 0.08, 1.08, 0], [0, 0, -k * 0.6], o, 4); b.cyl(0.012, 0.02, 0.22, c, [k * 0.12, 1.27, 0], [0, 0, k * 0.4], o, 4); }
-    b.add(new THREE.OctahedronGeometry(0.095).scale(0.8, 1.5, 0.8), a, [0, 1.26, 0], undefined, { ...o, glow: 1.5 }); b.ring(0.05, 0.014, a, [0, 0.72, 0], [Math.PI / 2, 0, 0], { ...o, glow: 0.8 }, 6);
-  } else if (l.weapon === 'bow') {
-    for (const k of [-1, 1]) { b.cyl(0.018, 0.03, 0.5, c, [0, k * 0.22, 0.06], [k * 0.35, 0, 0], o, 5); b.cyl(0.01, 0.018, 0.34, c, [0, k * 0.58, 0.06], [-k * 0.55, 0, 0], o, 5); } b.cyl(0.006, 0.006, 1.4, '#e8e0cc', [0, 0, -0.06], undefined, o, 3);
-  } else if (l.weapon === 'axe') {
-    b.cyl(0.026, 0.032, 0.95, '#5b3d28', [0, 0.26, 0], undefined, o, 5); b.taper(0.34, 0.05, 0.12, 0.06, 0.3, c, [0.14, 0.62, 0], [0, 0, -Math.PI / 2], { ...o, shade: 1 }); b.cone(0.05, 0.18, c, [-0.1, 0.62, 0], [0, 0, Math.PI / 2], o, 4);
-  } else if (l.weapon === 'greataxe') {
-    b.cyl(0.03, 0.036, 1.3, '#4a3226', [0, 0.32, 0], undefined, o, 5); b.ball(0.055, a, [0, -0.34, 0], undefined, o, 0); b.box(0.12, 0.3, 0.1, a, [0, 0.8, 0], undefined, o);
-    for (const k of [-1, 1]) { b.taper(0.5, 0.03, 0.18, 0.07, 0.3, c, [k * 0.2, 0.8, 0], [0, 0, k * Math.PI / 2], { ...o, shade: 1 }); if (g) b.box(0.03, 0.42, 0.045, c, [k * 0.35, 0.8, 0], undefined, { ...o, glow: g }); } b.cone(0.045, 0.2, c, [0, 1.06, 0], undefined, o, 4);
-  } else if (l.weapon === 'hammer') { b.cyl(0.026, 0.03, 0.62, '#5b3d28', [0, 0.14, 0], undefined, o, 5); b.box(0.32, 0.16, 0.16, c, [0, 0.45, 0], undefined, o); }
-  else if (l.weapon === 'spear') { b.cyl(0.022, 0.026, 2.1, '#6a4a30', [0, 0.25, 0], undefined, o, 5); b.add(new THREE.ConeGeometry(0.075, 0.36, 4).scale(1, 1, 0.4), c, [0, 1.46, 0], undefined, o); b.box(0.2, 0.04, 0.04, a, [0, 1.27, 0], undefined, o); }
+  const metal: Paint = { edge: g ? [blend(c, '#ffffff', 0.25), 0.45 * g] : [blend(c, '#ffffff', 0.25), -1], blade: g ? [c, 0.2 * g] : [c, -1], guard: [a, -1], grip: '#4a3022', wood: '#7a5234', string: '#d8d2c4' };
+  if (l.weapon === 'sword') b.model('w.claymore', metal, [0, 0, 0], [0, 0, 0], [0.72, 0.74, 0.72], o);
+  else if (l.weapon === 'greatsword') b.model('w.claymore', metal, [0, 0, 0], [0, 0, 0], [1.15, 1.06, 1], o);
+  else if (l.weapon === 'staff') b.model('staff', { c42: c, c22: [a, 1.3], c21: g ? a : undefined }, [0, 0, 0], [0, 0, 0], [0.8, 1.08, 0.8], o);
+  else if (l.weapon === 'bow') b.model('w.longbow', { ...metal, guard: g ? [a, 0.5] : c, wood: '#5a3a26' }, [0, 0, 0], [-Math.PI / 2, 0, -Math.PI / 2], 1, o);
+  else if (l.weapon === 'axe') b.model('w.handaxe', metal, [0, 0, 0], [0, 0, 0], 0.9, o);
+  else if (l.weapon === 'greataxe') b.model('w.battleaxe', metal, [0, 0, 0], [0, 0, 0], 1, o);
+  else if (l.weapon === 'hammer') b.model('w.warhammer', metal, [0, 0, 0], [0, 0, 0], 0.8, o);
+  else if (l.weapon === 'spear') b.model('spear', { c61: c, c03: a }, [0, 0, 0], [0, 0, 0], [0.8, 0.95, 0.8], o);
   b.pop();
 }
 
-/** Builds the whole character out of tapered boxes, with broad shoulders, big hands and big boots. */
-export function humanoidGeometry(look: Look): GeoBuilder {
-  const l = look.gloves === 'skin' ? { ...look, gloves: look.skin } : look;
-  const b = new GeoBuilder(), bone = l.build === 'bone', skin = l.skin, o = (n: string) => ({ bone: B[n] });
-  // Hips and torso
-  if (bone) {
-    b.taper(0.26, 0.15, 0.34, 0.18, 0.14, skin, [0, 0.94, 0], undefined, o('hips')); b.cyl(0.045, 0.05, 0.42, skin, [0, 1.16, -0.03], undefined, o('spine'), 5);
-    for (let i = 0; i < 4; i++) { b.add(new THREE.TorusGeometry(0.19 - i * 0.018, 0.024, 4, 9).scale(1, 0.72, 1), skin, [0, 1.42 - i * 0.085, 0], [Math.PI / 2, 0, 0], o('spine')); }
-    b.box(0.07, 0.32, 0.03, skin, [0, 1.3, 0.14], undefined, o('spine')); b.box(0.56, 0.05, 0.07, skin, [0, 1.47, 0], undefined, o('spine'));
-    b.box(0.34, 0.09, 0.24, l.trim, [0, 0.98, 0], undefined, o('hips')); for (const z of [0.12, -0.12]) b.taper(0.24, 0.02, 0.3, 0.03, 0.36, l.torso, [0, 0.78, z], [z > 0 ? -0.08 : 0.08, 0, 0], { ...o('hips'), jitter: 0.2 });
-  } else {
-    b.taper(0.36, 0.26, 0.4, 0.28, 0.2, l.legs, [0, 0.93, 0], undefined, o('hips')); b.box(0.44, 0.08, 0.31, l.trim, [0, 1.02, 0], undefined, o('hips')); b.box(0.1, 0.1, 0.04, '#d9b35a', [0, 1.02, 0.165], undefined, o('hips'));
-    b.taper(0.4, 0.27, 0.56, 0.34, 0.46, l.torso, [0, 1.27, 0], undefined, { ...o('spine'), shade: 0.78 }); b.cyl(0.085, 0.11, 0.12, skin, [0, 1.53, 0], undefined, o('spine'), 6);
-    if (l.plate) { b.taper(0.42, 0.12, 0.5, 0.14, 0.3, l.torso, [0, 1.34, 0.14], [0.05, 0, 0], { ...o('spine'), shade: 0.95 }); b.box(0.06, 0.34, 0.05, l.trim, [0, 1.3, 0.215], undefined, o('spine')); b.box(0.5, 0.05, 0.36, l.trim, [0, 1.49, 0], undefined, o('spine')); for (const x of [-0.13, 0, 0.13]) b.taper(0.13, 0.04, 0.15, 0.05, 0.24, l.torso, [x, 0.86, 0.15], [-0.12, 0, 0], o('hips')); }
-    else if (!l.robe) { b.box(0.08, 0.4, 0.02, l.trim, [0.1, 1.28, 0.165], [0, 0, 0.35], o('spine')); b.taper(0.46, 0.33, 0.4, 0.3, 0.18, l.torso, [0, 0.86, 0], undefined, { ...o('hips'), shade: 0.65 }); }
-    if (l.robe) { b.taper(0.62, 0.5, 0.4, 0.3, 0.74, l.torso, [0, 0.62, 0], undefined, { ...o('hips'), shade: 0.6 }); b.taper(0.16, 0.05, 0.13, 0.03, 1, l.trim, [0, 0.76, 0.215], [-0.09, 0, 0], o('hips')); b.taper(0.64, 0.52, 0.62, 0.5, 0.07, l.trim, [0, 0.28, 0], undefined, o('hips')); b.taper(0.13, 0.03, 0.16, 0.03, 0.42, l.trim, [0, 1.28, 0.165], undefined, o('spine')); }
-    if (l.apron) { b.taper(0.4, 0.04, 0.34, 0.04, 0.72, l.apron, [0, 0.96, 0.18], [-0.05, 0, 0], o('hips')); }
-  }
-  // Limbs
-  const vargr = l.race === 'vargr', sleeve = l.bareArms ? skin : l.robe || l.plate ? l.torso : bone ? skin : l.torso;
+/* ---------- Bent copies ---------- */
+const S = THREE.MathUtils.smoothstep;
+/** Long, pointed ears that sweep up and back. */
+const longEars = (p: THREE.Vector3) => { const x = Math.abs(p.x), k = Math.max(0, x - EAR.x) / 0.02; if (k > 0 && p.y > EAR.y - 0.05 && p.y < EAR.y + 0.06 && p.z < 0.03) { const up = S(p.y, EAR.y - 0.03, EAR.y + 0.035) * Math.min(1.4, k); p.y += up * 0.055; p.z -= up * 0.05; p.x += Math.sign(p.x) * up * 0.035; } };
+const EAR = { x: 0.072, y: 1.665 };
+/** Shoulder-length hair grown down the back. */
+const mane = (p: THREE.Vector3) => { const low = Math.max(0, 1.62 - p.y), back = S(-p.z, 0, 0.07); p.y -= low * 1.6 * back; p.z -= low * 0.12 * back; p.x *= 1 - low * 0.9 * back; };
+
+/** The risen are little more than skin and bone. */
+const gaunt = (defs: BoneDef[]) => (p: THREE.Vector3, bone: number) => {
+  const name = defs[bone].name, next = ({ armL: 'foreL', foreL: 'shield', armR: 'foreR', foreR: 'weapon', legL: 'shinL', legR: 'shinR' } as Record<string, string>)[name];
+  if (/^shin/.test(name)) { if (p.y > 0.14) { const k = 0.62 + 0.38 * S(-p.y, -0.3, -0.12); p.x = defs[bone].at[0] + (p.x - defs[bone].at[0]) * k; p.z = -0.05 + (p.z + 0.05) * k; } }
+  else if (next) { const a = defs[bone].at, b = defs[B[next]].at, t = (p.y - a[1]) / (b[1] - a[1]), k = t > 0.95 ? 0.9 : t < 0.05 ? 0.78 : 0.6; for (const i of [0, 2] as const) { const m = a[i] + (b[i] - a[i]) * Math.min(1, Math.max(0, t)); p.setComponent(i, m + (p.getComponent(i) - m) * k); } }
+  else if (name !== 'head') { const waist = Math.exp(-(((p.y - 1.1) / 0.11) ** 2)); const chest = Math.exp(-(((p.y - 1.33) / 0.13) ** 2)); p.x *= 0.94 - waist * 0.22 - chest * 0.1; p.z = -0.04 + (p.z + 0.04) * (0.88 - waist * 0.32 - chest * 0.22); }
+};
+/** Two braids that hang in front of the shoulders. */
+function braids(b: GeoBuilder, l: Look, x: number, y: number, z: number) {
+  const o = { bone: B.head, smooth: true };
+  for (const s of [-1, 1]) { for (let i = 0; i < 12; i++) b.add(new THREE.SphereGeometry(0.026 - i * 0.0009, 9, 7).scale(1, 0.85, 0.9), l.hair, [s * (x + Math.sin(i * 0.28) * 0.018 + (i % 2) * 0.007), y - i * 0.021, z + Math.min(i, 5) * 0.011], undefined, o); b.add(new THREE.CylinderGeometry(0.017, 0.017, 0.018, 9), l.trim, [s * (x + 0.006), y - 0.25, z + 0.055], undefined, o); b.add(new THREE.ConeGeometry(0.018, 0.055, 8), l.hair, [s * (x + 0.006), y - 0.285, z + 0.055], [Math.PI, 0, 0], o); }
+}
+/** Hair was made for one head. This moves it to the other: a man's head is a little larger and higher. */
+function hair(b: GeoBuilder, name: string, paint: Paint, own: 'man' | 'woman', wears: 'man' | 'woman') {
+  if (own === wears) { b.model(name, paint); return; }
+  const from = own === 'man' ? MAN[B.head].at : WOMAN[B.head].at, to = wears === 'man' ? MAN[B.head].at : WOMAN[B.head].at, s = own === 'man' ? 0.97 : 1.035; b.model(name, paint, [0, to[1] - from[1] * s, to[2] - from[2] * s], [0, 0, 0], s);
+}
+function head(b: GeoBuilder, l: Look, paint: Paint) {
+  const w = !!l.female, me = w ? 'woman' : 'man', style = l.hairStyle, face = `${w ? 'f' : 'm'}.head`;
+  b.model(l.race === 'upir' ? reshape(face, `${face}.upir`, longEars) : face, paint);
+  if (l.mask) b.model(`${w ? 'f' : 'm'}.mask`, paint);
+  if (!w && (l.beard || style > 3) && !l.mask) b.model('hair.beard', paint);
+  if (l.hood) { b.model(`${w ? 'f' : 'm'}.hood`, paint); return; }
+  if (l.helm && l.helm.kind !== 'crown') return;
+  if (w) { if (style === 1) hair(b, reshape('hair.long', 'hair.mane', mane), paint, 'woman', me); else if (style === 2 || style === 4) hair(b, 'hair.buns', paint, 'woman', me); else if (style === 3) b.model('hair.buzz.f', paint); else b.model('hair.long', paint); if (style === 4) braids(b, l, 0.085, 1.56, 0.035); }
+  else if (style % 4 === 1) hair(b, 'hair.long', paint, 'woman', me); else if (style % 4 === 2) b.model('hair.short', paint); else if (style % 4 === 0) b.model('hair.buzz', paint);
+}
+
+/** Large, layered shoulder armour. */
+function pauldrons(b: GeoBuilder, l: Look) {
+  const c = l.shoulders!, [ax, ay, az] = bonesOf(l)[B.armL].at, k = l.female ? 0.86 : 1;
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    const w = bone ? 0.42 : 1, x = s * 0.33;
-    b.taper(0.15 * w, 0.16 * w, 0.19 * w, 0.2 * w, 0.32, sleeve, [x, 1.32, 0], [0, 0, s * 0.12], { bone: B['arm' + side] });
-    b.taper((l.robe ? 0.22 : 0.15) * w, (l.robe ? 0.24 : 0.16) * w, 0.14 * w, 0.15 * w, 0.27, l.robe ? l.torso : bone ? skin : l.gloves, [s * 0.375, 1.05, 0.01], [0, 0, s * 0.05], { bone: B['fore' + side] });
-    if (!bone && !l.robe) b.box(0.19, 0.07, 0.2, l.trim, [s * 0.37, 1.13, 0], undefined, { bone: B['fore' + side] });
-    b.box(0.13 * (bone ? 0.75 : 1), 0.15, 0.15 * (bone ? 0.75 : 1), bone ? skin : l.gloves, [s * 0.385, 0.87, 0.03], undefined, { bone: B['fore' + side] });
-    b.taper(0.16 * w, 0.17 * w, 0.2 * w, 0.22 * w, 0.44, bone ? skin : l.legs, [s * 0.135, 0.7, 0], undefined, { bone: B['leg' + side] });
-    b.taper(0.17 * w, 0.19 * w, 0.17 * w, 0.18 * w, 0.4, bone ? skin : l.boots, [s * 0.14, 0.29, 0], undefined, { bone: B['shin' + side] }); if (!bone) b.box(0.21, 0.08, 0.23, l.trim, [s * 0.14, 0.47, 0.01], undefined, { bone: B['shin' + side] });
-    b.taper(0.19 * (bone ? 0.7 : 1), 0.34, 0.15 * (bone ? 0.7 : 1), 0.22, 0.13, bone ? skin : l.boots, [s * 0.14, 0.065, 0.06], undefined, { bone: B['shin' + side] });
-    if (vargr) { for (const k of [-0.045, 0.045]) { b.cone(0.022, 0.09, '#2a2420', [s * 0.385 + k, 0.77, 0.06], [Math.PI, 0, 0], { bone: B['fore' + side] }, 3); b.cone(0.026, 0.1, '#2a2420', [s * 0.14 + k, 0.04, 0.24], [Math.PI / 2, 0, 0], { bone: B['shin' + side] }, 3); } b.cone(0.09, 0.24, l.hair, [s * 0.38, 1.12, -0.09], [-2.5, 0, 0], { bone: B['fore' + side] }, 4); }
-    if (l.shoulders) { const c = l.shoulders; b.add(new THREE.IcosahedronGeometry(0.2, 1).scale(1.05, 0.72, 1.1), c.color, [s * 0.37, 1.5, 0], [0, 0, -s * 0.35], { bone: B['arm' + side], jitter: c.fur ? 0.25 : 0.06 }); b.add(new THREE.TorusGeometry(0.17, 0.026, 4, 10), c.accent, [s * 0.4, 1.45, 0], [Math.PI / 2, 0, -s * 0.35], { bone: B['arm' + side] }); if (c.fur) for (let i = 0; i < 5; i++) b.cone(0.06, 0.2, i % 2 ? c.color : c.accent, [s * (0.42 + i * 0.012), 1.42, -0.14 + i * 0.07], [0, 0, s * 2.6], { bone: B['arm' + side] }, 4); else b.cone(0.06, 0.2, c.accent, [s * 0.42, 1.66, 0], [0, 0, -s * 0.5], { bone: B['arm' + side] }, 4); }
-  }
-  // Head
-  const h = o('head');
-  b.push(0, 1.58, 0.01);
-  if (bone) { b.ball(0.17, skin, [0, 0.17, -0.01], [0.95, 1, 1.08], h); b.taper(0.15, 0.13, 0.19, 0.15, 0.12, skin, [0, 0.04, 0.07], undefined, h); for (const x of [-0.065, 0.065]) { b.box(0.075, 0.07, 0.03, '#14101a', [x, 0.16, 0.152], undefined, h); b.ball(0.024, l.eyes ?? '#6fffe0', [x, 0.16, 0.168], undefined, { ...h, glow: 2.2 }, 0); } b.box(0.12, 0.012, 0.02, '#14101a', [0, 0.045, 0.142], undefined, h); }
-  else if (vargr) {
-    // Wolf's head: a broad skull, a long muzzle and tall ears
-    b.taper(0.25, 0.25, 0.29, 0.27, 0.27, skin, [0, 0.16, -0.01], undefined, { ...h, shade: 0.8 }); b.taper(0.15, 0.24, 0.13, 0.24, 0.12, l.muzzle ?? skin, [0, 0.1, 0.22], [0.08, 0, 0], h); b.box(0.07, 0.055, 0.05, '#17131a', [0, 0.145, 0.34], undefined, h); b.taper(0.1, 0.2, 0.11, 0.2, 0.045, l.hair, [0, 0.02, 0.19], [0.14, 0, 0], h);
-    for (const x of [-1, 1]) { b.box(0.05, 0.032, 0.03, l.eyes ?? '#ffc94a', [x * 0.075, 0.2, 0.128], [0, 0, x * 0.28], { ...h, glow: 1.6 }); b.box(0.08, 0.024, 0.04, l.hair, [x * 0.075, 0.236, 0.128], [0, 0, x * 0.28], h); b.cone(0.075, 0.24, skin, [x * 0.115, 0.4, -0.03], [-0.12, 0, -x * 0.2], h, 4); b.cone(0.04, 0.15, l.hair, [x * 0.113, 0.38, 0.0], [-0.12, 0, -x * 0.2], h, 3); b.cone(0.014, 0.055, '#f4ecd8', [x * 0.045, 0.035, 0.31], [Math.PI, 0, 0], h, 3); b.cone(0.1, 0.27, l.hair, [x * 0.15, 0.02, -0.02], [2.7, 0, x * 0.35], h, 4); }
-    if (!l.hood && !l.helm && l.hairStyle !== 3) {
-      const c = l.hair, long = l.hairStyle === 1; for (let i = 0; i < 4; i++) b.cone(0.1, l.hairStyle === 2 ? 0.34 : 0.25, c, [0, 0.34 - i * 0.09, -0.06 - i * 0.045], [l.hairStyle === 2 ? -0.7 - i * 0.3 : -1.1 - i * 0.35, 0, 0], h, 4);
-      if (long) for (const x of [-0.09, 0.09]) b.taper(0.1, 0.06, 0.16, 0.12, 0.42, c, [x, -0.02, -0.17], [0.1, 0, 0], h);
+    const o = { bone: B['arm' + side], smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.92, 0, -s * 0.32);
+    // Three plates like roof tiles, the top one largest, each with a rolled rim
+    for (const [i, [r, y, x]] of ([[0.128, -0.075, 0.034], [0.137, -0.03, 0.024], [0.15, 0.022, 0]] as const).entries()) {
+      b.add(new THREE.SphereGeometry(r, 22, 9, 0, Math.PI * 2, 0, 1.5).scale(1, 0.72, 1.08), c.color, [s * x, y, 0], undefined, { ...o, shade: 0.6 });
+      b.add(new THREE.TorusGeometry(r, 0.0085, 6, 28).rotateX(Math.PI / 2).scale(1, 1, 1.08), c.accent, [s * x, y + 0.006, 0], undefined, { ...o, shade: 0.8 }); void i;
     }
-  } else {
-    b.taper(0.2, 0.21, 0.27, 0.26, 0.28, skin, [0, 0.15, 0], undefined, { ...h, shade: 0.86 }); b.box(0.05, 0.075, 0.05, skin, [0, 0.13, 0.145], undefined, h);
-    for (const x of [-0.065, 0.065]) { b.box(0.052, 0.034, 0.02, l.eyes ?? '#fbf6ea', [x, 0.175, 0.128], undefined, { ...h, glow: l.eyes ? 2 : 0, shade: 1 }); if (!l.eyes) b.box(0.024, 0.034, 0.02, '#233047', [x, 0.175, 0.133], undefined, h); b.box(0.075, 0.018, 0.03, l.hair, [x, 0.215, 0.13], [0, 0, x > 0 ? 0.12 : -0.12], h); if (l.race === 'upir') { b.cone(0.05, 0.22, skin, [x * 2.45, 0.21, -0.03], [-0.35, 0, x > 0 ? -0.65 : 0.65], h, 4); b.cone(0.011, 0.045, '#ffffff', [x * 0.42, 0.045, 0.13], [Math.PI, 0, 0], h, 3); } else b.box(0.04, 0.07, 0.05, skin, [x * 2.15, 0.15, 0], undefined, h); }
-    b.box(0.08, 0.015, 0.02, '#8a4a3c', [0, 0.07, 0.122], undefined, h);
-    if (l.mask) b.taper(0.235, 0.24, 0.27, 0.27, 0.13, l.mask, [0, 0.07, 0.01], undefined, h);
-    if (l.beard) { b.taper(0.1, 0.06, 0.23, 0.13, 0.26, l.hair, [0, -0.01, 0.1], [0.1, 0, 0], h); }
-    if (!l.hood && !l.helm) {
-      const c = l.hair; if (l.hairStyle !== 3) b.add(new THREE.IcosahedronGeometry(0.175, 1).scale(0.94, 0.72, 1), c, [0, 0.27, -0.025], undefined, h);
-      if (l.hairStyle === 0) { b.box(0.27, 0.13, 0.08, c, [0, 0.2, -0.125], undefined, h); for (const x of [-0.08, 0, 0.08]) b.cone(0.05, 0.12, c, [x, 0.32, 0.12], [1.3, 0, x * 3], h, 4); }
-      if (l.hairStyle === 1) { b.taper(0.24, 0.07, 0.29, 0.1, 0.44, c, [0, 0.08, -0.14], [0.06, 0, 0], h); for (const x of [-1, 1]) b.taper(0.05, 0.1, 0.06, 0.15, 0.3, c, [x * 0.145, 0.13, -0.03], undefined, h); }
-      if (l.hairStyle === 2) { for (let i = 0; i < 4; i++) b.cone(0.075, 0.26, c, [-0.06 + i * 0.045, 0.34, 0.06 - i * 0.07], [-0.9, 0.4, 0.2], h, 4); b.box(0.27, 0.12, 0.09, c, [0, 0.2, -0.12], undefined, h); }
-    }
+    if (c.fur) for (const z of [-0.075, 0, 0.075]) b.add(new THREE.ConeGeometry(0.02, 0.13 - Math.abs(z) * 0.5, 8), c.accent, [s * 0.055, 0.15 - Math.abs(z) * 0.25, z], [z * 4, 0, -s * 0.45], o);
+    else { b.add(new THREE.TorusGeometry(0.05, 0.009, 6, 20).rotateX(Math.PI / 2), c.accent, [s * 0.02, 0.122, 0], [0, 0, -s * 0.15], o); b.add(new THREE.SphereGeometry(0.036, 12, 8).scale(1, 0.6, 1), c.accent, [s * 0.02, 0.128, 0], [0, 0, -s * 0.15], o); }
+    b.pop();
   }
-  if (!bone && l.hood) { b.add(new THREE.ConeGeometry(0.25, 0.44, 7, 1, true), l.hood, [0, 0.33, -0.05], [-0.28, 0, 0], h); b.taper(0.31, 0.12, 0.33, 0.14, 0.34, l.hood, [0, 0.12, -0.13], undefined, h); for (const x of [-1, 1]) b.taper(0.05, 0.26, 0.04, 0.22, 0.32, l.hood, [x * 0.158, 0.15, -0.01], [0, 0, x * 0.04], h); b.taper(0.44, 0.36, 0.3, 0.28, 0.12, l.hood, [0, -0.06, -0.01], undefined, h); }
-  if (l.helm) {
-    const { color: c, accent: a, kind } = l.helm; b.taper(0.33, 0.35, 0.25, 0.27, 0.22, c, [0, 0.28, -0.01], undefined, h); b.taper(0.33, 0.1, 0.33, 0.1, 0.24, c, [0, 0.13, -0.14], undefined, h); for (const x of [-1, 1]) b.taper(0.04, 0.24, 0.05, 0.28, 0.24, c, [x * 0.155, 0.12, 0], undefined, h); b.box(0.05, 0.22, 0.05, a, [0, 0.22, 0.17], undefined, h); b.box(0.35, 0.045, 0.37, a, [0, 0.21, -0.01], undefined, h);
-    if (kind === 'raven') for (const x of [-1, 1]) for (let i = 0; i < 4; i++) b.taper(0.03, 0.09, 0.015, 0.03, 0.34 - i * 0.05, i % 2 ? a : c, [x * 0.19, 0.36 - i * 0.045, -0.05 - i * 0.06], [-0.55 - i * 0.24, 0, -x * 0.35], h);
-    if (kind === 'bone') { for (const x of [-1, 1]) for (let i = 0; i < 3; i++) b.cyl(0.03 - i * 0.008, 0.042 - i * 0.008, 0.15, c, [x * (0.19 + i * 0.05), 0.3 + i * 0.1, 0.04 + i * 0.03], [0.25, 0, -x * (0.9 - i * 0.4)], h, 4); }
-    if (kind === 'crown') { b.cyl(0.21, 0.19, 0.09, a, [0, 0.38, -0.01], undefined, h, 9); for (let i = 0; i < 9; i++) { const t = (i / 9) * Math.PI * 2; b.cone(0.034, i % 3 ? 0.2 : 0.34, i % 3 ? a : '#c8a8ff', [Math.sin(t) * 0.2, i % 3 ? 0.5 : 0.57, Math.cos(t) * 0.2 - 0.01], [Math.cos(t) * 0.22, 0, -Math.sin(t) * 0.22], i % 3 ? h : { ...h, glow: 1.1 }, 4); } }
-    if (kind === 'horned') { for (const x of [-1, 1]) for (let i = 0; i < 4; i++) b.cyl(0.05 - i * 0.012, 0.064 - i * 0.012, 0.2, '#d8cfb8', [x * (0.2 + i * 0.1 - i * i * 0.012), 0.33 + i * 0.11, 0], [0, 0, -x * (1.05 - i * 0.33)], h, 5); for (let i = 0; i < 5; i++) b.cone(0.028, 0.14, a, [-0.12 + i * 0.06, 0.44, 0.06], undefined, h, 4); }
-  }
-  b.pop();
-  if (l.cape) { if (vargr) b.taper(0.62, 0.05, 0.46, 0.06, 0.62, l.cape, [0, 1.2, -0.2], [0.05, 0, 0], { ...o('cape'), shade: 0.5 }); else b.taper(0.66, 0.05, 0.44, 0.06, 1.06, l.cape, [0, 0.98, -0.2], [0.05, 0, 0], { ...o('cape'), shade: 0.5 }); }
-  if (vargr) { const t = o('tail'); b.taper(0.2, 0.18, 0.1, 0.1, 0.42, skin, [0, 0.8, -0.28], [0.6, 0, 0], t); b.taper(0.07, 0.07, 0.19, 0.17, 0.3, l.hair, [0, 0.5, -0.46], [0.5, 0, 0], t); }
-  if (l.race === 'upir') for (const x of [-1, 1]) b.taper(0.2, 0.035, 0.27, 0.035, 0.27, l.trim, [x * 0.13, 1.63, -0.11], [-0.22, -x * 0.5, 0], o('spine'));
-  if (l.quiver) { const q = l.quiver, s = o('spine'); b.push(0.1, 1.3, -0.28, 0, 1, 0, -0.45); b.cyl(0.09, 0.07, 0.5, q.color, [0, 0, 0], undefined, s, 6); b.cyl(0.1, 0.1, 0.05, q.accent, [0, 0.22, 0], undefined, s, 6); for (const [x, z] of [[-0.035, 0.02], [0.035, 0.03], [0, -0.04]]) { b.cyl(0.008, 0.008, 0.2, '#d8c9a0', [x, 0.32, z], undefined, s, 3); b.box(0.05, 0.11, 0.012, q.accent, [x, 0.39, z], undefined, s); } b.pop(); }
-  if (l.horn) { const s = o('hips'); b.cyl(0.03, 0.055, 0.16, l.horn.color, [0.27, 0.92, 0.06], [0.5, 0, 0.5], s, 5); b.cyl(0.055, 0.085, 0.16, l.horn.color, [0.31, 0.79, 0.13], [-0.4, 0, 0.2], s, 6); b.cyl(0.092, 0.092, 0.035, l.horn.accent, [0.33, 0.71, 0.1], [-0.4, 0, 0.2], s, 6); }
-  if (l.build === 'giant') { b.add(new THREE.OctahedronGeometry(0.1), l.eyes ?? '#4dffd2', [0, 1.34, 0.23], undefined, { ...o('spine'), glow: 2.4 }); for (const [x, y] of [[-0.12, 1.22], [0.13, 1.2], [0, 1.13]]) b.box(0.03, 0.12, 0.03, l.eyes ?? '#4dffd2', [x, y, 0.2], [0, 0, x * 5], { ...o('spine'), glow: 1.8 }); }
+}
+
+/** The ready-made helmets were built for a much larger head. */
+function helmet(b: GeoBuilder, l: Look, wolf: boolean) {
+  const h = l.helm!, [, y, z] = bonesOf(l)[B.head].at, o = { bone: B.head, smooth: true, tex: 'metal' as const, glow: -1 }, cy = y + 0.135, cz = z + 0.035;
+  if (h.kind === 'crown') { b.add(new THREE.CylinderGeometry(0.112, 0.102, 0.045, 24, 1, true).scale(0.86, 1, 1.04), h.color, [0, cy + 0.075, cz - 0.01], undefined, o); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; b.add(new THREE.ConeGeometry(0.02, i % 3 === 0 ? 0.17 : 0.11, 6).scale(1, 1, 0.5), i % 3 === 0 ? h.accent : h.color, [Math.sin(a) * 0.098, cy + 0.14 + (i % 3 === 0 ? 0.02 : 0), cz - 0.01 + Math.cos(a) * 0.117], [Math.cos(a) * 0.2, a, -Math.sin(a) * 0.2], o); } return; }
+  const s = wolf ? 0.5 : 0.41, m = h.kind === 'bone' || h.kind === 'horned' ? 'helm.horned' : h.kind === 'open' || wolf ? 'helm.open' : 'helm.knight'; b.model(m, { helm: [h.color, -1], accent: [h.accent, -1], horn: h.kind === 'bone' ? h.color : undefined }, [0, cy - 1.63 * s + (wolf ? 0.02 : 0), cz + (wolf ? -0.05 : 0)], [0, 0, 0], [s * 0.92, s * 1.04, s], { bone: B.head, tex: 'metal' });
+  if (h.kind === 'raven') for (const x of [-1, 1]) for (let i = 0; i < 5; i++) b.add(new THREE.ConeGeometry(0.026, 0.26 - i * 0.034, 6).scale(0.35, 1, 1), i % 2 ? h.accent : h.color, [x * (0.118 + i * 0.004), cy + 0.13 - i * 0.03, cz - 0.05 - i * 0.026], [-0.55 - i * 0.24, 0, -x * 0.3], o);
+}
+
+/** Puts a character together from ready-made bodies, heads and gear, in the colours of its look. */
+export function humanoidGeometry(l: Look): GeoBuilder {
+  const b = new GeoBuilder(), defs = (b.bones = bonesOf(l)), k = l.female ? 'f' : 'm', { skin, outfit } = l, bareHands = l.gloves === 'skin', hands = bareHands ? skin : l.gloves, vargr = l.race === 'vargr', steel = l.metal ?? '#7d8594', leather = '#5b4030', at = (n: string) => defs[B[n]].at, o = (n: string) => ({ bone: B[n], smooth: true });
+  const paint: Paint = { skin, under: l.female ? l.torso : l.legs, brows: vargr ? skin : l.hair, hair: blend(l.hair, '#000000', 0.22), eyes: l.eyes ? [l.eyes, 1.1] : '#ffffff', hood: l.hood, mask: l.mask, torso: l.torso, trim: l.trim, sleeves: outfit === 'plate' ? blend(l.torso, '#2a2c34', 0.45) : blend(l.torso, '#141018', 0.35), legs: l.legs, boots: l.boots, hands, belt: leather, bracer: bareHands ? leather : hands, metal: ['#a4aab4', -0.8], plate: [steel, -1], panel: blend(l.trim, l.torso, 0.8), lining: blend(l.torso, '#0c0a10', 0.7), cape: l.cape };
+  const thin = !!l.undead && outfit === 'bare', wear = (...names: string[]) => { for (const n of names) b.model(thin ? reshape(`${k}.${n}`, `${k}.${n}.gaunt`, gaunt(defs)) : `${k}.${n}`, paint); };
+  if (outfit === 'plate') { paint.trim = [l.trim, -1]; wear('padding', 'hands', 'cuirass', 'greaves', 'vambraces', 'tassets'); b.model(`${k}.sabatons`, { ...paint, boots: [blend(steel, '#15151c', 0.4), -0.8] }); }
+  else if (outfit === 'robe') { b.model(`${k}.peasant.body`, { ...paint, trim: blend(l.trim, l.torso, 0.45) }); wear('ranger.arms', 'peasant.feet', 'skirt', 'cuffs'); }
+  else if (outfit === 'scout') { b.model(`${k}.ranger.body`, { ...paint, trim: blend(l.trim, '#1c120c', 0.35) }); wear('ranger.legs', 'ranger.arms', 'ranger.feet', 'bracers', 'belts'); if (!l.shoulders) wear('pauldron'); }
+  else if (outfit === 'bare') { if (thin) b.model(reshape('m.upper', 'm.upper.gaunt', gaunt(defs)), { ...paint, skin: blend(skin, '#2b1f18', 0.62) }); else wear('upper'); wear( 'peasant.legs', 'belts', 'bracers', 'ranger.feet'); b.model(`${k}.kilt`, { trim: l.trim, plate: l.torso }); if (l.female) wear('bustier'); }
+  else { wear('peasant.body', 'peasant.arms', 'peasant.legs', 'peasant.feet'); if (l.apron) { b.model(`${k}.bustier`, { torso: l.apron, trim: blend(l.apron, '#000000', 0.3) }); b.model(`${k}.kilt`, { plate: l.apron, trim: blend(l.apron, '#000000', 0.3) }); } }
+
+  const [, hy, hz] = at('head');
+  if (vargr) {
+    wear('neck'); const s = l.female ? 0.56 : 0.62;
+    // The wolf's neck sits at (0, 1.01, 0.72) in its own model
+    b.push(0, hy + 0.055, hz - 0.02, 0, s, 0.12).model('head.wolf', { skin, muzzle: l.muzzle }, [0, -1.01, -0.72], [0, 0, 0], 1, { bone: B.head, tex: 'fur' });
+    for (const x of [-1, 1]) b.add(new THREE.SphereGeometry(0.021, 10, 8), l.eyes ?? '#ffb02a', [x * 0.1, 0.165, 0.366], undefined, { ...o('head'), glow: 1.6 }); b.pop();
+    // A ruff of fur hides where the neck ends, and a mane runs down the back
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 16; i++) { const a = ((i + r * 0.5) / 16) * Math.PI * 2, d = 0.075 + r * 0.014; b.add(new THREE.ConeGeometry(0.034, 0.13, 6), r === 1 ? blend(skin, l.muzzle ?? skin, 0.5) : skin, [Math.sin(a) * d, hy + 0.035 - r * 0.035, hz - 0.012 + Math.cos(a) * d], [Math.cos(a) * (2.75 - r * 0.1), 0, -Math.sin(a) * (2.75 - r * 0.1)], { ...o(r ? 'spine' : 'head'), tex: 'fur' }); }
+    if (!l.hood && !l.helm && l.hairStyle % 4 !== 3) for (let i = 0, n = l.hairStyle === 1 ? 9 : 6; i < n; i++) for (const x of [-1, 0, 1]) b.add(new THREE.ConeGeometry(0.042, l.hairStyle === 2 ? 0.24 : 0.18, 6), l.hair, [x * 0.034, hy + 0.23 - i * 0.045 - Math.abs(x) * 0.02, hz - 0.03 - i * 0.012], [l.hairStyle === 2 ? -0.9 - i * 0.16 : -1.5 - i * 0.16, 0, -x * 0.35], { ...o('head'), tex: 'fur' });
+    if (l.female && l.hairStyle === 4 && !l.hood && !l.helm) braids(b, l, 0.105, hy + 0.05, hz + 0.07);
+    b.model('tail.wolf', { skin, hair: l.hair }, [at('tail')[0], at('tail')[1] - 0.72, at('tail')[2] + 0.44], [0, 0, 0], 0.72, { bone: B.tail, tex: 'fur' });
+  } else if (l.undead) {
+    wear('neck'); const cy = hy + 0.02; b.model('skull', { plaster: skin, '': blend(skin, '#1a120c', 0.45) }, [0, cy, hz + 0.035], [0, 0, 0], [0.19, 0.25, 0.23], { bone: B.head });
+    for (const x of [-1, 1]) b.add(new THREE.SphereGeometry(0.0125, 10, 8), l.eyes ?? '#6fffe0', [x * 0.041, cy + 0.098, hz + 0.118], undefined, { ...o('head'), glow: 1.1 });
+    if (l.hood) wear('hood'); else if (l.helm?.kind === 'crown') hair(b, reshape('hair.long', 'hair.mane', mane), paint, 'woman', 'man');
+    if (thin) b.model('ribcage', { plaster: skin, '': blend(skin, '#3a2a1c', 0.25) }, [0, at('armL')[1] - 0.06, at('spine')[2] - 0.02], [0, 0, 0], [0.43, 0.43, 0.4], { bone: B.spine });
+  } else head(b, l, paint);
+  if (vargr && l.hood) b.model(`${k}.hood`, { hood: l.hood }, [0, -0.16, -0.03], [0, 0, 0], 1.1);
+  if (l.helm) helmet(b, l, vargr);
+  if (l.cape) wear('cape');
+  if (l.shoulders) pauldrons(b, l);
+  if (l.quiver) b.model('quiver', { main: l.quiver.color, accent: l.quiver.accent }, [0.02, at('spine')[1] - 0.62, at('spine')[2] - 0.02], [0, 0, 0], [0.72, 0.8, 0.75], { bone: B.spine });
+  if (l.horn) { const [, y, z] = at('hips'); for (const [r0, r1, dx, dy, dz, rx, rz, col] of [[0.018, 0.034, 0.215, 0.05, 0.04, 0.5, 0.5, l.horn.color], [0.034, 0.05, 0.24, -0.03, 0.085, -0.4, 0.2, l.horn.color], [0.055, 0.055, 0.252, -0.08, 0.066, -0.4, 0.2, l.horn.accent]] as const) b.add(new THREE.CylinderGeometry(r0, r1, col === l.horn.accent ? 0.022 : 0.1, 12), col, [dx, y + dy, z + dz], [rx, 0, rz], o('hips')); }
   if (l.weapon !== 'none') weapon(b, l);
   if (l.offhand) {
-    const [x, y, z] = HUMAN_BONES[B.shield].at, s = o('shield'), { kind, color, accent } = l.offhand;
-    if (kind === 'shield') { b.push(x + 0.13, y + 0.08, z, Math.PI / 2); const sh = new THREE.Shape(); sh.moveTo(-0.3, 0.32); sh.quadraticCurveTo(0, 0.44, 0.3, 0.32); sh.quadraticCurveTo(0.34, -0.12, 0, -0.5); sh.quadraticCurveTo(-0.34, -0.12, -0.3, 0.32); b.add(new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 5 }).scale(1.12, 1.12, 1), accent, [0, 0, -0.02], undefined, s); b.add(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false, curveSegments: 5 }), color, [0, 0, 0.0], undefined, s); b.ball(0.09, accent, [0, 0.02, 0.07], [1, 1, 0.6], s); for (let i = 0; i < 8; i++) b.box(0.03, 0.12, 0.02, accent, [Math.sin(i * 0.785) * 0.17, 0.02 + Math.cos(i * 0.785) * 0.17, 0.065], [0, 0, -i * 0.785], s); b.pop(); }
-    else { b.box(0.1, 0.3, 0.24, color, [x + 0.07, y, z + 0.02], undefined, s); b.box(0.07, 0.27, 0.22, '#efe4c6', [x + 0.07, y, z + 0.035], undefined, s); b.add(new THREE.OctahedronGeometry(0.05), accent, [x + 0.13, y, z], undefined, { ...s, glow: 1.4 }); }
+    const [x, y, z] = at('shield'), s = { bone: B.shield }, { kind, color, accent } = l.offhand;
+    if (kind === 'tome') b.model('tome', { c12: color, c51: accent, c31: [accent, 0.8] }, [x + 0.03, y - 0.03, z + 0.05], [0, Math.PI / 2, 0], 0.62, s);
+    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.045, y + 0.08, z + 0.04], [0, 0.85, 0], [0.92, 0.92, 0.6], s);
   }
   return b;
 }
 
 const item = (e: Partial<Record<SlotId, string>>, s: SlotId) => (e[s] ? ITEMS[e[s]!] : undefined);
-type Outfit = Pick<Look, 'torso' | 'trim' | 'cape' | 'shoulders' | 'robe' | 'bareArms'>;
-const OUTFITS: Record<ClassId, Outfit> = {
-  templar: { torso: '#46628f', trim: '#c9a24d', cape: '#8a2f3c', shoulders: { color: '#8d97a8', accent: '#c9a24d' } },
-  arcanist: { torso: '#4a3a7a', trim: '#b48ae0', cape: '#2f2a5c', robe: true },
-  ranger: { torso: '#4a6a45', trim: '#b98b4a', cape: '#2f5140' },
-  reaver: { torso: '#7a3530', trim: '#3a2a2c', shoulders: { color: '#5d5460', accent: '#b9b2a8', fur: true }, bareArms: true },
+const OUTFITS: Record<ClassId, Pick<Look, 'outfit' | 'torso' | 'trim' | 'cape' | 'shoulders'>> = {
+  templar: { outfit: 'plate', torso: '#46628f', trim: '#c9a24d', cape: '#8a2f3c', shoulders: { color: '#7d8696', accent: '#c9a24d' } },
+  arcanist: { outfit: 'robe', torso: '#4a3a7a', trim: '#b48ae0', cape: '#2f2a5c' },
+  ranger: { outfit: 'scout', torso: '#4a6a45', trim: '#b98b4a', cape: '#2f5140' },
+  reaver: { outfit: 'bare', torso: '#7a3530', trim: '#3a2a2c', shoulders: { color: '#5d5460', accent: '#b9b2a8', fur: true } },
 };
 const WEAPONS: Partial<Record<string, WeaponKind>> = { sword: 'sword', staff: 'staff', bow: 'bow', axe: 'greataxe' };
 /** Turns race, class, appearance and worn equipment into a visible outfit. */
 export function playerLook(cls: ClassId, a: Appearance, e: Partial<Record<SlotId, string>>, race: RaceId = 'human'): Look {
   const w = OUTFITS[cls], r = RACE_LOOKS[race], chest = item(e, 'chest'), main = item(e, 'mainhand'), off = item(e, 'offhand'), head = item(e, 'head'), sh = item(e, 'shoulders'), colors = off && { color: off.color, accent: off.accent }, skin = r.skins[a.skin % r.skins.length];
   return {
-    race, skin, hair: r.hairs[a.hair % r.hairs.length], hairStyle: a.hairStyle % 4, eyes: race === 'upir' ? '#d81224' : undefined, muzzle: race === 'vargr' ? `#${new THREE.Color(skin).lerp(new THREE.Color('#efe9e2'), 0.4).getHexString()}` : undefined,
-    torso: chest?.color ?? w.torso, trim: chest?.accent ?? w.trim, robe: w.robe && chest?.icon !== 'chest', plate: chest?.id === 'iron_chestplate' || chest?.id === 'sunforged_plate', bareArms: w.bareArms && !chest,
-    legs: item(e, 'legs')?.color ?? '#4a4038', boots: item(e, 'feet')?.color ?? (race === 'vargr' ? skin : '#46362c'), gloves: item(e, 'hands')?.color ?? 'skin',
+    race, female: !!a.female, skin, hair: r.hairs[a.hair % r.hairs.length], hairStyle: a.hairStyle % (a.female ? r.womensStyles : r.styles).length, eyes: race === 'upir' ? '#d81224' : undefined, muzzle: race === 'vargr' ? `#${new THREE.Color(skin).lerp(new THREE.Color('#efe9e2'), 0.4).getHexString()}` : undefined,
+    torso: chest?.color ?? w.torso, trim: chest?.accent ?? w.trim, outfit: chest?.id === 'iron_chestplate' || chest?.id === 'sunforged_plate' ? 'plate' : w.outfit, metal: cls === 'templar' && chest ? chest.color : undefined,
+    legs: item(e, 'legs')?.color ?? '#4a4038', boots: item(e, 'feet')?.color ?? '#46362c', gloves: item(e, 'hands')?.color ?? 'skin',
     shoulders: sh ? { color: sh.color, accent: sh.accent, fur: true } : w.shoulders,
     hood: head?.icon === 'hood' ? head.color : undefined, helm: head?.icon === 'helm' ? { color: head.color, accent: head.accent, kind: head.id === 'bonebrow_helm' ? 'bone' : 'raven' } : undefined, cape: w.cape,
     weapon: (main && WEAPONS[main.icon]) ?? 'none', weaponColor: main?.color ?? '#fff', weaponAccent: main?.accent ?? '#fff', weaponGlow: main && (main.rarity === 'rare' || main.rarity === 'epic') ? 1 : 0,
@@ -159,21 +180,21 @@ export function playerLook(cls: ClassId, a: Appearance, e: Partial<Record<SlotId
   };
 }
 
-const base: Look = { skin: '#d9a07a', hair: '#2a1d18', hairStyle: 0, torso: '#555', trim: '#999', legs: '#4a4038', boots: '#3a2d26', gloves: '#5b4030', weapon: 'none', weaponColor: '#aab', weaponAccent: '#a83' };
+const base: Look = { outfit: 'cloth', skin: '#d9a07a', hair: '#2a1d18', hairStyle: 0, torso: '#555', trim: '#999', legs: '#4a4038', boots: '#3a2d26', gloves: '#5b4030', weapon: 'none', weaponColor: '#aab', weaponAccent: '#a83' };
 export const ENEMY_LOOKS: Record<'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king', Look> = {
-  skeleton: { ...base, build: 'bone', skin: '#d6cdb2', torso: '#5d3a4c', trim: '#6f5a3a', eyes: '#6fffe0', helm: { color: '#6f7487', accent: '#9a7440', kind: 'open' }, shoulders: { color: '#6f7487', accent: '#9a7440' }, weapon: 'sword', weaponColor: '#8f97a3', weaponAccent: '#8a6236', offhand: { kind: 'shield', color: '#5b4a5e', accent: '#8d8f9c' } },
-  archer: { ...base, build: 'bone', skin: '#c3cdb4', torso: '#2f5148', trim: '#6a4a30', eyes: '#c4ff6a', hood: undefined, cape: '#2c4a44', shoulders: { color: '#3b5a4c', accent: '#80653c' }, weapon: 'bow', weaponColor: '#7a5436', weaponAccent: '#cbb' },
-  bandit: { ...base, skin: '#a98a7c', torso: '#6b2f2b', trim: '#2f2529', legs: '#3b3138', boots: '#2b2226', gloves: '#3a2a26', hood: '#7e2c28', mask: '#2a2228', eyes: '#ff5a3a', shoulders: { color: '#4a3b3d', accent: '#b3452f', fur: true }, weapon: 'axe', weaponColor: '#a8adb8', weaponAccent: '#a83' },
-  guardian: { ...base, build: 'giant', skin: '#4b5166', hair: '#222', torso: '#565d78', trim: '#b08a48', plate: true, legs: '#3c4156', boots: '#4a5068', gloves: '#565d78', eyes: '#4dffd2', mask: '#2a2c3c', helm: { color: '#4c526b', accent: '#c79a45', kind: 'horned' }, shoulders: { color: '#565d78', accent: '#c79a45' }, cape: '#234a50', weapon: 'greatsword', weaponColor: '#7fe8d6', weaponAccent: '#c79a45', weaponGlow: 1 },
-  king: { ...base, build: 'giant', skin: '#8f86a8', hair: '#d8d0e8', torso: '#3d2f5c', trim: '#d8b25a', plate: true, legs: '#2f2648', boots: '#46386a', gloves: '#54447c', eyes: '#d49bff', beard: true, helm: { color: '#54447c', accent: '#e0b85a', kind: 'crown' }, shoulders: { color: '#54447c', accent: '#e0b85a' }, cape: '#6a1f3c', weapon: 'greatsword', weaponColor: '#c08bff', weaponAccent: '#e0b85a', weaponGlow: 1 },
+  skeleton: { ...base, undead: true, outfit: 'bare', skin: '#cfc6a8', hairStyle: 3, cape: '#6a2f4a', torso: '#5a4650', trim: '#6f5a3a', legs: '#4a4038', eyes: '#6fffe0', helm: { color: '#6f7487', accent: '#9a7440', kind: 'horned' }, weapon: 'sword', weaponColor: '#8f97a3', weaponAccent: '#8a6236', offhand: { kind: 'shield', color: '#5b4a5e', accent: '#8d8f9c' } },
+  archer: { ...base, undead: true, outfit: 'scout', skin: '#c3cdae', hairStyle: 3, torso: '#59705f', trim: '#6a4a30', legs: '#38463e', eyes: '#c4ff6a', hood: '#2f5a50', cape: '#2f5a50', weapon: 'bow', weaponColor: '#7a5436', weaponAccent: '#cbb' },
+  bandit: { ...base, outfit: 'scout', skin: '#a98a7c', torso: '#6b2f2b', trim: '#4a3538', legs: '#3b3138', boots: '#3b2e2c', gloves: '#3a2a26', hood: '#7e2c28', mask: '#2a2228', eyes: '#ff5a3a', shoulders: { color: '#4a3b3d', accent: '#b3452f', fur: true }, weapon: 'axe', weaponColor: '#a8adb8', weaponAccent: '#a83' },
+  guardian: { ...base, undead: true, outfit: 'plate', skin: '#cfd6d2', hairStyle: 3, torso: '#3c4a5e', trim: '#b08a48', metal: '#6a7390', legs: '#3c4156', boots: '#4a5068', gloves: '#565d78', eyes: '#4dffd2', helm: { color: '#6a7390', accent: '#b08a48', kind: 'horned' }, shoulders: { color: '#6a7390', accent: '#b08a48' }, cape: '#234a50', weapon: 'greatsword', weaponColor: '#7fe8d6', weaponAccent: '#c79a45', weaponGlow: 1 },
+  king: { ...base, undead: true, outfit: 'plate', skin: '#b9b0cc', hair: '#d8d0e8', hairStyle: 1, torso: '#3d2f5c', trim: '#d8b25a', metal: '#5a4a86', legs: '#2f2648', boots: '#46386a', gloves: '#54447c', eyes: '#d49bff', helm: { color: '#d8b25a', accent: '#d49bff', kind: 'crown' }, shoulders: { color: '#54447c', accent: '#e0b85a', fur: true }, cape: '#6a1f3c', weapon: 'greatsword', weaponColor: '#c08bff', weaponAccent: '#e0b85a', weaponGlow: 1 },
 };
 export function npcLook(n: NpcDef): Look {
-  const { look: k } = n, robe = k.kind === 'elder' || k.kind === 'sister' || n.id === 'anwen' || n.id === 'dobrava';
+  const { look: k } = n, robe = k.kind === 'elder' || k.kind === 'sister';
   return {
-    ...base, skin: k.skin, hair: k.hair, hairStyle: k.kind === 'smith' ? 3 : robe ? 1 : 0, torso: k.robe, trim: k.trim, robe, gloves: 'skin',
-    beard: k.kind === 'smith' || n.id === 'milo', apron: k.kind === 'smith' ? '#6a4530' : k.kind === 'keeper' ? '#efe3c8' : undefined, hood: k.kind === 'sister' ? '#4f6fb8' : undefined, plate: k.kind === 'guard',
-    helm: k.kind === 'guard' ? { color: '#9aa3b2', accent: '#c9a24d', kind: 'open' } : undefined, shoulders: k.kind === 'guard' ? { color: '#9aa3b2', accent: '#c9a24d' } : k.kind === 'elder' ? { color: '#d9b35a', accent: '#8a5fa0' } : undefined, cape: k.kind === 'elder' ? '#3c2150' : k.kind === 'guard' ? '#2b4766' : undefined,
+    ...base, outfit: k.kind === 'guard' ? 'plate' : robe ? 'robe' : 'cloth', female: k.female, skin: k.skin, hair: k.hair, hairStyle: k.kind === 'smith' ? 3 : k.kind === 'keeper' ? 2 : n.id === 'anwen' ? 4 : robe ? 1 : 0, torso: k.robe, trim: k.trim, gloves: 'skin',
+    beard: k.kind === 'smith' || n.id === 'milo', apron: k.kind === 'smith' ? '#6a4530' : k.kind === 'keeper' ? '#efe3c8' : undefined, hood: k.kind === 'sister' ? '#4f6fb8' : undefined,
+    helm: k.kind === 'guard' ? { color: '#9aa3b2', accent: '#c9a24d', kind: 'open' } : undefined, shoulders: k.kind === 'guard' ? { color: '#9aa3b2', accent: '#c9a24d' } : undefined, cape: k.kind === 'elder' ? '#3c2150' : k.kind === 'guard' ? '#2b4766' : undefined,
     weapon: k.staff ? 'staff' : k.kind === 'smith' ? 'hammer' : k.kind === 'guard' ? 'spear' : 'none', weaponColor: k.staff ? '#6a4a34' : '#9aa3b2', weaponAccent: k.staff ? '#ffcf6a' : '#c9a24d',
   };
 }
-export const buildHumanoid = (l: Look) => new Rig(HUMAN_BONES, humanoidGeometry(l));
+export const buildHumanoid = (l: Look) => new Rig(bonesOf(l), humanoidGeometry(l), 0.94);

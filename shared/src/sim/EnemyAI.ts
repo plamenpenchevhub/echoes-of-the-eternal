@@ -3,6 +3,8 @@ import { angleDiff, clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { damagePlayer } from './combat';
+import { immune } from './path';
+import { fate } from './pathSave';
 import type { Enemy, Hazard, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -44,6 +46,14 @@ export class EnemyAI {
   root(e: Enemy, seconds: number) {
     if (e.state === 'dead' || e.type === 'dummy') return;
     e.rootUntil = Math.max(e.rootUntil, this.sim.time + (this.sim.def(e).boss ? seconds * 0.4 : seconds));
+  }
+  /** Moves an enemy until it is `gap` metres from a point. Bosses and dummies stand firm. */
+  drag(e: Enemy, x: number, z: number, gap: number) {
+    if (e.state === 'dead' || e.type === 'dummy' || this.sim.def(e).boss) return;
+    const a = Math.atan2(e.x - x, e.z - z), from = dist2(x, z, e.x, e.z), steps = Math.max(1, Math.ceil(Math.abs(from - gap) / 0.5));
+    // Small steps, so that nobody is pulled through a wall.
+    for (let i = 1; i <= steps; i++) { const d = from + ((gap - from) * i) / steps; if (this.place(e, x + Math.sin(a) * d, z + Math.cos(a) * d)) break; }
+    if (this.sim.time < e.stateUntil && e.state === 'windup') { this.cancel(e); e.state = 'chase'; }
   }
   cancel(e: Enemy) {
     for (const h of this.sim.hazards) if (h.source === e.id) this.sim.emit({ e: 'telegraphEnd', id: h.id, hit: false });
@@ -97,6 +107,7 @@ export class EnemyAI {
     const far = dist2(e.x, e.z, e.homeX, e.homeZ);
     if (!best || far > def.leash || dist2(best.x, best.z, e.x, e.z) > def.aggro + 26 || Math.abs(best.y - e.y) > 9) return this.giveUp(e);
     e.target = best.save.id;
+    if (immune(this.sim, best)) return; // It has lost sight of its prey for now.
     const d = dist2(best.x, best.z, e.x, e.z), blocked = lineBlocked(e.x, e.y, e.z, best.x, best.y, best.z);
     const reach = d - def.radius * 0.5 <= def.range && !blocked && Math.abs(best.y - e.y) < 3.5;
     if (e.type === 'guardian') this.guardianPhases(e); else if (e.type === 'king') this.kingPhases(e);
@@ -118,12 +129,12 @@ export class EnemyAI {
   private look(e: Enemy): Player | null {
     const def = this.sim.def(e);
     for (const p of this.sim.players.values()) {
-      if (p.dead) continue;
-      const d = dist2(p.x, p.z, e.x, e.z);
-      if (d > def.aggro || Math.abs(p.y - e.y) > 5) continue;
+      if (p.dead || immune(this.sim, p) || (e.type === 'bandit' && fate(p.save, 'varrik', 'mercy'))) continue;
+      const d = dist2(p.x, p.z, e.x, e.z), keen = fate(p.save, 'guardian', 'power') ? 1.3 : 1;
+      if (d > def.aggro * keen || Math.abs(p.y - e.y) > 5) continue;
       // Enemies notice you later from behind, and later still when you far outlevel them.
       const facing = Math.abs(angleDiff(e.yaw, Math.atan2(p.x - e.x, p.z - e.z)));
-      const range = def.aggro * (facing > 1.9 ? 0.55 : 1) * clamp(1 - (p.save.level - e.level) * 0.08, 0.5, 1);
+      const range = def.aggro * keen * (facing > 1.9 ? 0.55 : 1) * clamp(1 - (p.save.level - e.level) * 0.08, 0.5, 1);
       if (d < range && !lineBlocked(e.x, e.y, e.z, p.x, p.y, p.z)) return p;
     }
     return null;

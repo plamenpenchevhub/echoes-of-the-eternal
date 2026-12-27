@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heroPainting } from './models';
 
 /** Uniforms shared by every material, updated once per frame. */
 export const shared = { uTime: { value: 0 }, uNight: { value: 0 }, /** Distance from camera to player, so scenery between them can thin out. */ uReach: { value: 0 } };
@@ -50,9 +51,12 @@ function extend(m: THREE.MeshLambertMaterial, e: Extra) {
         { float near = smoothstep(uReach - 1.6, uReach - 2.4, vViewPosition.z), rr = mix(0.5, 1.7, clamp(vViewPosition.z / max(uReach, 0.1), 0.0, 1.0)), hole = near * smoothstep(rr, rr * 0.6, length(vViewPosition.xy));
           if (hole > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hole * 0.94) discard; }`)
       .replace('#include <normal_fragment_begin>', e.sway ? THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0') : '#include <normal_fragment_begin>')
+      .replace('#include <map_fragment>', e.character ? '#ifdef USE_MAP\ndiffuseColor.rgb *= texture2D(map, vMapUv).rgb * 2.0;\n#endif' : '#include <map_fragment>')
       .replace('#include <emissivemap_fragment>', `
-        totalEmissiveRadiance += vColor.rgb * vGlow * (0.75 + uNight * 0.75);
-        ${e.character ? `
+        totalEmissiveRadiance += ${e.character ? 'diffuseColor' : 'vColor'}.rgb * max(vGlow, 0.0) * (0.75 + uNight * 0.75);
+        ${e.character ? `${lighting.plain ? '' : `
+        // Armour: a painted reflection of the sky, and one bright glint
+        if (vGlow < -0.01) { float up = smoothstep(-0.35, 0.95, normal.y + normal.x * 0.25); diffuseColor.rgb *= mix(1.0, mix(0.45, 1.45, up), -vGlow); totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.06) * pow(max(dot(normal, vec3(0.28, 0.62, 0.73)), 0.0), 22.0) * -vGlow; }`}
         float rim = ${lighting.plain ? '0.15' : 'pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0)'};
         totalEmissiveRadiance += vec3(0.42, 0.5, 0.72) * rim * 0.3 + diffuseColor.rgb * 0.13 + uFlash;
         if (uDissolve > 0.0) {
@@ -61,8 +65,8 @@ function extend(m: THREE.MeshLambertMaterial, e: Extra) {
           if (n < uDissolve + 0.08) totalEmissiveRadiance += vec3(0.25, 1.0, 0.8);
         }` : ''}`);
     if (lighting.perVertex && e.character) {
-      // Bones as plain uniforms. Every vertex follows one bone, so one matrix is enough, and no texture has to be uploaded per character and frame.
-      s.vertexShader = s.vertexShader.replace('#include <skinning_pars_vertex>', `uniform mat4 bindMatrix, bindMatrixInverse; uniform mat4 uBones[${MAX_BONES}];`).replace('#include <skinbase_vertex>', 'mat4 skinMatrix = bindMatrixInverse * uBones[int(skinIndex.x + 0.5)] * bindMatrix;')
+      // Bones as plain uniforms, so no texture has to be uploaded per character and frame.
+      s.vertexShader = s.vertexShader.replace('#include <skinning_pars_vertex>', `uniform mat4 bindMatrix, bindMatrixInverse; uniform mat4 uBones[${MAX_BONES}];`).replace('#include <skinbase_vertex>', 'ivec4 bi = ivec4(skinIndex); mat4 skinMatrix = bindMatrixInverse * (uBones[bi.x] * skinWeight.x + uBones[bi.y] * skinWeight.y + uBones[bi.z] * skinWeight.z + uBones[bi.w] * skinWeight.w) * bindMatrix;')
         .replace('#include <skinnormal_vertex>', 'objectNormal = (skinMatrix * vec4(objectNormal, 0.0)).xyz;').replace('#include <skinning_vertex>', 'transformed = (skinMatrix * vec4(transformed, 1.0)).xyz;');
     }
     applyLighting(s);
@@ -73,4 +77,4 @@ function extend(m: THREE.MeshLambertMaterial, e: Extra) {
 
 export const worldMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true }), {});
 export const foliageMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: true });
-export const characterMaterial = () => extend(new THREE.MeshLambertMaterial({ vertexColors: true }), { character: true }) as CharacterMaterial;
+export const characterMaterial = () => extend(new THREE.MeshLambertMaterial({ vertexColors: true, map: heroPainting }), { character: true }) as CharacterMaterial;

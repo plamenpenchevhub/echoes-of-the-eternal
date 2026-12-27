@@ -1,4 +1,6 @@
 import { clamp, dist2, fbm, makeRng, TAU } from '../math';
+import { CURSES } from '../data/curses';
+import { OATH_STONES, RING } from '../data/gods';
 import { CRYPT_FLOOR, CRYPT_ROOMS, distToPath, heightAt, isCarved, PLACES, slopeAt, WORLD_HALF, naturalHeight } from './terrain';
 
 /** Static collision shapes. y0/y1 are absolute heights. */
@@ -84,7 +86,7 @@ function buildStructures(): Structure[] {
 }
 
 const SOLID: Partial<Record<BuildingKind, 'box' | 'cyl'>> = {
-  inn: 'box', chapel: 'box', house: 'box', elder: 'box', stall: 'box', wall: 'box', palisade: 'box', cart: 'box', crates: 'box', mausoleum: 'box', grave: 'box',
+  inn: 'box', smithy: 'box', chapel: 'box', house: 'box', elder: 'box', stall: 'box', wall: 'box', palisade: 'box', cart: 'box', crates: 'box', mausoleum: 'box', grave: 'box',
   statue: 'cyl', well: 'cyl', tent: 'cyl', campfire: 'cyl', column: 'cyl', lamp: 'cyl', shrine: 'cyl',
 };
 
@@ -98,12 +100,9 @@ function structureColliders(list: Structure[]): Collider[] {
   };
   for (const s of list) {
     switch (s.kind) {
-      case 'smithy':
-        // Closed workshop at the back, open forge under a roof at the front.
-        part(s, 0, -s.d / 4, s.w / 2, s.d / 4, s.h);
-        part(s, -s.w / 2 + 0.3, s.d / 2 - 0.3, 0.3, 0.3, s.h); part(s, s.w / 2 - 0.3, s.d / 2 - 0.3, 0.3, 0.3, s.h);
-        part(s, 2.6, 1.6, 0.5, 0.8, 1); break;
-      case 'gate': case 'arch':
+      case 'gate':
+        part(s, -s.w / 2, 0, 1.5, s.d / 2, s.h); part(s, s.w / 2, 0, 1.5, s.d / 2, s.h); break;
+      case 'arch':
         part(s, -s.w / 2, 0, 1, s.d / 2, s.h); part(s, s.w / 2, 0, 1, s.d / 2, s.h); break;
       case 'watchtower':
         for (const a of [-1, 1]) for (const b of [-1, 1]) part(s, a * 1.3, b * 1.3, 0.2, 0.2, s.h);
@@ -168,7 +167,7 @@ function buildNature() {
     if (roll > forestDensity(x, z) || distToPath(x, z) < 4.2 || isCarved(x, z) || slopeAt(x, z) > 0.95) continue;
     if (z < -104 && Math.abs(x) < 40) { if (naturalHeight(x, z) > 60) continue; }
     if (trees.some((t) => Math.abs(t.x - x) < 3.4 && Math.abs(t.z - z) < 3.4)) continue;
-    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4)) continue;
+    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4) || dist2(x, z, RING.x, RING.z) < 13) continue;
     const gloom = clamp((-z - 20) / 60, 0, 1); // the woods die as you approach the crypt
     const high = heightAt(x, z) > 17;
     const kind: TreeKind = pick < gloom * 0.6 ? 'dead' : high || pick < 0.55 ? 'pine' : pick < 0.86 ? 'oak' : 'birch';
@@ -177,14 +176,14 @@ function buildNature() {
   for (let n = 0; n < 2600 && rocks.length < 190; n++) {
     const x = (rng() * 2 - 1) * (WORLD_HALF - 8), z = (rng() * 2 - 1) * (WORLD_HALF - 8), s = 0.5 + Math.pow(rng(), 2) * 2.4, rot = rng() * TAU;
     if (distToPath(x, z) < 3 + s || isCarved(x, z) || dist2(x, z, 0, 50) < 49 || dist2(x, z, -100, 0) < 22 || dist2(x, z, 0, -80) < 30 || dist2(x, z, 105, -60) < 15) continue;
-    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4)) continue;
+    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4) || dist2(x, z, RING.x, RING.z) < 13) continue;
     rocks.push({ x, y: heightAt(x, z), z, s, rot });
   }
   return { trees, rocks };
 }
 
 export const WOLF_DENS = [{ x: 58, z: 14 }, { x: 74, z: 36 }, { x: 50, z: -8 }, { x: -56, z: 34 }, { x: -72, z: 50 }, { x: 34, z: 112 }];
-export const SECRET_SPOTS = [{ x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }];
+export const SECRET_SPOTS = [{ x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }];
 
 let cached: WorldLayout | null = null;
 export function worldLayout(): WorldLayout {
@@ -198,6 +197,8 @@ export function worldLayout(): WorldLayout {
   for (const p of CRYPT_PILLARS) colliders.push({ k: 'cyl', x: p.x, z: p.z, r: p.r, y0: CRYPT_FLOOR - 0.5, y1: 9 });
   for (const t of CRYPT_TOMBS) colliders.push({ k: 'box', x: t.x, z: t.z, hx: 0.9, hz: 1.5, rot: 0, y0: CRYPT_FLOOR - 0.5, y1: CRYPT_FLOOR + 1.1 });
   colliders.push({ k: 'box', x: ALTAR.x, z: ALTAR.z, hx: 1.6, hz: 0.8, rot: 0, y0: CRYPT_FLOOR - 0.5, y1: CRYPT_FLOOR + 1.2 });
+  for (const o of OATH_STONES) colliders.push({ k: 'cyl', x: o.x, z: o.z, r: 0.75, y0: heightAt(o.x, o.z) - 1, y1: heightAt(o.x, o.z) + 3.6 });
+  for (const c of Object.values(CURSES)) colliders.push({ k: 'cyl', x: c.x, z: c.z, r: 0.7, y0: heightAt(c.x, c.z) - 1, y1: heightAt(c.x, c.z) + (c.id === 'moon' ? 2.6 : 1.2) });
   cached = { structures, trees, rocks, colliders };
   return cached;
 }

@@ -1,7 +1,10 @@
-import { ITEMS, buyValue, sellValue, type SlotId } from '../data/items';
+import { ITEMS, sellValue, type SlotId } from '../data/items';
 import { CLASSES } from '../data/progression';
 import { NPC_BY_ID } from '../data/npcs';
 import { computeStats } from './character';
+import { on } from './path';
+import { cursed, priceFor } from './pathSave';
+import { isNight } from '../math';
 import type { Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -76,11 +79,12 @@ export function useItem(sim: GameSim, p: Player, index: number) {
   if (!s || !def) return;
   if (def.slot) return equip(sim, p, index);
   if (def.kind !== 'potion') return;
+  if (on(sim, p, 'beast')) return sim.notice(p, 'Paws and corks do not agree.');
   if ((p.cooldowns.potion?.t1 ?? 0) > sim.time) return sim.notice(p, 'You cannot drink another potion yet.');
   if (def.heal && p.save.hp >= p.stats.maxHp) return sim.notice(p, 'You are already at full health.');
   if (def.mana && p.save.mp >= p.stats.maxMp) return sim.notice(p, 'Your mana is already full.');
   p.cooldowns.potion = { t0: sim.time, t1: sim.time + 10 };
-  if (def.heal) sim.heal(p, def.heal);
+  if (def.heal) sim.heal(p, def.heal * (cursed(p.save, 'blood') ? 0.5 : 1));
   if (def.mana) { const n = Math.min(def.mana, p.stats.maxMp - p.save.mp); p.save.mp += n; sim.emit({ e: 'mana', target: p.save.id, amount: Math.round(n) }); }
   removeAt(p, index);
 }
@@ -93,7 +97,8 @@ export function discard(sim: GameSim, p: Player, index: number) {
 export function buy(sim: GameSim, p: Player, npcId: string, item: string) {
   const npc = NPC_BY_ID[npcId];
   if (!npc?.sells?.includes(item) || !sim.nearNpc(p, npcId)) return;
-  const cost = buyValue(item);
+  if (cursed(p.save, 'moon') && isNight(sim.time)) return sim.notice(p, 'They will not open the door to you at night.');
+  const cost = priceFor(p.save, item);
   if (p.save.gold < cost) return sim.notice(p, 'You do not have enough gold.');
   if (addItem(p, item, 1) > 0) return sim.notice(p, 'Your bag is full.');
   p.save.gold -= cost;

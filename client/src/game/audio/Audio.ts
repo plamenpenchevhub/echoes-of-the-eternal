@@ -1,4 +1,4 @@
-import type { AbilityId } from '@echoes/shared';
+import type { AbilityId, School } from '@echoes/shared';
 
 type Env = { a?: number; d: number; v: number };
 /** Every sound is synthesised at run time with the Web Audio API. There are no audio files. */
@@ -42,6 +42,11 @@ export class AudioEngine {
   footstep(surface: 'soft' | 'stone', v = 1) { const o = this.out(undefined, surface === 'stone' ? 0.12 : 0); if (o) this.hiss(o, 'bandpass', surface === 'stone' ? 1400 : 560, surface === 'stone' ? 700 : 260, 1.1, { d: 0.075, v: 0.14 * v }); }
   jump() { const o = this.out(); if (o) this.hiss(o, 'bandpass', 420, 900, 1, { a: 0.03, d: 0.14, v: 0.2 }); }
   dodge() { const o = this.out(); if (o) this.hiss(o, 'bandpass', 500, 2100, 1.2, { a: 0.08, d: 0.32, v: 0.4 }); }
+  /** Echo powers, miracles and curses: a low swell with a colour for each kind of damage. */
+  power(school: School, at: { x: number; z: number }) {
+    const o = this.out(at, 0.45); if (!o) return; const [f, type] = ({ physical: [92, 'sawtooth'], holy: [330, 'triangle'], arcane: [220, 'triangle'], fire: [110, 'sawtooth'], frost: [523, 'sine'], storm: [74, 'sawtooth'], shadow: [98, 'triangle'], nature: [165, 'triangle'], blood: [82, 'sawtooth'] } as const)[school];
+    this.hiss(o, 'bandpass', f * 3, f * 14, 0.9, { a: 0.1, d: 0.5, v: 0.35 }); this.tone(o, type, f, f * 1.5, { a: 0.06, d: 0.7, v: 0.16 }); this.tone(o, 'sine', f * 2, f * 3, { a: 0.08, d: 0.8, v: 0.1 }, 0.05);
+  }
   ability(id: AbilityId, at: { x: number; z: number }) {
     const o = this.out(at, 0.35); if (!o) return;
     switch (id) {

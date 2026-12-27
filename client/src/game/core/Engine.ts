@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, CHAMPIONS, CLASS_ABILITIES, dist2, ENEMIES, heightAt, insideCrypt, ITEMS, openTalentTiers, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { ABILITIES, angleDiff, CHAMPIONS, CLASS_ABILITIES, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, isNight, dayAt, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, POWERS, powerSlots, reshaped, RUNES, tune, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
 import { CameraRig } from '../characters/CameraRig';
 import { PlayerController } from '../characters/PlayerController';
-import { Effects, SCHOOL_COLOR, selectionRing } from '../combat/Effects';
+import { Effects, selectionRing } from '../combat/Effects';
+import { SCHOOL_COLOR } from '../combat/schools';
+import { Zones } from '../combat/Zones';
 import { cycleTarget, nearest, pickAt } from '../combat/Targeting';
 import { EntityViews } from '../enemies/EntityViews';
 import type { Transport } from '../network/Transport';
@@ -22,6 +24,7 @@ import { Ambience } from '../world/Ambience';
 import { buildStructures } from '../world/Buildings';
 import { buildCrypt } from '../world/Crypt';
 import { Props } from '../world/Props';
+import { Sacred } from '../world/Sacred';
 import { buildTerrain, buildWater, paintGround } from '../world/Terrain';
 import { LiteWorld } from '../world/LiteWorld';
 import { Vegetation } from '../world/Vegetation';
@@ -32,9 +35,9 @@ const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** Ties input, movement, the simulation link and rendering together. One instance per play session. */
 export class Engine {
-  private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
+  private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
   private test: GraphicsTest | null = null; private hidden: () => THREE.Object3D[] = () => []; private drawing = true;
-  private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { slot: number; until: number } | null = null; private moveDirty = true; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
+  private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { slot: number; until: number } | null = null; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
 
   constructor(private canvas: HTMLCanvasElement, private overlayRoot: HTMLElement, private net: Transport) {}
   private get ui() { return useGame.getState(); }
@@ -48,15 +51,15 @@ export class Engine {
     await step('Raising Hollowmere', 0.5); this.buildings = buildStructures(); scene.add(this.buildings); this.water = buildWater(); scene.add(this.water.mesh);
     await step('Opening the crypt', 0.6); this.crypt = buildCrypt(); scene.add(this.crypt);
     await step('Growing the Gloamwood', 0.72); this.veg = new Vegetation(); this.veg.setDensity(quality.grass); scene.add(this.veg.group);
-    await step('Gathering the villagers', 0.86); this.props = new Props(); scene.add(this.props.group, this.ring.mesh);
-    this.fx = new Effects(scene); this.fx.particles.density = quality.particles; this.ambience = new Ambience(scene); this.ambience.setLights(quality.lights);
+    await step('Gathering the villagers', 0.86); this.props = new Props(); this.sacred = new Sacred(); scene.add(this.props.group, this.sacred.group, this.ring.mesh);
+    this.fx = new Effects(scene); this.zones = new Zones(this.fx); this.fx.particles.density = quality.particles; this.ambience = new Ambience(scene); this.ambience.setLights(quality.lights);
     this.views = new EntityViews(scene, this.net.delay, this.net.playerId); this.fx.locate = (id, h) => this.views.locate(id, h);
     this.input = new Input(this.canvas); this.player = new PlayerController(this.physics); this.cam = new CameraRig(camera, this.physics); this.overlay = new Overlay(this.overlayRoot, camera);
     this.applyLevel(); this.applySettings(s); this.unsub.push(useSettings.subscribe((n, o) => this.applySettings(n, o)));
     const onResize = () => { this.renderer.resize(); this.overlay.resize(this.canvas.clientWidth, this.canvas.clientHeight); }; window.addEventListener('resize', onResize); this.unsub.push(() => window.removeEventListener('resize', onResize)); onResize();
     this.input.onClick = (x, y) => this.click(x, y); this.input.onKey = (c) => this.key(c);
     this.net.onFrame = (f) => this.frame(f);
-    Object.assign(bridge, { testGraphics: () => this.testGraphics(), send: (c: Parameters<Transport['send']>[0]) => this.net.send(c), now: () => this.views.now, useAbility: (n: number) => this.ability(n), usePotion: (k: 'heal' | 'mana') => this.potion(k), interact: () => this.interact() });
+    Object.assign(bridge, { testGraphics: () => this.testGraphics(), send: (c: Parameters<Transport['send']>[0]) => this.net.send(c), now: () => this.views.now, useAbility: (n: number) => this.ability(n), usePower: (n: number) => this.power(n), usePotion: (k: 'heal' | 'mana') => this.potion(k), interact: () => this.interact() });
     await step('Entering the world', 0.95); this.net.update(0); this.renderer.gl.compile(scene, camera);
     useGame.setState({ softwareGraphics: this.renderer.info.software }); this.tick(1 / 60); if (s.auto) this.startAuto(); await step('Entering the world', 1);
   }
@@ -105,11 +108,11 @@ export class Engine {
 
   /* ---------- Frame loop ---------- */
   tick(dt: number) {
-    const ui = this.ui, paused = !this.net.online && (!!ui.windows.settings || !!this.test), self = ui.self, dead = !!ui.me?.dead; this.net.setPaused(paused); const gdt = paused ? 0 : dt;
+    const ui = this.ui, paused = !this.net.online && (!!ui.windows.settings || !!ui.scene || !!this.test), self = ui.self, dead = !!ui.me?.dead; this.net.setPaused(paused); const gdt = paused ? 0 : dt;
     shared.uTime.value += gdt;
     if (this.spawned) {
       const canDodge = (self?.cooldowns.dodge?.t1 ?? 0) <= this.views.now + 0.02;
-      this.player.boost = self?.effects.some((e) => e.id === 'winds_grace' && e.until > this.views.now) ? 1.35 : 1; const ev = paused ? { jumped: false, dodged: false, landed: 0 } : this.player.update(gdt, this.input, this.cam.yaw, !dead, canDodge);
+      this.player.boost = self?.speed ?? 1; const ev = paused ? { jumped: false, dodged: false, landed: 0 } : this.player.update(gdt, this.input, this.cam.yaw, !dead, canDodge);
       const mine = this.views.players.get(this.net.playerId);
       if (ev.jumped) { this.net.send({ c: 'jump' }); audio.jump(); } if (ev.landed > 5) { audio.footstep(this.surface(), 2); if (ev.landed > 14) this.cam.shake(0.12); }
       if (ev.dodged) { this.net.send({ c: 'dodge' }); if (mine) mine.anim.dodge = 0.42; audio.dodge(); const p = this.player.pos; this.fx.particles.burst({ x: p.x, y: p.y + 0.2, z: p.z, n: 12, color: '#8a7a66', speed: 2, size: 0.4, life: 0.5, gravity: 0 }); }
@@ -122,7 +125,7 @@ export class Engine {
     const pos = this.player.pos, inside = insideCrypt(pos.x, pos.y, pos.z), { quality, camera } = this.renderer, far = quality.far * this.reach, v = this.player.vel;
     shared.uReach.value = this.cam.update(dt, this.input, pos, inside);
     this.views.update(gdt, paused, camera.position, far, { pos, yaw: this.player.yaw, speed: this.player.speed, grounded: this.player.grounded, vy: v.y, heading: angleDiff(this.player.yaw, Math.atan2(v.x, v.z)) });
-    this.sky.update(gdt, pos, inside, far, useSettings.getState().dayCycle); this.veg.update(camera.position, far); this.veg.group.visible = !this.plain && (!inside || pos.z > -112); this.crypt.visible = !this.plain && pos.z < -40; if (this.plain) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
+    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); this.veg.update(camera.position, far); this.veg.group.visible = !this.plain && (!inside || pos.z > -112); this.crypt.visible = !this.plain && pos.z < -40; if (this.plain) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
     this.props.update(gdt, pos, self, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.clientHeight);
     const tv = this.targetId === null ? null : this.views.enemies.get(this.targetId) ?? null; if (this.targetId !== null && (!tv || tv.snap.state === 'dead')) this.setTarget(null);
     if (tv && dist2(tv.x, tv.z, pos.x, pos.z) > 60) this.setTarget(null);
@@ -142,19 +145,20 @@ export class Engine {
     this.uiT = 0; const p = this.player.pos, z = zoneAt(p.x, p.y, p.z), ui = this.ui, patch: Partial<ReturnType<typeof useGame.getState>> = {};
     if (z !== this.zone && this.spawned) { this.zone = z; patch.zone = z; ui.toast({ title: z, sub: inside ? 'Dungeon' : 'Eldoria', tone: 'zone' }); }
     const hint = ui.me?.dead ? null : nearest(p, this.views, this.props, ui.self); if (hint?.id !== ui.hint?.id || hint?.kind !== ui.hint?.kind) patch.hint = hint;
-    const clock = this.sky.clock; if (clock !== ui.clock) patch.clock = clock; if (this.fpsT >= 1) { patch.fps = Math.round(this.frames / this.fpsT); patch.graphics = `${this.renderer.level} ${Math.round(this.renderer.sharpness * 100)}%`; this.frames = 0; this.fpsT = 0; }
+    const minutes = Math.floor(dayAt(this.views.now) * 1440), clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; if (clock !== ui.clock) patch.clock = clock; if (this.fpsT >= 1) { patch.fps = Math.round(this.frames / this.fpsT); patch.graphics = `${this.renderer.level} ${Math.round(this.renderer.sharpness * 100)}%`; this.frames = 0; this.fpsT = 0; }
     if (this.input.mouse.over && !this.input.dragging) { const pick = this.pick(this.input.mouse.x, this.input.mouse.y); this.canvas.dataset.cursor = pick ? (pick.kind === 'enemy' ? 'attack' : 'use') : ''; }
     if (ui.dialogue) { const n = this.props.npcs.find((v) => v.def.id === ui.dialogue); if (!n || dist2(n.def.x, n.def.z, p.x, p.z) > 7) patch.dialogue = null; }
+    if (this.asked && ui.self && !ui.self.inCombat && !ui.me?.dead && !ui.scene && !ui.dialogue && !ui.loot) { if (ui.self.save.path.fates[this.asked] === 'pending') patch.scene = { kind: 'fate', id: this.asked }; this.asked = null; }
     if (Object.keys(patch).length) useGame.setState(patch);
   }
 
   /* ---------- Simulation output ---------- */
   private frame(f: Frame) {
     this.views.push(f.snap); const me = f.snap.players.find((p) => p.id === this.net.playerId); if (!me) return;
-    if (!this.spawned) { this.spawned = true; this.player.teleport(me.x, me.y, me.z); this.player.yaw = me.yaw; this.cam.snap(me.yaw); }
+    if (!this.spawned) { this.spawned = true; this.player.teleport(me.x, me.y, me.z); this.player.yaw = me.yaw; this.cam.snap(me.yaw); const s = f.self?.save; if (s && (pendingFates(s).length || (s.path.runes.length && !Object.keys(s.path.sockets).length))) this.ui.log('Your deeds have opened new choices. Press P to see your path.', 'quest'); }
     if (me.dead && !this.wasDead) { this.setTarget(null); } this.wasDead = me.dead;
     const target = this.targetId === null ? null : f.snap.enemies.find((e) => e.id === this.targetId) ?? null, boss = f.snap.enemies.find((e) => ENEMIES[e.type].boss && (e.state === 'chase' || e.state === 'windup' || e.state === 'stunned')) ?? null, ui = this.ui, patch: Partial<typeof ui> = {};
-    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.ailment === b?.ailment;
+    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.hexed === b?.hexed && a?.ailment === b?.ailment;
     if (!same(target, ui.target)) patch.target = target; const near = boss && dist2(boss.x, boss.z, me.x, me.z) < 45 ? boss : null; if (!same(near, ui.boss)) patch.boss = near; if (f.self) patch.self = f.self; if (f.snap.players.length !== ui.online) patch.online = f.snap.players.length;
     const o = ui.me; if (!o || o.hp !== me.hp || o.mp !== me.mp || o.maxHp !== me.maxHp || o.maxMp !== me.maxMp || o.level !== me.level || o.dead !== me.dead || o.shield !== me.shield || o.cast?.t0 !== me.cast?.t0) patch.me = me;
     if (Object.keys(patch).length) useGame.setState(patch); bridge.view.enemies = f.snap.enemies; bridge.view.players = f.snap.players;
@@ -176,8 +180,14 @@ export class Engine {
       case 'mana': this.overlay.float(at(ev.target, 1), `+${ev.amount}`, 'mana'); return;
       case 'swing': { const p = at(ev.source); if (!p) return; if (ev.kind === 'bow') { if (typeof ev.source === 'string') audio.bow(p); else setTimeout(() => audio.bow(p), 900); } else if (ev.kind === 'melee') { const mine = typeof ev.source === 'string', v = this.views.view(ev.source)!; if (mine) { audio.swing(p); this.fx.slash(p, v.yaw, '#fff1d0', 0.75, 0.4); if (ev.source === meId && ui.target) this.player.faceTowards(ui.target.x, ui.target.z); } else setTimeout(() => audio.swing(p), 380); } return; }
       case 'ability': {
-        const p = at(ev.source, 0.6); if (!p) return; const a: AbilityDef = ABILITIES[ev.id], v = this.views.view(ev.source)!, t = ev.target === null ? null : at(ev.target, 0.5); audio.ability(ev.id, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
-        if (ev.id === 'holy_strike') { this.fx.slash(p, v.yaw, '#ffd45e', 1.1, -0.3); if (t) { this.fx.flash(t.x, t.y, t.z, '#ffd76a', 30); this.fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 20, color: '#ffd76a', color2: '#ffffff', speed: 5, size: 0.26, life: 0.45 }); } }
+        const p = at(ev.source, 0.6); if (!p) return; const a: AbilityDef = ABILITIES[ev.id], form = ev.rune ? RUNES[ev.rune].form?.f : undefined, shaped = reshaped(ev.id, ev.rune), v = this.views.view(ev.source)!, t = ev.target === null ? null : at(ev.target, 0.5); audio.ability(ev.id, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
+        const tint = ev.rune && RUNES[ev.rune].set?.school ? SCHOOL_COLOR[RUNES[ev.rune].set!.school!] : null;
+        if (form === 'throw') return; if (form === 'trap') { this.fx.particles.burst({ x: ev.x, y: v.y + 0.2, z: ev.z, n: 14, color: '#8a7a66', speed: 2, size: 0.3, life: 0.4 }); return; }
+        if (ev.id === 'rain_of_arrows' && shaped) { const c = t ?? p, own = ev.source === meId && ui.self?.save.talents[9] === 'tempest' ? 2 : 0; if (form === 'sunken') this.zones.greatArrow(c.x, c.z, 1.2); else this.fx.arrowRain(c.x, heightAt(c.x, c.z), c.z, a.radius, a.duration + own, tint ?? undefined, form === 'follow' ? ev.source : null); return; }
+        if (ev.id === 'frost_nova' && form === 'distant' && t) { this.fx.frostNova(t.x, this.views.view(ev.target!)!.y, t.z, 6); return; }
+        if (ev.id === 'whirlwind' && form === 'distant' && t) { this.fx.whirl(t, 5 + (ev.source === meId && ui.self?.save.talents[9] === 'cyclone' ? 2 : 0)); return; }
+        if (shaped && (ev.id === 'consecration' || ev.id === 'bramble_snare')) return;
+        if (ev.id === 'holy_strike') { this.fx.slash(p, v.yaw, tint ?? '#ffd45e', 1.1, -0.3); if (t) { this.fx.flash(t.x, t.y, t.z, '#ffd76a', 30); this.fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 20, color: '#ffd76a', color2: '#ffffff', speed: 5, size: 0.26, life: 0.45 }); } }
         else if (ev.id === 'shield_bash' && t) { this.fx.shockwave(t.x, t.y - 0.4, t.z, 1.9, '#ffe9c0', 0.3); this.fx.particles.burst({ x: t.x, y: t.y + 0.4, z: t.z, n: 22, color: '#ffe9c0', speed: 5, size: 0.22, life: 0.4 }); this.cam.shake(0.08); }
         else if (ev.id === 'consecration') this.fx.consecration(ev.x, v.y, ev.z, a.radius, a.duration);
         else if (ev.id === 'frost_nova') this.fx.frostNova(ev.x, v.y, ev.z, a.radius);
@@ -192,6 +202,22 @@ export class Engine {
         else if (ev.id === 'divine_shield') this.fx.column(ev.source, '#ffcf55', '#ffffff'); else if (ev.id === 'arcane_shield') this.fx.column(ev.source, '#a06bff', '#6fd0ff');
         return;
       }
+      case 'power': {
+        const p = at(ev.source, 0.6), d = POWERS[ev.id], t = ev.target === null ? null : at(ev.target, 0.5), color = SCHOOL_COLOR[d.school]; if (!p) return; audio.power(d.school, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
+        if (ev.id === 'wolfs_leap' && t) { this.fx.slash(p, this.views.view(ev.source)!.yaw, '#dfe6f5', 1.3, 0.8); this.fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 26, color: '#ff5a5a', speed: 5, size: 0.24, life: 0.45, gravity: 9 }); }
+        else if (ev.id === 'greymaws_howl' || ev.id === 'avalanche' || ev.id === 'war_cry') { this.fx.column(ev.source, color, '#ffffff'); this.fx.shockwave(p.x, p.y - 1, p.z, 10, color, 0.6); if (ev.id === 'avalanche') this.fx.frostNova(ev.x, p.y - 1.08, ev.z, 10); this.cam.shake(0.18); }
+        else if (ev.id === 'murder_of_crows' && ev.target !== null) this.zones.crows(ev.target, 8);
+        else if (ev.id !== 'rift') this.fx.column(ev.source, color, '#ffffff', 0.7);
+        return;
+      }
+      case 'zone': this.zones.start(ev); return;
+      case 'zoneEnd': this.zones.stop(ev.id); return;
+      case 'arc': this.zones.arc(ev); return;
+      case 'dash': this.zones.dash(ev); if (ev.source === meId) { this.player.teleport(ev.x, ev.y, ev.z); this.lastSent = { ...this.lastSent, x: ev.x, y: ev.y, z: ev.z }; } return;
+      case 'gain': this.gain(ev); return;
+      case 'fate': this.asked = ev.id; say(`${ev.id === 'king' ? 'The Hollow King' : ev.id === 'guardian' ? 'The Crypt Guardian' : ev.id === 'choirmaster' ? 'The Choirmaster' : ev.id === 'varrik' ? 'Captain Varrik' : 'Old Greymaw'} lies before you. What happens next is up to you.`, 'quest'); return;
+      case 'oath': audio.ui('open'); useGame.setState({ pathTab: 'oaths', pathGod: ev.god, windows: { ...ui.windows, path: true } }); return;
+      case 'temptation': audio.ui('open'); useGame.setState({ scene: { kind: 'curse', id: ev.curse } }); return;
       case 'projectile': this.fx.projectile(ev); return;
       case 'telegraph': this.fx.telegraph(ev); return;
       case 'telegraphEnd': this.fx.telegraphEnd(ev.id); return;
@@ -200,7 +226,7 @@ export class Engine {
       case 'boss': audio.boss(); ui.toast({ title: ev.text, sub: ev.name, tone: 'boss' }); ui.log(ev.text, 'combat', ev.name); this.cam.shake(0.3); return;
       case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null }); say('You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { if (v.snap.type === 'wolf') audio.growl(v); else audio.rattle(v); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ENEMIES[v.snap.type].boss ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: ENEMIES[v.snap.type].boss ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (ENEMIES[v.snap.type].boss) { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
       case 'respawn': if (ev.target === meId) useGame.setState({ diedAt: null }); this.fx.column(ev.target, '#8fd8ff', '#ffffff', 1.2); return;
-      case 'levelup': this.fx.column(ev.target, '#ffd45e', '#fff3c0', 1.9); if (ev.target === meId) { audio.ui('level'); const u = CLASS_ABILITIES[ui.me!.cls].find((a) => a.unlock === ev.level), talent = openTalentTiers(ev.level, ui.self?.save.talents ?? {}).length > 0; ui.toast({ title: `Level ${ev.level}`, sub: u ? `New ability: ${u.name}. You gained a skill point.${talent ? ' Press C to choose a talent.' : ''}` : talent ? 'You can choose a talent. Press C.' : 'You grow stronger. You gained a skill point.', tone: 'level' }); say(`You reached level ${ev.level}.${u ? ` ${u.name} unlocked on key ${u.slot}.` : ''}`, 'quest'); } return;
+      case 'levelup': this.fx.column(ev.target, '#ffd45e', '#fff3c0', 1.9); if (ev.target === meId) { audio.ui('level'); const u = CLASS_ABILITIES[ui.me!.cls].find((a) => a.unlock === ev.level), talent = openTalentTiers(ev.level, ui.self?.save.talents ?? {}).length > 0; ui.toast({ title: `Level ${ev.level}`, sub: u ? `New ability: ${u.name}. You gained a skill point.${talent ? ' Press C to choose a talent.' : ''}` : talent ? 'You can choose a talent. Press C.' : 'You grow stronger. You gained a skill point.', tone: 'level' }); if ((OATH_LEVELS as readonly number[]).includes(ev.level)) say('The old gods will hear an oath from you. Follow the road south of Hollowmere to the Ring of Oaths.', 'quest'); if (ev.level === 4) say('Something under the crypt and something in the Gloamwood have noticed you.', 'quest'); say(`You reached level ${ev.level}.${u ? ` ${u.name} unlocked on key ${u.slot}.` : ''}`, 'quest'); } return;
       case 'xp': this.overlay.float(at(meId, 1.15), `+${ev.amount} XP`, 'exp'); say(`You gain ${ev.amount} experience.`, 'system'); return;
       case 'gold': audio.ui('coin'); say(`You receive ${ev.amount} gold.`, 'loot'); return;
       case 'item': audio.ui('item'); say(`You receive ${ITEMS[ev.id].name}${ev.qty > 1 ? ` x${ev.qty}` : ''}.`, 'loot'); return;
@@ -214,6 +240,15 @@ export class Engine {
     }
   }
 
+  private gain(ev: Extract<SimEvent, { e: 'gain' }>) {
+    const { ui } = this, tell = (title: string, sub: string) => { audio.ui('complete'); ui.toast({ title, sub, tone: 'path' }); ui.log(`${title}. ${sub}`, 'quest'); }, id = ev.id;
+    if (ev.kind === 'rune') { const r = RUNES[id]; tell(`Rune: ${r.name}`, `A new way to use ${ABILITIES[r.ability].name}. Press P.`); }
+    else if (ev.kind === 'echo') { const e = ECHOES[id as keyof typeof ECHOES]; tell(`Echo: ${POWERS[e.power].name}`, ev.rank === 1 ? `Learned from: ${e.name}. Press P to use it.` : `Rank ${ev.rank}. It grows stronger.`); }
+    else if (ev.kind === 'favour') { const g = GODS[id as keyof typeof GODS]; tell(ev.rank === 2 ? POWERS[g.miracle].name : g.third.name, `${g.name} is pleased with you.`); }
+    else if (ev.kind === 'curse') { const c = CURSES[id as keyof typeof CURSES]; tell(c.name, ev.rank === 1 ? `${POWERS[c.power].name} is on key G. Press P for the price.` : 'It has settled deeper.'); }
+    else { const d = DISCIPLINES[id as keyof typeof DISCIPLINES]; if (ev.rank === MASTERY_RANK) tell(`${d.name}: ${d.mastery.name}`, d.mastery.text); else { audio.ui('progress'); ui.log(`${d.name} rises to rank ${ev.rank}. ${d.each}.`, 'quest'); } }
+  }
+
   /* ---------- Player actions ---------- */
   private pick(x: number, y: number) { const r = this.canvas.getBoundingClientRect(); return pickAt(this.renderer.camera, ((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1, this.views, this.props, this.ui.self, heightAt); }
   private setTarget(id: number | null) { if (id === this.targetId) return; this.targetId = id; this.net.send({ c: 'target', id }); const s = id === null ? null : this.views.enemies.get(id)?.snap ?? null; useGame.setState({ target: s }); if (s) audio.ui('click'); }
@@ -224,23 +259,33 @@ export class Engine {
   private interact() { const h = this.ui.hint; if (h) this.net.send({ c: 'interact', kind: h.kind, id: h.id }); }
   private ready(slot: number) { const u = this.ui, a = u.self && CLASS_ABILITIES[u.self.save.cls][slot - 1]; return !!a && !u.me?.cast && (u.self!.cooldowns[a.id]?.t1 ?? 0) <= this.views.now; }
   private ability(slot: number) {
-    const ui = this.ui, self = ui.self; if (!self || ui.me?.dead) return; const a = CLASS_ABILITIES[self.save.cls][slot - 1]; if (!a) return;
+    const ui = this.ui, self = ui.self; if (!self || ui.me?.dead) return; const base = CLASS_ABILITIES[self.save.cls][slot - 1]; if (!base) return; const a = tune(self.save, base.id);
     if (self.save.level < a.unlock) { audio.ui('error'); ui.warn(`${a.name} unlocks at level ${a.unlock}.`); return; }
     // Pressing slightly early queues the ability instead of dropping it.
     if (!this.ready(slot)) { const t1 = self.cooldowns[a.id]?.t1 ?? 0; if (ui.me?.cast || t1 - this.views.now < 0.5) this.queued = { slot, until: this.views.now + 0.9 }; else ui.warn(`${a.name} is not ready yet.`); return; }
     if (a.target === 'enemy' && this.targetId === null) { const id = cycleTarget(this.player.pos, this.cam.yaw, this.views, null); if (id === null) { audio.ui('error'); ui.warn('You have no target.'); return; } this.setTarget(id); }
     this.net.send({ c: 'ability', id: a.id, target: a.target === 'enemy' ? this.targetId : null });
   }
+  private power(slot: number) {
+    const ui = this.ui, self = ui.self, d = self && powerSlots(self.save)[slot]; if (!self || ui.me?.dead) return;
+    if (!d) { audio.ui('error'); ui.warn(slot === 2 ? 'No god has given you a miracle yet. Press P.' : slot === 3 ? 'You carry no curse.' : 'You have no echo here yet. Press P.'); return; }
+    if ((self.cooldowns[d.id]?.t1 ?? 0) > this.views.now && !self.boons.some((b) => b.id === 'beast' && slot === 3)) { ui.warn(`${d.name} is not ready yet.`); return; }
+    if (d.target === 'enemy' && this.targetId === null) { const id = cycleTarget(this.player.pos, this.cam.yaw, this.views, null); if (id === null) { audio.ui('error'); ui.warn('You have no target.'); return; } this.setTarget(id); }
+    this.net.send({ c: 'power', slot, target: d.target === 'enemy' ? this.targetId : null });
+  }
   private potion(kind: 'heal' | 'mana') { const b = this.ui.self?.save.bag, i = b?.findIndex((s) => s && ITEMS[s.id][kind]) ?? -1; if (i < 0) { audio.ui('error'); this.ui.warn(kind === 'heal' ? 'You have no health potions.' : 'You have no mana potions.'); } else { this.net.send({ c: 'use', index: i }); audio.ui('potion'); } }
   private key(code: string) {
     audio.unlock(); const ui = this.ui, open = (w: Parameters<typeof ui.toggle>[0]) => { audio.ui(ui.windows[w] ? 'close' : 'open'); ui.toggle(w); };
+    if (ui.scene) { if (code === 'Escape') useGame.setState({ scene: null }); return; }
     if (code === 'Escape') {
-      if (ui.dialogue || ui.loot) { useGame.setState({ dialogue: null, loot: null }); return; } const w = (['map', 'inventory', 'character', 'journal'] as const).filter((k) => ui.windows[k]);
+      if (ui.dialogue || ui.loot) { useGame.setState({ dialogue: null, loot: null }); return; } const w = (['map', 'inventory', 'character', 'journal', 'path'] as const).filter((k) => ui.windows[k]);
       if (ui.windows.settings) ui.toggle('settings', false); else if (w.length) useGame.setState({ windows: {} }); else if (this.targetId !== null) this.setTarget(null); else open('settings'); return;
     }
     if (ui.windows.settings) return; const n = /^(?:Digit|Numpad)([1-7])$/.exec(code);
     if (n) { const k = Number(n[1]); if (k <= 5) this.ability(k); else this.potion(k === 6 ? 'heal' : 'mana'); return; }
+    const extra = ['KeyZ', 'KeyX', 'KeyV', 'KeyG'].indexOf(code); if (extra >= 0) { this.power(extra); return; }
     switch (code) {
+      case 'KeyP': open('path'); return;
       case 'KeyE': if (ui.loot) this.net.send({ c: 'loot', source: ui.loot.source, index: 'all' }); else this.interact(); return;
       case 'KeyI': case 'KeyB': open('inventory'); return; case 'KeyC': case 'KeyK': open('character'); return; case 'KeyJ': case 'KeyL': open('journal'); return; case 'KeyM': open('map'); return;
       case 'Tab': { const id = cycleTarget(this.player.pos, this.cam.yaw, this.views, this.targetId); if (id !== null) this.setTarget(id); return; }
@@ -252,6 +297,6 @@ export class Engine {
   async dispose() {
     if (this.disposed) return; this.disposed = true; cancelAnimationFrame(this.raf); this.test?.cancel(); this.test = null; this.unsub.forEach((f) => f()); await this.net.dispose();
     this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setMood('calm');
-    Object.assign(bridge, { testGraphics: () => {}, send: () => {}, useAbility: () => {}, usePotion: () => {}, interact: () => {} });
+    Object.assign(bridge, { testGraphics: () => {}, send: () => {}, useAbility: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {} });
   }
 }

@@ -4,9 +4,16 @@ import type { TalentId, TalentTier } from '../data/talents';
 import type { ItemStack, SlotId } from '../data/items';
 import type { ClassId, RaceId } from '../data/progression';
 import type { QuestId } from '../data/quests';
+import type { FateId, Verdict } from '../data/fates';
+import type { GodId } from '../data/gods';
+import type { CurseId } from '../data/curses';
+import type { EchoSource } from '../data/echoes';
+import type { PowerId } from '../data/powers';
+import type { HitExtra, RuneId } from '../data/runes';
+import type { PathSave } from './pathSave';
 
 /* ---------- Persistent data ---------- */
-export interface Appearance { skin: number; hair: number; hairStyle: number }
+export interface Appearance { skin: number; hair: number; hairStyle: number; /** Characters made before this choice existed have none, and are male. */ female?: boolean }
 export interface QuestState { status: 'active' | 'ready' | 'done'; progress: number[] }
 export interface CharacterSave {
   version: 1;
@@ -23,13 +30,14 @@ export interface CharacterSave {
   /** Wardstones rekindled for the current quest. */
   wards: number[];
   talents: Partial<Record<TalentTier, TalentId>>;
+  path: PathSave;
   pos: { x: number; y: number; z: number; yaw: number };
   playedSeconds: number; updatedAt: number;
 }
 export interface CharacterSummary { id: string; name: string; race: RaceId; cls: ClassId; level: number; appearance: Appearance; equipment: Partial<Record<SlotId, string>>; updatedAt: number }
 
 /* ---------- Derived stats ---------- */
-export interface Stats { str: number; int: number; sta: number; armor: number; maxHp: number; maxMp: number; weapon: number; power: number; crit: number }
+export interface Stats { str: number; int: number; sta: number; armor: number; maxHp: number; maxMp: number; weapon: number; power: number; crit: number; speed: number }
 
 /* ---------- Commands: everything a client may ask for ---------- */
 export type Command =
@@ -39,7 +47,7 @@ export type Command =
   | { c: 'target'; id: number | null }
   | { c: 'attack'; on: boolean }
   | { c: 'ability'; id: AbilityId; target: number | null }
-  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal'; id: string }
+  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse'; id: string }
   | { c: 'loot'; source: string; index: number | 'all' }
   | { c: 'accept'; quest: QuestId }
   | { c: 'turnin'; quest: QuestId }
@@ -53,6 +61,16 @@ export type Command =
   | { c: 'sellJunk'; npc: string }
   | { c: 'rank'; ability: AbilityId }
   | { c: 'talent'; id: TalentId }
+  | { c: 'power'; slot: number; target: number | null }
+  | { c: 'socket'; ability: AbilityId; rune: RuneId | null }
+  | { c: 'carve' }
+  | { c: 'echo'; kind: 'power' | 'passive'; slot: number; source: EchoSource | null }
+  | { c: 'swear'; god: GodId }
+  | { c: 'forsake'; god: GodId }
+  | { c: 'patron'; god: GodId }
+  | { c: 'curse'; id: CurseId }
+  | { c: 'cure' }
+  | { c: 'fate'; id: FateId; verdict: Verdict }
   | { c: 'respawn' }
   | { c: 'chat'; text: string };
 
@@ -63,11 +81,13 @@ export interface PlayerSnap {
   x: number; y: number; z: number; yaw: number; g: boolean;
   level: number; hp: number; maxHp: number; mp: number; maxMp: number;
   dead: boolean; shield: ShieldKind; spinning: boolean; cast: { id: AbilityId; t0: number; t1: number } | null;
+  /** Shape and look given by curses and gods. */
+  form: 'beast' | 'mist' | 'veil' | null; torches: boolean;
 }
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'return' | 'stunned' | 'dead';
 export interface EnemySnap {
   id: number; type: EnemyType; level: number; x: number; y: number; z: number; yaw: number;
-  hp: number; maxHp: number; state: EnemyState; slowed: boolean; rooted: boolean; ailment: 'bleed' | 'poison' | 'burn' | null; target: string | null; enraged: boolean; champion?: ChampionId;
+  hp: number; maxHp: number; state: EnemyState; slowed: boolean; rooted: boolean; ailment: 'bleed' | 'poison' | 'burn' | null; target: string | null; enraged: boolean; /** Takes extra damage, or deals less. */ hexed: boolean; champion?: ChampionId; /** The Hollow King called back, and how many times. */ depth?: number;
 }
 export interface Snapshot { t: number; players: PlayerSnap[]; enemies: EnemySnap[] }
 
@@ -75,21 +95,37 @@ export interface LootBag { source: string; title: string; gold: number; items: I
 /** Private state only its owner receives. */
 export interface SelfState {
   save: CharacterSave; stats: Stats; xpNext: number;
-  cooldowns: Partial<Record<AbilityId | 'dodge' | 'potion', { t0: number; t1: number }>>;
+  cooldowns: Partial<Record<AbilityId | PowerId | 'dodge' | 'potion', { t0: number; t1: number }>>;
   effects: { id: AbilityId; until: number; amount: number }[];
   inCombat: boolean; autoAttack: boolean; lootable: number[];
+  /** Running speed multiplier, and whether darkness counts for curses. */
+  speed: number; dark: boolean; night: boolean;
+  /** Temporary effects from the path, for the buff row. */
+  boons: Boon[];
 }
+export interface Boon { id: string; name: string; text: string; color: string; n?: number }
 
 /* ---------- Events ---------- */
-export type BoltKind = 'arcane_bolt' | 'fireball' | 'wand' | 'shot' | 'swift_shot' | 'venom_arrow';
+export type BoltKind = 'arcane_bolt' | 'fireball' | 'wand' | 'shot' | 'swift_shot' | 'venom_arrow' | 'hammer' | 'axe' | 'skull' | 'torch' | 'bone';
 export type SimEvent =
   | { e: 'damage'; target: string | number; source: string | number; amount: number; crit: boolean; school: School; absorbed: number }
   | { e: 'evade'; target: string }
   | { e: 'heal'; target: string; amount: number }
   | { e: 'mana'; target: string; amount: number }
   | { e: 'swing'; source: string | number; kind: 'melee' | 'cast' | 'bow' | 'slam' | 'heavy' }
-  | { e: 'ability'; source: string; id: AbilityId; target: number | null; x: number; z: number }
-  | { e: 'projectile'; kind: BoltKind | 'arrow'; source: string | number; target: number | null; from: [number, number, number]; to: [number, number, number]; time: number }
+  | { e: 'ability'; source: string; id: AbilityId; rune: RuneId | null; target: number | null; x: number; z: number }
+  | { e: 'power'; source: string; id: PowerId; target: number | null; x: number; z: number }
+  | { e: 'projectile'; kind: BoltKind | 'arrow'; source: string | number; target: number | null; from: [number, number, number]; to: [number, number, number]; time: number; school?: School }
+  /** Ground that a player has made dangerous. `follow` keeps it on its owner. */
+  | { e: 'zone'; id: number; source: string; follow: boolean; shape: 'circle' | 'wall'; x: number; z: number; r: number; yaw: number; time: number; school: School; look: 'field' | 'cloud' | 'trap' | 'mark' }
+  | { e: 'zoneEnd'; id: number }
+  /** Lightning, chains and ricochets between two points. */
+  | { e: 'arc'; from: [number, number, number]; to: [number, number, number]; school: School }
+  | { e: 'dash'; source: string; x: number; y: number; z: number; fx: number; fz: number }
+  | { e: 'gain'; kind: 'rune' | 'echo' | 'favour' | 'growth' | 'curse'; id: string; rank: number }
+  | { e: 'fate'; id: FateId }
+  | { e: 'oath'; god: GodId }
+  | { e: 'temptation'; curse: CurseId }
   | { e: 'telegraph'; id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; time: number }
   | { e: 'telegraphEnd'; id: number; hit: boolean }
   | { e: 'impact'; x: number; z: number; r: number; school: School }
@@ -123,22 +159,44 @@ export interface Player {
   divineUntil: number; absorb: number; absorbUntil: number; graceUntil: number; howlUntil: number; undyingAt: number;
   /** Areas that keep hitting. `follow` keeps one centred on the player. */
   grounds: Ground[];
+  traps: Trap[];
+  /** Named timers from the path: when each one ends or is ready again. */
+  until: Record<string, number>;
+  /** Named counters that fade. */
+  stacks: Record<string, { n: number; until: number }>;
+  /** Abilities used, for effects that count them. */
+  casts: number;
+  /** Bodies already searched, so each pleases Veles once. */
+  searched: Set<number>;
   /** A wardstone being defended, and the enemies it called. */
   ward: { index: number; foes: number[] } | null;
   loot: Map<string, LootBag>;
   chatTimes: number[];
 }
-export interface Ground { id: AbilityId; follow: boolean; x: number; y: number; z: number; until: number; nextTick: number }
-export interface Dot { ability: AbilityId; owner: string; school: School; amount: number; left: number; next: number }
+export interface Ground {
+  /** The ability or power that made it. Shown as a buff when it is an ability. */
+  id: AbilityId | PowerId; zone: number; follow: boolean; shape: 'circle' | 'wall'; x: number; y: number; z: number; r: number; yaw: number;
+  until: number; nextTick: number; every: number;
+  /** Damage of one tick before luck and armour. */
+  amount: number; school: School; crits: boolean; slow: number; pull: number; leech: number; hit?: HitExtra;
+}
+export interface Trap { id: AbilityId; zone: number; x: number; y: number; z: number; r: number; armedAt: number; until: number }
+/** An area that erupts once, after a delay. */
+export interface Blast { owner: string; id: AbilityId | PowerId; x: number; y: number; z: number; r: number; at: number; amount: number; school: School; stun: number; hit?: HitExtra }
+export interface Dot { key: string; owner: string; school: School; amount: number; left: number; next: number; leech?: number; /** Moves on when the target dies: to everything near, or to one. */ spread?: 'all' | 'one' }
 export interface Enemy {
   id: number; type: EnemyType; level: number; homeX: number; homeZ: number; patrol: number;
   x: number; y: number; z: number; yaw: number; hp: number; maxHp: number; damage: number;
   state: EnemyState; target: string | null; threat: Map<string, number>; tagged: Set<string>;
   nextAttack: number; stateUntil: number; stunUntil: number; slowUntil: number; slow: number;
   wx: number; wz: number; attackCount: number; pending: number | null; diedAt: number; losLostAt: number; stuck: number; side: number;
-  phase: number; summoned: number; rootUntil: number; dots: Dot[]; champion?: ChampionId; group?: string;
+  phase: number; summoned: number; rootUntil: number; dots: Dot[]; champion?: ChampionId; group?: string; depth?: number;
+  /** Takes and deals changed damage until these times. */
+  hexUntil: number; hexBy: string; weakUntil: number;
 }
 /** An attack that is winding up. It lands on whoever stands in the shape when the time runs out. */
 export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; at: number; damage: number; school: School; visible: boolean }
 export interface Arrow { x: number; y: number; z: number; dx: number; dz: number; until: number; damage: number; source: number }
-export interface Bolt { kind: BoltKind; owner: string; target: number; at: number }
+export interface Bolt { kind: BoltKind; owner: string; target: number; at: number; /** The ability it carries, at `k` of its strength. */ ability?: AbilityId; k: number; /** Set when a power threw it. */ raw?: { amount: number; school: School } }
+/** What a hit came from. Only abilities and basic attacks set off other effects. */
+export type HitTag = 'ability' | 'basic' | 'dot' | 'proc';

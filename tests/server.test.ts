@@ -23,7 +23,7 @@ test('two players share one world, and progress survives a restart', { timeout: 
   await assert.rejects(ask((k) => a.emit('characters', k)), /Sign in first/);
   await ask((k) => a.emit('register', { name: 'alice', password: 'secret-1' }, k)); await ask((k) => b.emit('register', { name: 'bob', password: 'secret-2' }, k));
   await assert.rejects(ask((k) => b.emit('login', { name: 'alice', password: 'wrong-pass' }, k)), /Wrong account/);
-  const look = { skin: 1, hair: 2, hairStyle: 1 }, ca = await ask<{ id: string }>((k) => a.emit('createCharacter', { name: 'Alys', cls: 'templar', appearance: look }, k)), cb = await ask<{ id: string }>((k) => b.emit('createCharacter', { name: 'Borin', cls: 'arcanist', appearance: look }, k));
+  const look = { skin: 1, hair: 2, hairStyle: 4, female: true }, ca = await ask<{ id: string }>((k) => a.emit('createCharacter', { name: 'Alys', cls: 'templar', appearance: look }, k)), cb = await ask<{ id: string }>((k) => b.emit('createCharacter', { name: 'Borin', cls: 'arcanist', appearance: look }, k));
   await assert.rejects(ask((k) => b.emit('createCharacter', { name: 'alys', cls: 'templar', appearance: look }, k)), /taken/); await assert.rejects(ask((k) => b.emit('enter', { id: ca.id }, k)), /does not exist/);
   await ask((k) => b.emit('createCharacter', { name: 'Ulfa', cls: 'ranger', race: 'vargr', appearance: look }, k)); const ulfa = (await ask<{ name: string; race: string; cls: string }[]>((k) => b.emit('characters', k))).find((c) => c.name === 'Ulfa')!; assert.deepEqual([ulfa.race, ulfa.cls], ['vargr', 'ranger']);
   await assert.rejects(ask((k) => b.emit('createCharacter', { name: 'Ogg', cls: 'reaver', race: 'ogre' as 'human', appearance: look }, k)));
@@ -37,6 +37,9 @@ test('two players share one world, and progress survives a restart', { timeout: 
   // Junk must not crash the server or change anything.
   const raw = a as unknown as { emit: (...x: unknown[]) => void }; for (const junk of [null, 5, {}, { c: 'equip', index: 'x' }, { c: 'moveItem', from: -1, to: 1e9 }, { c: 'ability', id: '__proto__' }, { c: 'accept', quest: 'q9' }, { c: 'turnin' }, { c: 'loot', source: {} }, { c: 'unequip', slot: 'constructor' }, { c: 'move', x: 'a' }, { c: 'sell', npc: '__proto__', index: 0 }, { c: 'buy', npc: 'constructor', item: 'oathkeeper' }]) raw.emit('cmd', junk);
   a.emit('cmd', { c: 'unequip', slot: 'offhand' }); await wait(() => wa.self && !wa.self.save.equipment.offhand, 'equipment change'); assert.equal(wa.self!.save.gold, 0);
+  // Growth, runes and oaths are decided by the server: none of this may be taken by asking.
+  for (const x of [{ c: 'socket', ability: 'holy_strike', rune: 'thrown_dawn' }, { c: 'socket', ability: '__proto__', rune: null }, { c: 'echo', kind: 'power', slot: 0, source: 'king' }, { c: 'swear', god: 'ares' }, { c: 'fate', id: 'king', verdict: 'mercy' }, { c: 'carve' }, { c: 'cure' }]) raw.emit('cmd', x);
+  await new Promise((r) => setTimeout(r, 1300)); const path = wa.self!.save.path; assert.deepEqual([path.runes, path.sockets, path.oaths, path.fates, path.powers.filter(Boolean)], [[], {}, [], {}, []]);
   await ask((k) => a.emit('leave', k)); await wait(() => wb.last?.snap.players.length === 1, 'player leaves'); a.close(); b.close(); await stop();
   stop = await boot(); const c = await open(); await ask((k) => c.emit('login', { name: 'alice', password: 'secret-1' }, k)); const wc = watch(c); await ask((k) => c.emit('enter', { id: ca.id }, k)); await wait(() => wc.self, 'state after restart');
   assert.equal(wc.self!.save.equipment.offhand, undefined); assert.ok(wc.self!.save.bag.some((s) => s?.id === 'oak_shield')); assert.ok(Math.abs(wc.self!.save.pos.z - (p0.z + 4)) < 0.2); c.close(); await stop();

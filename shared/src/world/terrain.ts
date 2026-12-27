@@ -18,6 +18,7 @@ export const PLACES = {
   ruins: { x: 105, z: -60 },
   lake: { x: 95, z: 88 },
   crypt: { x: 0, z: -108 },
+  oaths: { x: -2, z: 141 },
 } as const;
 
 const FLATS: Flat[] = [
@@ -134,6 +135,7 @@ export function zoneAt(x: number, y: number, z: number): string {
   if (near(PLACES.graveyard, 32)) return 'Field of Quiet Stones';
   if (near(PLACES.ruins, 24)) return 'Ruins of Vael';
   if (near(PLACES.lake, 42)) return 'Mirrormere';
+  if (near(PLACES.oaths, 17)) return 'Ring of Oaths';
   if (Math.max(Math.abs(x), Math.abs(z)) > 158) return 'The Grimspine';
   return 'Gloamwood';
 }

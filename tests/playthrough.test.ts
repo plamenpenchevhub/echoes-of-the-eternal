@@ -144,6 +144,12 @@ for (const cls of Object.keys(CLASSES) as ClassId[]) for (const [seed, race] of 
   });
 }
 
+test('a save keeps the chosen gender, and saves from before that choice still load', () => {
+  const save = JSON.parse(JSON.stringify(createCharacter('g', 'Greta', 'ranger', { skin: 1, hair: 2, hairStyle: 4, female: true }, 'upir')));
+  assert.deepEqual(sanitizeSave(save)!.appearance, { skin: 1, hair: 2, hairStyle: 4, female: true });
+  save.appearance = { skin: 1, hair: 2, hairStyle: 1 }; assert.deepEqual(sanitizeSave(save)!.appearance, { skin: 1, hair: 2, hairStyle: 1, female: false });
+});
+
 test('the simulation refuses to be cheated', () => {
   const b = new Bot('templar', 5), wolf = [...b.sim.enemies.values()].find((e) => e.type === 'wolf')!;
   b.sim.handle(b.id, { c: 'move', x: wolf.x, y: wolf.y, z: wolf.z, yaw: 0, g: true });
