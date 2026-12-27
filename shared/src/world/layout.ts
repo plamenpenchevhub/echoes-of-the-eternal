@@ -86,7 +86,7 @@ function buildStructures(): Structure[] {
 }
 
 const SOLID: Partial<Record<BuildingKind, 'box' | 'cyl'>> = {
-  inn: 'box', chapel: 'box', house: 'box', elder: 'box', stall: 'box', wall: 'box', palisade: 'box', cart: 'box', crates: 'box', mausoleum: 'box', grave: 'box',
+  inn: 'box', smithy: 'box', chapel: 'box', house: 'box', elder: 'box', stall: 'box', wall: 'box', palisade: 'box', cart: 'box', crates: 'box', mausoleum: 'box', grave: 'box',
   statue: 'cyl', well: 'cyl', tent: 'cyl', campfire: 'cyl', column: 'cyl', lamp: 'cyl', shrine: 'cyl',
 };
 
@@ -100,12 +100,9 @@ function structureColliders(list: Structure[]): Collider[] {
   };
   for (const s of list) {
     switch (s.kind) {
-      case 'smithy':
-        // Closed workshop at the back, open forge under a roof at the front.
-        part(s, 0, -s.d / 4, s.w / 2, s.d / 4, s.h);
-        part(s, -s.w / 2 + 0.3, s.d / 2 - 0.3, 0.3, 0.3, s.h); part(s, s.w / 2 - 0.3, s.d / 2 - 0.3, 0.3, 0.3, s.h);
-        part(s, 2.6, 1.6, 0.5, 0.8, 1); break;
-      case 'gate': case 'arch':
+      case 'gate':
+        part(s, -s.w / 2, 0, 1.5, s.d / 2, s.h); part(s, s.w / 2, 0, 1.5, s.d / 2, s.h); break;
+      case 'arch':
         part(s, -s.w / 2, 0, 1, s.d / 2, s.h); part(s, s.w / 2, 0, 1, s.d / 2, s.h); break;
       case 'watchtower':
         for (const a of [-1, 1]) for (const b of [-1, 1]) part(s, a * 1.3, b * 1.3, 0.2, 0.2, s.h);

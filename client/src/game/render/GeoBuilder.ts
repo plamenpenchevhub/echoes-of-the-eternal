@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mix, model, type Mesh, type Model, type Paint } from './models';
 
 export interface PartOpts {
   /** 0 = lit normally, 1 = shines with its own colour. */
@@ -13,20 +14,26 @@ export interface PartOpts {
   sway?: number;
   /** Light the part as if it faced the sky. Keeps thin grass from turning black. */
   up?: boolean;
+  /** Shade round shapes smoothly instead of showing every face. */
+  smooth?: boolean;
 }
+/** A ready-made model inside a merged mesh. The Lowest preset draws its light version instead. */
+export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number }
+/** Where one part starts and ends in a merged mesh. */
+export interface Part { from: number; to: number; smooth: boolean }
 type V3 = [number, number, number];
 const tmpC = new THREE.Color();
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
 
 /**
- * Collects simple primitives into one flat-shaded, vertex-coloured mesh.
- * Every model in the game is made with it, so a house or a character costs one draw call.
+ * Collects ready-made models and simple primitives into one vertex-coloured mesh,
+ * so a whole character or a street of houses costs one draw call.
  */
 export class GeoBuilder {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
   private glow: number[] = []; private bone: number[] = []; private sway: number[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
-  private seed = 1; private parts: number[] = [];
+  private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = [];
   defaults: PartOpts = {};
 
   private rand() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -40,11 +47,11 @@ export class GeoBuilder {
   pop() { this.stack.pop(); return this; }
 
   add(g: THREE.BufferGeometry, color: string | number, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], opts: PartOpts = {}) {
-    const o = { ...this.defaults, ...opts }; this.parts.push(this.pos.length / 3);
+    const o = { ...this.defaults, ...opts }, first = this.pos.length / 3;
     const src = g.index ? g.toNonIndexed() : g;
-    const at = src.getAttribute('position');
+    const at = src.getAttribute('position'), sn = o.smooth ? src.getAttribute('normal') : null; this.parts.push({ from: first, to: first + at.count, smooth: !!sn });
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(this.stack[this.stack.length - 1]);
-    src.computeBoundingBox();
+    src.computeBoundingBox(); const nm = new THREE.Matrix3().getNormalMatrix(m);
     const { min, max } = src.boundingBox!, h = max.y - min.y || 1;
     const shade = o.shade ?? 0.72, jitter = o.jitter ?? 0.06;
     tmpC.set(color);
@@ -55,13 +62,26 @@ export class GeoBuilder {
       N.subVectors(C, B).cross(new THREE.Vector3().subVectors(A, B)).normalize();
       const j = 1 + (this.rand() - 0.5) * 2 * jitter;
       [A, B, C].forEach((v, k) => {
-        this.pos.push(v.x, v.y, v.z); if (o.up) this.nor.push(0, 1, 0); else this.nor.push(N.x, N.y, N.z);
+        this.idx.push(this.pos.length / 3); this.pos.push(v.x, v.y, v.z); if (sn) N.fromBufferAttribute(sn, i + k).applyMatrix3(nm).normalize(); if (o.up) this.nor.push(0, 1, 0); else this.nor.push(N.x, N.y, N.z);
         const b = o.glow ? 1 : f[k] * j;
         this.col.push(tmpC.r * b, tmpC.g * b, tmpC.b * b);
         this.glow.push(o.glow ?? 0); this.bone.push(o.bone ?? 0); this.sway.push(o.sway ?? 0);
       });
     }
     g.dispose();
+    return this;
+  }
+
+  /** Adds a ready-made model. `bone` overrides the bones stored in it; `sway` bends it in the wind, more towards the top. */
+  model(name: string, paint: Paint = {}, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: number | V3 = 1, opts: { bone?: number; sway?: number } = {}) {
+    const m: Model = model(name), scale = typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s), base = this.pos.length / 3, colors = mix(m, paint), { full } = m;
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), scale).premultiply(this.stack[this.stack.length - 1]), nm = new THREE.Matrix3().getNormalMatrix(matrix);
+    for (let i = 0; i < full.count; i++) {
+      A.fromArray(full.pos, i * 3); const up = (A.y - m.min[1]) / (m.size[1] || 1); A.applyMatrix4(matrix); N.fromArray(full.nor, i * 3).applyMatrix3(nm).normalize(); const c = colors[full.pal[i]], b = c.glow ? 1 : full.shade[i];
+      this.pos.push(A.x, A.y, A.z); this.nor.push(N.x, N.y, N.z); this.col.push(c.color.r * b, c.color.g * b, c.color.b * b); this.glow.push(c.glow); this.bone.push(opts.bone ?? full.bone[i]); this.sway.push((opts.sway ?? 0) * up * up);
+    }
+    for (const i of full.idx) this.idx.push(base + i);
+    this.models.push({ mesh: m.lite, matrix, colors, bone: opts.bone, size: Math.max(...m.size) * matrix.getMaxScaleOnAxis() });
     return this;
   }
 
@@ -139,7 +159,8 @@ export class GeoBuilder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('glow', new THREE.Float32BufferAttribute(this.glow, 1));
-    g.userData.parts = this.parts;
+    g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
+    g.userData.parts = this.parts; g.userData.models = this.models;
     if (skinned) {
       const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
       for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }

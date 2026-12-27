@@ -19,7 +19,7 @@ export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
   let y = 0, z = 0, rate = 16;
   if (a.dead >= 0) {
     a.dead += dt; const k = clamp(a.dead / 0.7, 0, 1);
-    rig.apply({ hips: [-1.5 * k, 0, 0.15 * k], spine: [-0.12, 0.2, 0], head: [-0.2, 0.5 * k, 0], armL: [-0.5 * k, 0, 1.2 * k], armR: [-0.2, 0, -1.3 * k], foreL: [-0.4, 0, 0], legL: [0.1, 0, 0.18], legR: [-0.25 * k, 0, -0.15], shinR: [0.6 * k, 0, 0] }, 9, dt, [0, -0.78 * k, 0]);
+    rig.apply({ hips: [-1.5 * k, 0, 0.15 * k], spine: [-0.12, 0.2, 0], head: [-0.2, 0.5 * k, 0], armL: [-0.5 * k, 0, 1.2 * k], armR: [-0.2, 0, -1.3 * k], foreL: [-0.4, 0, 0], legL: [0.1, 0, 0.18], legR: [-0.25 * k, 0, -0.15], shinR: [0.6 * k, 0, 0] }, 9, dt, [0, -0.45 * k, 0]);
     return;
   }
   const run = smoothstep(0.3, 5, a.speed), sprint = smoothstep(5.5, 7.4, a.speed);
@@ -38,7 +38,7 @@ export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
     p.legL = [st * -0.3, 0, 0.05 + st * 0.05]; p.legR = [st * 0.25, 0, -0.05 - st * 0.05]; p.shinL = [st * 0.3, 0, 0]; p.shinR = [st * 0.25, 0, 0]; p.cape = [0.04 + Math.sin(t * 1.3) * 0.03, 0, 0];
     if (a.idleStyle === 'smith') { const k = (t * 0.9) % 1, u = k < 0.6 ? smoothstep(0, 0.6, k) : 1 - smoothstep(0.6, 0.72, k); p.armR = [-0.5 - u * 1.5, 0, -0.1]; p.foreR = [-0.9 + u * 0.2, 0, 0]; p.spine = [0.2 - u * 0.18, 0.15, 0]; }
   }
-  p.weapon = [a.speed > 0.2 ? 0.75 * run : 0.15 + (a.combat ? 0.6 : 0), 0, 0];
+  p.weapon = [a.speed > 0.2 ? 0.2 * run : 0.1 - (a.combat ? 0.35 : 0), a.combat && a.speed <= 0.2 ? -0.6 : 0, 0];
   if (a.airborne) { const up = clamp(a.vy / 8, -1, 1); p.legL = [-0.75 - up * 0.2, 0, 0.05]; p.shinL = [1.1, 0, 0]; p.legR = [0.15 - up * 0.25, 0, -0.05]; p.shinR = [0.6, 0, 0]; p.armL = [-0.5, 0, 0.75]; p.armR = [-0.5, 0, -0.75]; p.foreL = p.foreR = [-0.6, 0, 0]; p.spine = [0.12, 0, 0]; p.cape = [0.7 - up * 0.5, 0, 0]; }
   if (a.casting) { const w = Math.sin(t * 9) * 0.06; p.armL = [-1.55 + w, 0, 0.35]; p.armR = [-1.35 - w, 0, -0.3]; p.foreL = [-0.5, 0, 0]; p.foreR = [-0.6, 0, 0]; p.spine = [-0.08, 0, 0]; p.head = [0.05, 0, 0]; }
   p.tail = [Math.sin(t * 1.7) * 0.06 + run * 0.55, Math.sin(t * 2.3) * 0.16 + Math.sin(a.phase) * 0.12 * run, 0];
