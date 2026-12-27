@@ -31,7 +31,7 @@ transport it has, so solo and online play share all of their code.
 | Your Path on screen: window / ground effects / stones | `client/src/components/Path.tsx` / `client/src/game/combat/Zones.ts` / `client/src/game/world/Sacred.ts` |
 | Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |
 | Quests, inventory, character stats | `shared/src/sim`, numbers and texts in `shared/src/data` |
-| Interface | `client/src/components`, `client/src/stores`, `client/src/styles` |
+| Interface | `client/src/components`, `client/src/stores`, `client/src/styles`. `Hud.tsx` lays out five stacks, `ActionBar.tsx` and `Maps.tsx` hold their parts, `hooks.ts` has the shared frame loop |
 | Sound | `client/src/game/audio` |
 | Local saves / database | `client/src/game/persistence` / `server/src/database` |
 
@@ -49,6 +49,8 @@ transport it has, so solo and online play share all of their code.
 - **Building or tree:** `shared/src/world/layout.ts` places it and gives it a collider. `Buildings.ts` draws it.
 
 ## Performance
+
+Characters beyond about 16 m use a lighter model, and all enemies of one type share the same geometry (`Body` in `Rig.ts`). `useSteady` in `hooks.ts` keeps a part of the interface from redrawing when what it shows is unchanged.
 
 Trees, rocks and grass are instanced in patches. Buildings are merged into tiles. Each character is one mesh.
 The crypt is only drawn near the graveyard. Scenery between the camera and the player dissolves. The interface
