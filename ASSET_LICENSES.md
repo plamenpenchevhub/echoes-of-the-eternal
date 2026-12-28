@@ -26,7 +26,7 @@ The models were downloaded from the npm packages `@nice2dev/assets-3d-games` 1.1
 The three packs of people, clothes and weapons were downloaded from https://github.com/Dallolz/moorfall-assets, whose LICENSE.md records CC0 1.0 for all of them.
 `scripts/bake-models.mjs` slims them down, changes proportions and colours, and stores them together in `client/src/assets/models.json`.
 `scripts/bake-heroes.mjs` does the same for people, clothes and weapons (`heroes.json`), and gathers their paintings in one picture (`heroes.webp`), with the colours taken out so the game can dye every part.
-No other original textures are included.
+No other textures from these packs are included.
 
 The full font licence texts are installed at `node_modules/@fontsource/<font>/LICENSE`.
 
@@ -36,6 +36,8 @@ Source is this repository, and no attribution is needed. The code is under the M
 
 | Asset | Where | Intended use |
 | --- | --- | --- |
+| Painted surfaces (stone, rock, planks, plaster, shingles, bark, cloth, metal, grass, earth, cobbles, fallen leaves) and cut-out leaves, needles, grass, flowers and ivy | `scripts/paint-textures.py` paints `client/src/assets/surfaces.webp` and `leaves.webp` | Everything in the world |
+| Trees, bushes and boulders of the Low to High presets | `client/src/game/render/Foliage.ts` | The world |
 | Robes, capes, armour plates, shoulder armour, crowns, metal, fur and cloth patterns | `scripts/bake-heroes.mjs`, `client/src/game/characters/humanoid.ts` | Clothes and armour |
 | Animation, recolouring and the way models are put together | `client/src/game/characters`, `client/src/game/render` | Player, villagers, enemies |
 | Statue, market stalls, palisade, watchtowers, campfires, crypt gate, crypt halls, ferns, flowers, training dummy | `client/src/game/world`, `client/src/game/characters` | The world |

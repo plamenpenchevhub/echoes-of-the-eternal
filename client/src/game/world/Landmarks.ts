@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { KEEP_STAIR, makeRng, type LandmarkKind, type Structure } from '@echoes/shared';
-import { GeoBuilder } from '../render/GeoBuilder';
+import { boulder, GeoBuilder } from '../render/GeoBuilder';
 
 const C = { stone: '#8d8794', dark: '#625d6b', pale: '#b5aea6', timber: '#4a3429', plank: '#7a5a42', char: '#2b2427', bone: '#d9d0ba', boneDark: '#a99f8a', moss: '#4f7a44', gold: '#d9a94a', star: '#b48cff', bark: '#5d4a3f', iron: '#3a3742' };
 const TAU = Math.PI * 2;
@@ -16,7 +16,7 @@ function brokenWall(b: GeoBuilder, w: number, h: number, d: number, seed: number
     b.box(bw * (0.5 + rng() * 0.4), 0.55, d * 0.96, C.dark, [x + (rng() - 0.5) * 0.4, top + 0.2, 0], [0, (rng() - 0.5) * 0.2, 0]);
   }
   for (let y = 1.2; y < h * 0.7; y += 1.9) b.box(w * 0.98, 0.14, d + 0.1, C.dark, [0, y, 0]);
-  for (let i = 0; i < 4; i++) b.add(GeoBuilder.wobble(new THREE.IcosahedronGeometry(0.3 + rng() * 0.4, 0), 0.12), i % 2 ? color : C.dark, [(rng() - 0.5) * w, 0.1, d / 2 + 0.3 + rng() * 1.4]);
+  for (let i = 0; i < 4; i++) b.rock(0.6 + rng() * 0.8, i % 2 ? color : C.dark, [(rng() - 0.5) * w, 0.1, d / 2 + 0.3 + rng() * 1.4], seed + i);
 }
 /** The pointed end of a roof, standing on a wall. */
 function gable(b: GeoBuilder, w: number, h: number, d: number, color: string, y: number) {
@@ -26,7 +26,7 @@ function gable(b: GeoBuilder, w: number, h: number, d: number, color: string, y:
 /** A root or bough through a line of points, thinner towards its end. */
 function limb(b: GeoBuilder, pts: [number, number, number][], r0: number, r1: number, color: string) {
   const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), e = new THREE.Euler(), n = pts.length - 1;
-  for (let i = 0; i < n; i++) { const a = new THREE.Vector3(...pts[i]), c = new THREE.Vector3(...pts[i + 1]), l = a.distanceTo(c), ra = r0 + (r1 - r0) * (i / n), rb = r0 + (r1 - r0) * ((i + 1) / n), m = a.clone().add(c).multiplyScalar(0.5); e.setFromQuaternion(q.setFromUnitVectors(up, c.sub(a).normalize())); b.cyl(rb, ra, l * 1.08, color, [m.x, m.y, m.z], [e.x, e.y, e.z], undefined, 7); }
+  for (let i = 0; i < n; i++) { const a = new THREE.Vector3(...pts[i]), c = new THREE.Vector3(...pts[i + 1]), l = a.distanceTo(c), ra = r0 + (r1 - r0) * (i / n), rb = r0 + (r1 - r0) * ((i + 1) / n), m = a.clone().add(c).multiplyScalar(0.5); e.setFromQuaternion(q.setFromUnitVectors(up, c.sub(a).normalize())); b.cyl(rb, ra, l * 1.08, color, [m.x, m.y, m.z], [e.x, e.y, e.z], { surface: 'bark' }, 7); }
 }
 /** A robed stone figure of any size, facing +z. */
 function robed(b: GeoBuilder, h: number, color: string, eyes?: string) {
@@ -35,6 +35,12 @@ function robed(b: GeoBuilder, h: number, color: string, eyes?: string) {
   for (let i = -2; i <= 2; i++) b.box(0.18 * k, 5.8 * k, 0.2 * k, C.dark, [i * 0.55 * k, 3 * k, 1.12 * k], [-0.07, 0, 0]);
   b.ball(0.85 * k, C.dark, [0, 9.1 * k, 0.12 * k], [0.8, 1.05, 0.85]); b.cone(1.15 * k, 2.3 * k, color, [0, 9.4 * k, -0.2 * k], [-0.18, 0, 0], undefined, 7);
   for (const x of [-1, 1]) { b.taper(0.95 * k, 0.95 * k, 0.75 * k, 0.75 * k, 3 * k, color, [x * 1.5 * k, 6.7 * k, 0.55 * k], [0.55, 0, -x * 0.18]); if (eyes) b.ball(0.12 * k, eyes, [x * 0.26 * k, 9.2 * k, 0.86 * k], [1.4, 0.7, 0.6], { glow: 1.8 }, 0); }
+}
+
+/** The trunk of the Heartwood tree, ridged and twisted. */
+function oldTrunk() {
+  const g = new THREE.CylinderGeometry(1.15, 2.9, 10.5, 40, 14), a = g.getAttribute('position'); for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i), t = Math.atan2(z, x) + y * 0.12, foot = Math.max(0, -y / 5.25), k = 1 + Math.sin(t * 5) * (0.05 + foot * 0.12) + Math.sin(t * 9 + 1) * 0.035 + Math.sin(y * 1.3) * 0.03; a.setX(i, x * k); a.setZ(i, z * k); }
+  g.computeVertexNormals(); return g;
 }
 
 /** The far places. Local +z is the front. Moving parts are in `Wilds.ts`. */
@@ -93,8 +99,8 @@ export const LANDMARKS: Record<LandmarkKind, Maker> = {
   },
   bigskull: (b) => { b.model('skull', {}, [0, -0.7, 0], [0.12, 0, 0.05], 7); for (const x of [-1, 1]) { b.cone(0.45, 3.4, C.bone, [x * 1.6, 0.3, 3.4], [2.7, 0, x * 0.2], undefined, 6); for (let i = 0; i < 4; i++) b.cyl(0.42 - i * 0.09, 0.52 - i * 0.09, 1.7, C.boneDark, [x * (2.9 + i * 0.95), 4.4 + i * 0.75, -0.4 - i * 0.3], [0, 0, -x * (1.25 - i * 0.25)], undefined, 6); } for (let i = 0; i < 6; i++) b.ball(0.6, C.boneDark, [0, 0.2, -4 - i * 1.3], [1.3, 1, 0.8], undefined, 0); },
   heartwood: (b, s) => {
-    b.model('tree.oak2', { leaf: '#d8952f', bark: C.bark }, [0, 2.4, 0], [0, 0, 0], [4.6, 4.2, 4.6]); b.model('tree.oak2', { leaf: '#b9612c', bark: C.bark }, [0.6, 5.5, -0.8], [0, 2.1, 0], [3.4, 3.9, 3.4]);
-    b.add(GeoBuilder.wobble(new THREE.CylinderGeometry(1.15, 2.9, 10.5, 14, 5), 0.28), C.bark, [0, 4.6, 0], undefined, { smooth: false, shade: 0.6 });
+    b.model('tree.oak2', { leaf: '#d8952f', bark: C.bark }, [0, 2.4, 0], [0, 0, 0], [4.6, 4.2, 4.6], { lite: true }); b.model('tree.oak2', { leaf: '#b9612c', bark: C.bark }, [0.6, 5.5, -0.8], [0, 2.1, 0], [3.4, 3.9, 3.4], { lite: true });
+    b.add(oldTrunk(), C.bark, [0, 4.6, 0], undefined, { smooth: true, shade: 0.6, surface: 'bark' });
     for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.5; limb(b, [[0, 8, 0], [Math.sin(a) * 1.9, 10.4, Math.cos(a) * 1.9], [Math.sin(a) * 4.4, 12.4 + (i % 2), Math.cos(a) * 4.4]], 0.8, 0.3, C.bark); }
     for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.35, l = 1 + (i % 3) * 0.22, w = ((i * 5) % 7) / 7 - 0.5; b.push(0, 0, 0, a); limb(b, [[0, 2.6, 1.7], [w * 0.4, 1.1, 3], [w, 0.35, 4.2 * l], [w * 2.6, 0.1, 5.6 * l], [w * 4, -0.5, 7 * l]], 1.05, 0.16, i % 2 ? C.bark : '#6a5548'); b.ball(0.5, C.moss, [w * 0.3, 1.9, 2.75], [1.1, 0.4, 1.5], undefined, 0); b.pop(); }
     b.arch(2, 3.4, '#140f12', [0, 0.1, 2.72], [-0.13, 0, 0], undefined, 0.2); b.arch(1.3, 2.4, '#ffbf5a', [0, 0.1, 2.9], [-0.13, 0, 0], { glow: 0.8 }, 0.05);
@@ -103,7 +109,7 @@ export const LANDMARKS: Record<LandmarkKind, Maker> = {
     void s;
   },
   menhir: (b, s) => { const l = ((s.seed % 7) / 7 - 0.5) * 0.24; b.push(0, 0, 0, 0, 1, l * 0.6, l); b.taper(s.w, s.d, s.w * 0.66, s.d * 0.7, s.h + 0.4, '#837e8e', [0, s.h / 2 - 0.2, 0], undefined, { jitter: 0.1 }); b.ball(0.4, C.moss, [s.w * 0.3, 0.1, s.d * 0.5], [1.2, 0.5, 1], undefined, 0); if (s.seed % 2) { b.ring(0.24, 0.035, '#8fd8ff', [0, s.h * 0.6, s.d * 0.43], [-0.05, 0, 0], { glow: 0.8 }, 10); b.box(0.05, 0.5, 0.05, '#8fd8ff', [0, s.h * 0.36, s.d * 0.46], undefined, { glow: 0.8 }); } b.pop(); },
-  meteor: (b) => { b.add(GeoBuilder.wobble(new THREE.IcosahedronGeometry(2.5, 1), 0.32, 4), '#2c2838', [0, 0.9, 0], [0.4, 0.3, 0.2], { jitter: 0.16 }); for (let i = 0; i < 9; i++) { const a = i * 0.72, y = 0.5 + (i % 4) * 0.75; b.box(0.13, 1.5, 0.13, C.star, [Math.sin(a) * 2.35 * Math.cos((y - 0.9) * 0.36), y, Math.cos(a) * 2.35 * Math.cos((y - 0.9) * 0.36)], [0.3 + (i % 3) * 0.4, a, (i % 2 ? 1 : -1) * 0.7], { glow: 1.8 }); } b.add(new THREE.OctahedronGeometry(0.75).scale(0.7, 2.6, 0.7), '#d6c2ff', [0.3, 3.7, 0], [0.1, 0, -0.15], { glow: 1.4 }); b.cyl(4.6, 5, 0.12, '#3a3244', [0, 0, 0], undefined, undefined, 12); },
+  meteor: (b) => { b.rock(5, '#3a3448', [0, 0.9, 0], 4, [0.4, 0.3, 0.2]); for (let i = 0; i < 9; i++) { const a = i * 0.72, y = 0.5 + (i % 4) * 0.75; b.box(0.13, 1.5, 0.13, C.star, [Math.sin(a) * 2.35 * Math.cos((y - 0.9) * 0.36), y, Math.cos(a) * 2.35 * Math.cos((y - 0.9) * 0.36)], [0.3 + (i % 3) * 0.4, a, (i % 2 ? 1 : -1) * 0.7], { glow: 1.8 }); } b.add(new THREE.OctahedronGeometry(0.75).scale(0.7, 2.6, 0.7), '#d6c2ff', [0.3, 3.7, 0], [0.1, 0, -0.15], { glow: 1.4 }); b.cyl(4.6, 5, 0.12, '#3a3244', [0, 0, 0], undefined, undefined, 12); },
   crystal: (b, s) => { const r = makeRng(s.seed); for (let i = 0; i < 4; i++) { const k = i ? 0.35 + r() * 0.35 : 1, a = r() * TAU, d = i ? s.w * 1.1 : 0, h = s.h * k; b.add(new THREE.OctahedronGeometry(s.w * 0.55 * Math.sqrt(k)).scale(0.75, h / (s.w * 0.9), 0.75), i % 2 ? '#8a62e0' : '#a98af0', [Math.sin(a) * d, h * 0.35, Math.cos(a) * d], [Math.cos(a) * 0.4 * (i ? 1 : 0.3), r() * 3, -Math.sin(a) * 0.4 * (i ? 1 : 0.3)], { glow: 0.75 }); } },
   kinghead: (b) => {
     const m = '#a29aa8', d = '#6f6877'; b.push(0, 0.9, 0, 0, 1, -0.35, 0.5);
@@ -139,9 +145,9 @@ export const LANDMARKS: Record<LandmarkKind, Maker> = {
   },
   sunkchapel: (b, s) => { b.push(0, -2.4, 0, 0, 1, 0.13, 0.1); b.model('chapel', { roof: '#3c4a4a', plaster: '#7f8a7c', stone: '#5f6a62', wood: '#3a3530', timber: '#4a4438', window: ['#6affb0', 0.7] }, [0, 0, 0], [0, 0, 0], [s.w / 0.92, 11, s.d / 1.08]); b.pop(); for (let i = 0; i < 6; i++) b.ball(0.8, C.moss, [Math.sin(i * 1.05) * s.w * 0.55, 0.3, Math.cos(i * 1.05) * s.d * 0.55], [1.2, 0.5, 1], undefined, 0); },
   crag: (b, s) => { b.model(s.seed % 2 ? 'rock.k' : 'rock.a', { stone: '#746e84' }, [0, -s.w * 0.4, 0], [0, 0, 0], s.w * (s.seed % 2 ? 0.75 : 1.9)); },
-  log: (b, s) => { b.cyl(s.d * 0.42, s.d * 0.5, s.w, C.bark, [0, s.d * 0.36, 0], [0, 0, Math.PI / 2 + 0.03], undefined, 8); b.cyl(s.d * 0.34, s.d * 0.34, 0.06, '#b58e62', [s.w / 2, s.d * 0.38, 0], [0, 0, Math.PI / 2], undefined, 8); b.cyl(0.08, 0.14, 1, C.bark, [-s.w * 0.2, s.d * 0.8, 0.2], [0.5, 0, 0.3], undefined, 5); b.ball(0.45, C.moss, [0.3, s.d * 0.75, 0], [2, 0.35, 0.8], undefined, 0); for (let i = 0; i < 3; i++) b.cone(0.16, 0.12, '#ffae7a', [-0.6 + i * 0.3, s.d * 0.55, s.d * 0.46], [0.4, 0, 0], { glow: 0.2 }, 6); },
-  stump: (b, s) => { b.cyl(0.55, 0.75, 0.8, C.bark, [0, 0.3, 0], undefined, { jitter: 0.1 }, 9); b.cyl(0.5, 0.5, 0.05, '#c09a6c', [0, 0.72, 0], undefined, undefined, 9); for (let i = 0; i < 4; i++) b.cyl(0.08, 0.2, 1, C.bark, [Math.sin(i * 1.6 + 0.4) * 0.8, 0.05, Math.cos(i * 1.6 + 0.4) * 0.8], [Math.cos(i * 1.6 + 0.4) * 1.3, 0, -Math.sin(i * 1.6 + 0.4) * 1.3], undefined, 5); if (s.seed % 2) { b.box(0.06, 0.9, 0.06, C.plank, [0.15, 1.1, 0], [0, 0, -0.5]); b.box(0.3, 0.22, 0.05, '#8f97a3', [-0.03, 0.78, 0], [0, 0, -0.5]); } },
-  cairn: (b, s) => { const r = makeRng(s.seed); for (let i = 0; i < 5; i++) b.add(GeoBuilder.wobble(new THREE.IcosahedronGeometry(0.55 - i * 0.08, 1).scale(1.2, 0.5, 1), 0.05, i), i % 2 ? '#8a8494' : '#77718a', [(r() - 0.5) * 0.14, 0.12 + i * 0.34, (r() - 0.5) * 0.14], [0, r() * 6, 0]); b.box(0.5, 0.05, 0.02, '#a8404a', [0.2, 1.5, 0], [0, 0.4, -0.5]); },
+  log: (b, s) => { b.cyl(s.d * 0.42, s.d * 0.5, s.w, C.bark, [0, s.d * 0.36, 0], [0, 0, Math.PI / 2 + 0.03], { surface: 'bark' }, 8); b.cyl(s.d * 0.34, s.d * 0.34, 0.06, '#b58e62', [s.w / 2, s.d * 0.38, 0], [0, 0, Math.PI / 2], undefined, 8); b.cyl(0.08, 0.14, 1, C.bark, [-s.w * 0.2, s.d * 0.8, 0.2], [0.5, 0, 0.3], undefined, 5); b.ball(0.45, C.moss, [0.3, s.d * 0.75, 0], [2, 0.35, 0.8], undefined, 0); for (let i = 0; i < 3; i++) b.cone(0.16, 0.12, '#ffae7a', [-0.6 + i * 0.3, s.d * 0.55, s.d * 0.46], [0.4, 0, 0], { glow: 0.2 }, 6); },
+  stump: (b, s) => { b.cyl(0.55, 0.75, 0.8, C.bark, [0, 0.3, 0], undefined, { surface: 'bark' }, 9); b.cyl(0.5, 0.5, 0.05, '#c09a6c', [0, 0.72, 0], undefined, undefined, 9); for (let i = 0; i < 4; i++) b.cyl(0.08, 0.2, 1, C.bark, [Math.sin(i * 1.6 + 0.4) * 0.8, 0.05, Math.cos(i * 1.6 + 0.4) * 0.8], [Math.cos(i * 1.6 + 0.4) * 1.3, 0, -Math.sin(i * 1.6 + 0.4) * 1.3], undefined, 5); if (s.seed % 2) { b.box(0.06, 0.9, 0.06, C.plank, [0.15, 1.1, 0], [0, 0, -0.5]); b.box(0.3, 0.22, 0.05, '#8f97a3', [-0.03, 0.78, 0], [0, 0, -0.5]); } },
+  cairn: (b, s) => { const r = makeRng(s.seed); for (let i = 0; i < 5; i++) b.add(boulder(s.seed + i, 0.58 - i * 0.08, 4, 0.55), i % 2 ? '#8a8494' : '#77718a', [(r() - 0.5) * 0.14, 0.12 + i * 0.34, (r() - 0.5) * 0.14], [0, r() * 6, 0], { smooth: true, surface: 'rock' }); b.box(0.5, 0.05, 0.02, '#a8404a', [0.2, 1.5, 0], [0, 0.4, -0.5]); },
   oldwall: (b, s) => { brokenWall(b, s.w, s.h, s.d * 0.7, s.seed, '#847d8c'); },
   waystone: (b) => { b.cyl(1.7, 1.9, 0.3, '#5f5a70', [0, 0.03, 0], undefined, undefined, 8); b.taper(0.95, 0.62, 0.62, 0.42, 2.7, '#8b859b', [0, 1.4, 0], undefined, { jitter: 0.05 }); b.taper(0.62, 0.42, 0.2, 0.2, 0.45, '#9a94aa', [0, 2.95, 0]); for (const z of [-1, 1]) for (let i = 0; i < 4; i++) b.box(0.28 - (i % 2) * 0.12, 0.06, 0.04, '#7fe0ff', [(i % 2) * 0.06, 0.8 + i * 0.3, z * (0.29 - i * 0.012)], [0, 0, (i % 2) * 0.7], { glow: 0.9 }); },
   signpost: (b) => { b.box(0.17, 3.2, 0.17, C.timber, [0, 1.45, 0], [0.02, 0.3, 0.02]); b.cone(0.17, 0.25, C.timber, [0, 3.15, 0], [0, 0.78, 0], undefined, 4); for (let i = 0; i < 4; i++) b.ball(0.24, C.dark, [Math.sin(i * 1.57) * 0.28, 0.05, Math.cos(i * 1.57) * 0.28], undefined, undefined, 0); },

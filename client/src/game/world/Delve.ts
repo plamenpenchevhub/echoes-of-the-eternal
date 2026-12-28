@@ -58,6 +58,7 @@ export class Delve {
 /** Builds everything that does not change while the player is in the room. */
 function roomGeometry(r: DelveRoom, id: ThemeId, kind: RoomKind, seed: number, light: (x: number, y: number, z: number, power: number) => void) {
   const b = new GeoBuilder(), rng = makeRng(seed + 5), t = THEMES[id], any = (l: string[]) => l[Math.floor(rng() * l.length)], mid = F + TALL / 2;
+  b.sharp = true;
   for (const f of r.floors) { for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.box(1.94, 0.3, 1.94, any(t.floor), [f.x + dx, F - 0.15 + rng() * 0.02, f.z + dz], undefined, { shade: 1, jitter: 0.05 }); b.box(4, 0.3, 4, t.dark, [f.x, F - 0.24, f.z], undefined, { shade: 1 }); b.box(4, 0.4, 4, t.dark, [f.x, DELVE_CEIL + 0.2, f.z], undefined, { shade: 1 }); }
   const gates = r.doors, blocked = (x: number, z: number, pad: number) => gates.some((d) => Math.hypot(d.x - x, d.z - z) < pad) || (Math.abs(r.start.x - x) < 1.8 && z > r.start.z); // Nothing hangs where the camera starts.
   // `u` runs along the wall, `out` comes away from it.

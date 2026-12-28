@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { heroPainting } from './models';
+import { leaves, SURFACE_GLSL, surfaces } from './surfaces';
 
 /** Uniforms shared by every material, updated once per frame. */
 export const shared = { uTime: { value: 0 }, uNight: { value: 0 }, /** Distance from camera to player, so scenery between them can thin out. */ uReach: { value: 0 } };
@@ -28,15 +29,16 @@ export const MAX_BONES = 16;
 interface Extra { sway?: boolean; character?: boolean }
 export interface CharacterMaterial extends THREE.MeshLambertMaterial { uFlash: { value: THREE.Color }; uDissolve: { value: number }; uBones: { value: Float32Array | null } }
 
-/** Flat Lambert material that also reads the `glow` attribute, bends in the wind, and gives characters a rim light. */
+/** Lambert material that also reads the `glow` attribute and the hand-painted surfaces, bends in the wind, and gives characters a rim light. */
 function extend(m: THREE.MeshLambertMaterial, e: Extra) {
   const bones = { value: null as Float32Array | null }, flash = { value: new THREE.Color(0, 0, 0) }, dissolve = { value: 0 };
   Object.assign(m, { uBones: bones, uFlash: flash, uDissolve: dissolve });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uReach: shared.uReach, uTime: shared.uTime, uNight: shared.uNight, uFlash: flash, uDissolve: dissolve, uBones: bones });
+    const painted = !e.character && !lighting.plain;
+    Object.assign(s.uniforms, { uReach: shared.uReach, uTime: shared.uTime, uNight: shared.uNight, uFlash: flash, uDissolve: dissolve, uBones: bones, uSurfaces: { value: surfaces } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute float glow; varying float vGlow; varying vec3 vObj; uniform float uTime;${e.sway ? ' attribute float sway;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = glow; vObj = position;${e.sway ? `
+      .replace('#include <common>', `#include <common>\nattribute float glow; varying float vGlow; varying vec3 vObj; uniform float uTime;${e.sway ? ' attribute float sway;' : ''}${painted ? ' attribute vec3 place; attribute vec4 face; varying vec3 vPlace; varying vec3 vFace; flat varying int vSurface;' : ''}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = glow; vObj = position;${painted ? ' vPlace = place; vFace = face.xyz; vSurface = int(face.w + 0.5);' : ''}${e.sway ? `
         #ifdef USE_INSTANCING
           vec2 wp = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
         #else
@@ -45,7 +47,7 @@ function extend(m: THREE.MeshLambertMaterial, e: Extra) {
         float gust = sin(uTime * 0.9 + wp.x * 0.08 + wp.y * 0.05) * 0.6 + sin(uTime * 2.3 + wp.x * 0.7 + position.y) * 0.25;
         transformed.x += gust * sway; transformed.z += gust * sway * 0.6;` : ''}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec3 vObj; uniform float uNight; uniform vec3 uFlash; uniform float uDissolve; uniform float uReach;
+      .replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec3 vObj; uniform float uNight; uniform vec3 uFlash; uniform float uDissolve; uniform float uReach;${painted ? `\nvarying vec3 vPlace; varying vec3 vFace; flat varying int vSurface;\n${lighting.perVertex ? '#define ONE_SAMPLE' : ''}\n${SURFACE_GLSL}` : ''}
         float hash31(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }`)
       .replace('#include <clipping_planes_fragment>', e.character || lighting.plain ? '#include <clipping_planes_fragment>' : `#include <clipping_planes_fragment>
         { float near = smoothstep(uReach - 1.6, uReach - 2.4, vViewPosition.z), rr = mix(0.5, 1.7, clamp(vViewPosition.z / max(uReach, 0.1), 0.0, 1.0)), hole = near * smoothstep(rr, rr * 0.6, length(vViewPosition.xy));
@@ -54,8 +56,14 @@ ${e.sway ? `
           float over = dot(vec3(-vViewPosition.xy, uReach - vViewPosition.z), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wide = mix(2.4, 5.0, clamp(vViewPosition.z / max(uReach, 0.1), 0.0, 1.0)); hole = max(hole, 1.1 * near * smoothstep(0.1, 0.9, over) * smoothstep(wide, wide * 0.6, length(vViewPosition.xy)));` : ''}
           if (hole > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hole * 0.94) discard; }`)
       .replace('#include <normal_fragment_begin>', e.sway ? THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0') : '#include <normal_fragment_begin>')
-      .replace('#include <map_fragment>', e.character ? '#ifdef USE_MAP\ndiffuseColor.rgb *= texture2D(map, vMapUv).rgb * 2.0;\n#endif' : '#include <map_fragment>')
+      .replace('#include <map_fragment>', e.character ? '#ifdef USE_MAP\ndiffuseColor.rgb *= texture2D(map, vMapUv).rgb * 2.0;\n#endif' : e.sway ? `#ifdef USE_MAP
+        // Leaves are cut out of a picture. Smaller copies of it lose their thin parts, so those get a little back.
+        vec4 leaf = texture2D(map, vMapUv); vec2 size = max(fwidth(vMapUv) * vec2(2048.0, 1024.0), vec2(1.0)); leaf.a *= 1.0 + 0.22 * log2(max(size.x, size.y)); diffuseColor.rgb *= leaf.rgb * 2.0; diffuseColor.a = ${painted ? 'vSurface > 0 ? 1.0 : ' : ''}min(leaf.a, 1.0);
+        #endif` : '#include <map_fragment>')
+      .replace('#include <color_fragment>', painted ? '#include <color_fragment>\ndiffuseColor.rgb *= surfaceAt(vPlace, vFace, vSurface);' : '#include <color_fragment>')
       .replace('#include <emissivemap_fragment>', `
+        ${e.sway ? `// Daylight that shines through the leaves, so crowns are never black from below
+        ${lighting.plain ? '' : 'if (vSurface == 0) totalEmissiveRadiance += diffuseColor.rgb * vec3(0.24, 0.25, 0.13) * (1.0 - uNight * 0.75);'}` : ''}
         totalEmissiveRadiance += ${e.character ? 'diffuseColor' : 'vColor'}.rgb * max(vGlow, 0.0) * (0.75 + uNight * 0.75);
         ${e.character ? `${lighting.plain ? '' : `
         // Armour: a painted reflection of the sky, and one bright glint
@@ -79,7 +87,7 @@ ${e.sway ? `
 }
 
 /** Lets go of the graphics memory these materials hold in a world that closes. They work again in the next one. */
-export function releaseMaterials() { worldMaterial.dispose(); foliageMaterial.dispose(); heroPainting.dispose(); }
+export function releaseMaterials() { worldMaterial.dispose(); foliageMaterial.dispose(); heroPainting.dispose(); surfaces.dispose(); leaves.dispose(); }
 export const worldMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true }), {});
-export const foliageMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { sway: true });
+export const foliageMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: leaves, alphaTest: 0.45, alphaToCoverage: true }), { sway: true });
 export const characterMaterial = () => extend(new THREE.MeshLambertMaterial({ vertexColors: true, map: heroPainting }), { character: true }) as CharacterMaterial;

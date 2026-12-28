@@ -44,7 +44,7 @@ const blend = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(n
 function weapon(b: GeoBuilder, l: Look) {
   const [x, y, z] = bonesOf(l)[B.weapon].at, o = { bone: B.weapon }, c = l.weaponColor, a = l.weaponAccent, g = l.weaponGlow ?? 0;
   // Weapons point forward (+z) from the hand while the arm hangs down.
-  b.push(x, y, z, 0, 1, Math.PI / 2 - 0.25);
+  b.push(x, y, z, 0, 1.14, Math.PI / 2 - 0.25);
   const metal: Paint = { edge: g ? [blend(c, '#ffffff', 0.25), 0.45 * g] : [blend(c, '#ffffff', 0.25), -1], blade: g ? [c, 0.2 * g] : [c, -1], guard: [a, -1], grip: '#4a3022', wood: '#7a5234', string: '#d8d2c4' };
   if (l.weapon === 'sword') b.model('w.claymore', metal, [0, 0, 0], [0, 0, 0], [0.72, 0.74, 0.72], o);
   else if (l.weapon === 'greatsword') b.model('w.claymore', metal, [0, 0, 0], [0, 0, 0], [1.15, 1.06, 1], o);
@@ -103,7 +103,7 @@ function head(b: GeoBuilder, l: Look, paint: Paint) {
 function pauldrons(b: GeoBuilder, l: Look) {
   const c = l.shoulders!, [ax, ay, az] = bonesOf(l)[B.armL].at, k = l.female ? 0.86 : 1;
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    const o = { bone: B['arm' + side], smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.92, 0, -s * 0.32);
+    const o = { bone: B['arm' + side], smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 1.14, 0, -s * 0.32);
     // Three plates like roof tiles, the top one largest, each with a rolled rim
     for (const [i, [r, y, x]] of ([[0.128, -0.075, 0.034], [0.137, -0.03, 0.024], [0.15, 0.022, 0]] as const).entries()) {
       b.add(new THREE.SphereGeometry(r, 22, 9, 0, Math.PI * 2, 0, 1.5).scale(1, 0.72, 1.08), c.color, [s * x, y, 0], undefined, { ...o, shade: 0.6 });
@@ -180,7 +180,7 @@ export function humanoidGeometry(l: Look): GeoBuilder {
     else if (kind === 'lantern') { b.cyl(0.008, 0.008, 0.16, '#2a2a30', [x, y - 0.08, z + 0.02], undefined, s, 6); b.cyl(0.05, 0.05, 0.025, color, [x, y - 0.17, z + 0.02], undefined, s, 8); b.cone(0.05, 0.05, color, [x, y - 0.13, z + 0.02], undefined, s, 8); b.ball(0.042, accent, [x, y - 0.235, z + 0.02], [1, 1.25, 1], { ...s, glow: 2 }, 1); b.cyl(0.052, 0.052, 0.025, color, [x, y - 0.3, z + 0.02], undefined, s, 8); for (let i = 0; i < 4; i++) b.cyl(0.006, 0.006, 0.13, color, [x + Math.sin(i * 1.57) * 0.046, y - 0.235, z + 0.02 + Math.cos(i * 1.57) * 0.046], undefined, s, 5); }
     else if (kind === 'charm') { b.cyl(0.006, 0.006, 0.14, '#5a4030', [x, y - 0.07, z + 0.02], undefined, s, 5); b.ball(0.055, color, [x, y - 0.19, z + 0.02], [1, 1.15, 0.7], s, 1); b.ball(0.022, accent, [x, y - 0.19, z + 0.055], [1, 1, 0.6], { ...s, glow: 1.6 }, 1); for (const i of [-1, 1]) b.cone(0.016, 0.12, accent, [x + i * 0.035, y - 0.28, z + 0.02], [Math.PI, 0, i * 0.25], s, 5); }
     else if (kind === 'tome') b.model('tome', { c12: color, c51: accent, c31: [accent, 0.8] }, [x + 0.03, y - 0.03, z + 0.05], [0, Math.PI / 2, 0], 0.62, s);
-    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.045, y + 0.08, z + 0.04], [0, 0.85, 0], [0.92, 0.92, 0.6], s);
+    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.045, y + 0.08, z + 0.04], [0, 0.85, 0], [1.06, 1.06, 0.72], s);
   }
   return b;
 }

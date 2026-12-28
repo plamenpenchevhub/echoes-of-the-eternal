@@ -4,6 +4,9 @@ import type { Particles } from '../combat/Particles';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
 
+/** Animals are painted with soft strokes instead of wood or stone. */
+const fur = () => { const b = new GeoBuilder(); b.defaults = { surface: 'plain' }; return b; };
+
 /** Where deer graze, and how many. */
 const HERDS = [[-46, 88, 4], [70, 24, 4], [44, 112, 3], [-122, 74, 3]] as const;
 const RABBITS = [[-18, 82], [30, 76], [52, 42], [-46, 28], [76, 118], [-84, 104], [24, 6], [-28, -26]] as const;
@@ -30,7 +33,7 @@ export class Wildlife {
     for (const h of RABBITS) for (let i = 0; i < 2; i++) this.rabbits.push(beast(h, 0.85 + rng() * 0.3, 7));
     FLOCKS.forEach(([x, z], flock) => { for (let i = 0; i < ROOST; i++) { const [a, b] = near(x, z, 3.4); this.crows.push({ x: a, z: b, y: heightAt(a, b), yaw: rng() * TAU, flock, turn: rng() * TAU }); } });
     const many = (g: THREE.BufferGeometry, n: number, mat: THREE.Material = worldMaterial) => { const m = new THREE.InstancedMesh(g, mat, n); m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return m; };
-    this.bodies = many(deer(), this.deer.length); this.bodies.castShadow = true; this.legs = many(new GeoBuilder().taper(0.1, 0.12, 0.17, 0.2, 0.42, '#7d5a40', [0, -0.18, 0]).taper(0.07, 0.07, 0.08, 0.08, 0.46, '#4a3628', [0, -0.58, 0]).build(), this.deer.length * 4);
+    this.bodies = many(deer(), this.deer.length); this.bodies.castShadow = true; this.legs = many(fur().taper(0.1, 0.12, 0.17, 0.2, 0.42, '#7d5a40', [0, -0.18, 0]).taper(0.07, 0.07, 0.08, 0.08, 0.46, '#4a3628', [0, -0.58, 0]).build(), this.deer.length * 4);
     this.hares = many(rabbit(), this.rabbits.length); this.sitting = many(crow(), this.crows.length);
     const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0, 0, -0.3, 0.6, 0.3, -0.12, 0, 0, 0.3, -0.6, 0.3, -0.12, 0, 0, -0.3], 3)); this.flying = many(wing, this.crows.length, new THREE.MeshBasicMaterial({ color: '#1d1826', side: THREE.DoubleSide }));
   }
@@ -75,17 +78,17 @@ export class Wildlife {
 }
 
 function deer() {
-  const b = new GeoBuilder(), c = '#8d6647', d = '#6d4c35', w = '#d9c7ad';
+  const b = fur(), c = '#8d6647', d = '#6d4c35', w = '#d9c7ad';
   b.taper(0.34, 0.92, 0.42, 1.02, 0.44, c, [0, 0.14, 0], undefined, { shade: 0.72 }); b.taper(0.3, 0.34, 0.24, 0.26, 0.3, c, [0, 0.1, 0.5]); b.ball(0.12, w, [0, 0.24, -0.54], [0.8, 1.1, 0.6], undefined, 0);
   b.cyl(0.1, 0.17, 0.66, c, [0, 0.5, 0.62], [0.55, 0, 0], undefined, 6); b.taper(0.16, 0.2, 0.2, 0.24, 0.24, c, [0, 0.84, 0.82]); b.taper(0.12, 0.13, 0.15, 0.17, 0.2, d, [0, 0.78, 0.97], [1.35, 0, 0]);
   for (const x of [-1, 1]) { b.cone(0.06, 0.2, d, [x * 0.16, 0.94, 0.74], [-0.2, 0, -x * 1.1], undefined, 4); b.cyl(0.015, 0.024, 0.46, w, [x * 0.13, 1.14, 0.7], [-0.3, 0, -x * 0.4], undefined, 4); b.cyl(0.012, 0.018, 0.26, w, [x * 0.24, 1.22, 0.74], [0.6, 0, -x * 0.5], undefined, 4); b.cyl(0.01, 0.016, 0.24, w, [x * 0.2, 1.36, 0.6], [-0.9, 0, -x * 0.2], undefined, 4); b.ball(0.025, '#0c0a10', [x * 0.105, 0.87, 0.87], undefined, undefined, 0); }
   return b.build();
 }
 function rabbit() {
-  const b = new GeoBuilder(), c = '#8f7a66'; b.ball(0.15, c, [0, 0.16, -0.03], [0.85, 0.95, 1.25]); b.ball(0.095, c, [0, 0.27, 0.17], [0.85, 0.95, 1.1]); b.ball(0.055, '#efe6d6', [0, 0.17, -0.22], undefined, undefined, 0);
+  const b = fur(), c = '#8f7a66'; b.ball(0.15, c, [0, 0.16, -0.03], [0.85, 0.95, 1.25]); b.ball(0.095, c, [0, 0.27, 0.17], [0.85, 0.95, 1.1]); b.ball(0.055, '#efe6d6', [0, 0.17, -0.22], undefined, undefined, 0);
   for (const x of [-1, 1]) { b.box(0.045, 0.2, 0.025, '#a08a76', [x * 0.045, 0.42, 0.12], [-0.25, 0, -x * 0.12]); b.box(0.06, 0.05, 0.17, c, [x * 0.09, 0.03, 0]); } return b.build();
 }
 function crow() {
-  const b = new GeoBuilder(), c = '#231e2e'; b.ball(0.13, c, [0, 0.2, 0], [0.8, 0.85, 1.35], undefined, 0); b.ball(0.08, c, [0, 0.33, 0.13], undefined, undefined, 0); b.cone(0.028, 0.12, '#4a4555', [0, 0.32, 0.24], [Math.PI / 2, 0, 0], undefined, 4); b.taper(0.1, 0.03, 0.07, 0.03, 0.2, c, [0, 0.18, -0.23], [-1.3, 0, 0]);
+  const b = fur(), c = '#231e2e'; b.ball(0.13, c, [0, 0.2, 0], [0.8, 0.85, 1.35], undefined, 0); b.ball(0.08, c, [0, 0.33, 0.13], undefined, undefined, 0); b.cone(0.028, 0.12, '#4a4555', [0, 0.32, 0.24], [Math.PI / 2, 0, 0], undefined, 4); b.taper(0.1, 0.03, 0.07, 0.03, 0.2, c, [0, 0.18, -0.23], [-1.3, 0, 0]);
   for (const x of [-1, 1]) b.cyl(0.01, 0.01, 0.12, '#4a4555', [x * 0.04, 0.05, 0], undefined, undefined, 3); return b.build();
 }

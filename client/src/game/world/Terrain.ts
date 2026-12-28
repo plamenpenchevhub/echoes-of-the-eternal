@@ -1,4 +1,5 @@
 import { applyLighting, lighting } from '../render/materials';
+import { SURFACE, SURFACE_GLSL, surfaces } from '../render/surfaces';
 import * as THREE from 'three';
 import { CELL, clamp, dist2, distToPath, fbm, forestDensity, GRID, heightAt, heightGrid, isCarved, noise2, PLACES, slopeAt, smoothstep, WATER_LEVEL, WORLD_HALF } from '@echoes/shared';
 import { cryptCap } from '../physics/Physics';
@@ -6,14 +7,17 @@ import { cryptCap } from '../physics/Physics';
 type RGB = [number, number, number];
 const hex = (h: string): RGB => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const C = {
-  grass: hex('#5a7f42'), grassLight: hex('#7b9850'), grassDark: hex('#3d6b3a'), forest: hex('#3f5a35'), moss: hex('#4f7a4a'), dead: hex('#6a6650'), ash: hex('#544a4a'),
-  path: hex('#a08a70'), pathDark: hex('#75614f'), cobble: hex('#8e8791'), rock: hex('#76718a'), rockDark: hex('#4e4b63'), snow: hex('#dfe6f5'), sand: hex('#b9a473'), mud: hex('#4b4a3a'), crypt: hex('#4a4b5c'),
+  grass: hex('#507f37'), grassLight: hex('#74963f'), grassDark: hex('#3f7638'), forest: hex('#4a6232'), moss: hex('#4f8042'), dead: hex('#6a6650'), ash: hex('#544a4a'),
+  path: hex('#a5835c'), pathDark: hex('#73583f'), cobble: hex('#8e8791'), rock: hex('#827c8c'), rockDark: hex('#56526a'), snow: hex('#a9bbdc'), sand: hex('#b9a473'), mud: hex('#4b4a3a'), crypt: hex('#4a4b5c'),
   bog: hex('#3b3f2b'), slime: hex('#5d6b34'), soil: hex('#6b5138'), straw: hex('#a08c50'), flag: hex('#7f7a8a'), burnt: hex('#35303f'), star: hex('#6d5b96'), chalk: hex('#a49a80'), gold: hex('#c4852f'), rust: hex('#96502c'), dust: hex('#8a7a5e'),
 };
 
-/** Paints the whole region into one texture: grass, roads, cobbles, rock and snow. Also feeds the minimap. */
-export function paintGround(size: number): { data: Uint8Array; size: number } {
-  const data = new Uint8Array(size * size * 4), step = (WORLD_HALF * 2) / size;
+/**
+ * Paints the whole region into one texture: grass, roads, cobbles, rock and snow. Also feeds the minimap.
+ * `kinds` says which painting covers each spot: red is bare earth, green rock, blue fallen leaves, alpha old paving. What is left is grass.
+ */
+export function paintGround(size: number): { data: Uint8Array; kinds: Uint8Array; size: number } {
+  const data = new Uint8Array(size * size * 4), kinds = new Uint8Array(size * size * 4), step = (WORLD_HALF * 2) / size;
   // Coarse fields are sampled every 4 pixels and blended, which keeps the bake under a second.
   const Q = 4, n = size / Q + 2, forest = new Float32Array(n * n), slope = new Float32Array(n * n), path = new Float32Array(n * n), height = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -22,12 +26,14 @@ export function paintGround(size: number): { data: Uint8Array; size: number } {
   }
   const bi = (f: Float32Array, u: number, v: number) => { const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i; return (f[k] * (1 - a) + f[k + 1] * a) * (1 - b) + (f[k + n] * (1 - a) + f[k + n + 1] * a) * b; };
   const c: RGB = [0, 0, 0];
-  const blend = (t: RGB, a: number) => { if (a > 0) { a = Math.min(1, a); c[0] += (t[0] - c[0]) * a; c[1] += (t[1] - c[1]) * a; c[2] += (t[2] - c[2]) * a; } };
+  const share: [number, number, number, number] = [0, 0, 0, 0], BARE = new Set<RGB>([C.path, C.pathDark, C.sand, C.mud, C.soil, C.dust, C.ash, C.burnt, C.bog, C.chalk]), STONE = new Set<RGB>([C.rock, C.rockDark, C.snow]), PAVED = new Set<RGB>([C.cobble, C.flag, C.crypt]), LEAFY = new Set<RGB>([C.forest, C.gold, C.rust]);
+  const cover = (t: RGB, a: number) => { const k = BARE.has(t) ? 0 : STONE.has(t) ? 1 : LEAFY.has(t) ? 2 : PAVED.has(t) ? 3 : -1; if (k < 0) { if (t === C.dead || t === C.straw) share[0] += (0.4 - share[0]) * a * 0.6; return; } for (let i = 0; i < 4; i++) share[i] += ((i === k ? 1 : 0) - share[i]) * a; };
+  const blend = (t: RGB, a: number) => { if (a > 0) { a = Math.min(1, a); cover(t, a); c[0] += (t[0] - c[0]) * a; c[1] += (t[1] - c[1]) * a; c[2] += (t[2] - c[2]) * a; } };
   for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
     const x = -WORLD_HALF + (px + 0.5) * step, z = -WORLD_HALF + (py + 0.5) * step, u = px / Q, v = py / Q;
     const big = noise2(x * 0.09, z * 0.09), mid = noise2(x * 0.45, z * 0.45), fine = noise2(x * 1.7, z * 1.7);
     const f = bi(forest, u, v), s = bi(slope, u, v), h = bi(height, u, v), pd = bi(path, u, v) + mid * 0.55 + fine * 0.25;
-    c[0] = C.grass[0]; c[1] = C.grass[1]; c[2] = C.grass[2];
+    c[0] = C.grass[0]; c[1] = C.grass[1]; c[2] = C.grass[2]; share.fill(0);
     blend(C.grassLight, smoothstep(0.05, 0.7, big + mid * 0.4)); blend(C.grassDark, smoothstep(0.1, 0.8, -big + mid * 0.4));
     blend(C.forest, f * 0.75); blend(C.moss, f * smoothstep(0.2, 0.7, mid) * 0.6);
     const gd = dist2(x, z, PLACES.graveyard.x, PLACES.graveyard.z), cd = dist2(x, z, PLACES.camp.x, PLACES.camp.z), ld = dist2(x, z, PLACES.lake.x, PLACES.lake.z), vd = dist2(x, z, PLACES.village.x, PLACES.village.z), rd = dist2(x, z, PLACES.ruins.x, PLACES.ruins.z);
@@ -48,12 +54,12 @@ export function paintGround(size: number): { data: Uint8Array; size: number } {
     const paved = Math.max(1 - smoothstep(12.5, 14.5, vd + mid * 1.2), 1 - smoothstep(10, 13, rd + mid * 3));
     if (paved > 0) { blend(C.cobble, paved); }
     blend(C.rock, smoothstep(0.62, 0.95, s + mid * 0.12)); blend(C.rockDark, smoothstep(0.62, 0.95, s) * smoothstep(-0.1, 0.5, noise2(x * 0.3, h * 0.55)) * 0.7);
-    blend(C.snow, smoothstep(27, 34, h + mid * 4) * (1 - smoothstep(1.1, 1.9, s)));
+    blend(C.snow, smoothstep(31, 40, h + mid * 6) * (1 - smoothstep(1.1, 1.9, s)));
     if (z < -106 && isCarved(x, z)) blend(C.crypt, 1);
     const l = 1 + fine * 0.055 + mid * 0.04, o = (py * size + px) * 4;
-    data[o] = clamp(c[0] * l, 0, 255); data[o + 1] = clamp(c[1] * l, 0, 255); data[o + 2] = clamp(c[2] * l, 0, 255); data[o + 3] = 255;
+    data[o] = clamp(c[0] * l, 0, 255); data[o + 1] = clamp(c[1] * l, 0, 255); data[o + 2] = clamp(c[2] * l, 0, 255); data[o + 3] = 255; for (let i = 0; i < 4; i++) kinds[o + i] = share[i] * 255;
   }
-  return { data, size };
+  return { data, kinds, size };
 }
 
 /** Small tiling noise that adds brush-stroke detail up close. */
@@ -68,7 +74,7 @@ function detailTexture() {
   return t;
 }
 
-export function buildTerrain(ground: { data: Uint8Array; size: number }) {
+export function buildTerrain(ground: { data: Uint8Array; kinds: Uint8Array; size: number }) {
   const g = heightGrid(), geo = new THREE.BufferGeometry();
   const pos = new Float32Array(GRID * GRID * 3), uv = new Float32Array(GRID * GRID * 2), nor = new Float32Array(GRID * GRID * 3);
   const h = (i: number, j: number) => g[clamp(j, 0, GRID - 1) * GRID + clamp(i, 0, GRID - 1)];
@@ -81,26 +87,53 @@ export function buildTerrain(ground: { data: Uint8Array; size: number }) {
 
   const map = new THREE.DataTexture(ground.data, ground.size, ground.size);
   map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 2; map.needsUpdate = true;
+  const kinds = new THREE.DataTexture(ground.kinds, ground.size, ground.size); kinds.magFilter = THREE.LinearFilter; kinds.minFilter = THREE.LinearMipmapLinearFilter; kinds.generateMipmaps = true; kinds.needsUpdate = true;
   const mat = new THREE.MeshLambertMaterial({ map });
   const detail = { value: detailTexture() };
   mat.onBeforeCompile = (s) => {
-    s.uniforms.detail = detail;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform sampler2D detail;\nfloat ch(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1))) * 43758.5453); }')
+    Object.assign(s.uniforms, { detail, kinds: { value: kinds }, uSurfaces: { value: surfaces } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vUp = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vW; varying vec3 vUp; uniform sampler2D detail; uniform sampler2D kinds;
+        #define TWO_PI 6.28318
+        ${lighting.perVertex ? '#define ONE_SAMPLE' : ''}
+        ${lighting.plain ? '' : SURFACE_GLSL}
+        float ch(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1))) * 43758.5453); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        float dt = ${lighting.perVertex ? 'texture2D(detail, vW.xz * 0.16).r' : 'texture2D(detail, vW.xz * 0.11).r * 0.6 + texture2D(detail, vW.xz * 0.37 + vW.y * 0.2).r * 0.4'};
-        diffuseColor.rgb *= 0.62 + dt * 0.78;
-        #ifndef PLAIN
+        float dt = texture2D(detail, vW.xz * 0.11).r;
+        #ifdef PLAIN
+          diffuseColor.rgb *= 0.62 + dt * 0.78;
+        #else
+        {
+          vec4 k = texture2D(kinds, vMapUv); vec3 up = normalize(vUp); vec2 g = vW.xz, gx = dFdx(g), gy = dFdy(g);
+          // Broad patches shift the pattern, so the eye finds no repeating squares
+          float patchy = texture2D(detail, g * 0.013).r;
+          #define LAY(layer, scale) painted(g * scale, layer, gx * scale, gy * scale)
+          vec3 grass = LAY(${SURFACE.grass}, 0.36);
+          #ifndef ONE_SAMPLE
+            grass = mix(grass, painted(g.yx * 0.23 + 0.37, ${SURFACE.grass}, gx.yx * 0.23, gy.yx * 0.23), smoothstep(0.42, 0.58, patchy));
+          #endif
+          // Borders follow the drawing: pebbles and tufts reach over the edge instead of fading away
+          float lum = dot(grass, vec3(0.33)) - 1.0; vec3 c = grass; float w;
+          if (k.b > 0.02) { vec3 t = LAY(${SURFACE.litter}, 0.3); w = smoothstep(0.42, 0.62, k.b * 0.72 + (dt - 0.5) * 1.1 - lum * 0.25); c = mix(c, t, w * 0.85); }
+          if (k.r > 0.02) { vec3 t = LAY(${SURFACE.dirt}, 0.31); w = smoothstep(0.4, 0.6, k.r + (dot(t, vec3(0.33)) - 1.0) * 0.35 - lum * 0.45 + (dt - 0.5) * 0.35); c = mix(c, t, w); }
+          if (k.a > 0.02) { vec3 t = LAY(${SURFACE.cobble}, 0.34); w = smoothstep(0.35, 0.6, k.a - lum * 0.2); c = mix(c, t, w * (1.0 - smoothstep(16.0, 15.0, distance(g, vec2(0.0, 50.0))))); c = mix(c, LAY(${SURFACE.slab}, 0.5), w * smoothstep(16.0, 15.0, distance(g, vec2(0.0, 50.0)))); }
+          w = max(k.g, smoothstep(0.86, 0.72, up.y)); if (w > 0.02) { vec3 t = surfaceAt(vW * 0.62, up, ${SURFACE.rock}); w = smoothstep(0.35, 0.6, w + (dot(t, vec3(0.33)) - 1.0) * 0.3 - lum * 0.3); c = mix(c, mix(t, surfaceAt(vW.yzx * 0.17, up.yzx, ${SURFACE.rock}), 0.4), w); }
+          // The painting fades with distance and leaves the broad colours
+          diffuseColor.rgb *= mix(c, vec3(1.0), smoothstep(60.0, 190.0, vViewPosition.z) * 0.55) * (0.86 + dt * 0.28);
+        }
         // Paving stones, drawn per pixel so they stay sharp underfoot
         float wob = (dt - 0.5) * 2.6;
         float pave = max(1.0 - smoothstep(12.6, 13.6, distance(vW.xz, vec2(0.0, 50.0)) + wob), 1.0 - smoothstep(9.5, 11.5, distance(vW.xz, vec2(105.0, -60.0)) + wob * 2.0));
         if (pave > 0.0) {
           vec2 q = vW.xz - vec2(0.0, 50.0); float rr = length(q), row = floor(rr / 0.95), n = max(6.0, floor(row * 5.6));
           if (distance(vW.xz, vec2(105.0, -60.0)) < 16.0) { q = vW.xz; row = floor(q.y / 0.95); rr = q.y; n = 0.0; }
-          float along = n > 0.0 ? (atan(q.x, q.y) / 6.28318 + 0.5) * n + ch(vec2(row, 3.0)) : q.x / 1.25 + mod(row, 2.0) * 0.5;
-          vec2 f = vec2(fract(along), fract(rr / 0.95)); vec2 e = min(f, 1.0 - f) * vec2(1.05, 0.95); float gap = smoothstep(0.02, 0.085, min(e.x, e.y) + (dt - 0.5) * 0.05);
-          float tone = 0.82 + ch(vec2(floor(along), row)) * 0.34;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.42, tone, gap), pave);
+          float along = n > 0.0 ? (atan(q.x, q.y) / TWO_PI + 0.5) * n + ch(vec2(row, 3.0)) : q.x / 1.25 + mod(row, 2.0) * 0.5;
+          vec2 f = vec2(fract(along), fract(rr / 0.95)), e = min(f, 1.0 - f) * vec2(1.05, 0.95); float rough = (texture2D(detail, vW.xz * 0.37).r - 0.5) * 0.07, d = min(e.x, e.y) - 0.35 * max(0.0, 0.16 - max(e.x, e.y)) + rough, gap = smoothstep(0.02, 0.07, d);
+          float id = ch(vec2(floor(along), row)), tone = 0.8 + id * 0.42; vec3 hue = mix(vec3(0.93, 0.97, 1.1), vec3(1.1, 1.0, 0.88), ch(vec2(row, floor(along) + 7.0)));
+          // A lit edge on one side of each stone and a shaded one on the other
+          float rim = smoothstep(0.15, 0.06, d) * (f.y < 0.5 ? 0.3 : -0.22);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.34, 0.36, 0.36), hue * (tone + rim), gap), pave);
         }
         #endif`);
     if (lighting.plain) s.fragmentShader = `#define PLAIN\n${s.fragmentShader}`;

@@ -9,6 +9,7 @@ const BRICK = ['#54546e', '#5d5b77', '#4b4c63', '#666180', '#50556a'], TEAL = '#
 /** Dungeon interior: brick walls, tiled floors, rib arches, tombs and the Guardian's sanctum. */
 export function buildCrypt(): THREE.Group {
   const b = new GeoBuilder(), rng = makeRng(13), F = CRYPT_FLOOR, pick = () => BRICK[Math.floor(rng() * BRICK.length)];
+  b.sharp = true;
   // Brick faces, with running bond
   for (const w of cryptWalls()) {
     b.box(w.hx * 2 - 0.06, w.y1 - w.y0, w.hz * 2 - 0.06, '#2b2a3b', [w.x, (w.y0 + w.y1) / 2, w.z], undefined, { shade: 0.8 });
