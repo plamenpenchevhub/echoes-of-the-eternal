@@ -1,18 +1,23 @@
-import type { AbilityId } from '../data/abilities';
+import { ABILITIES, type AbilityId } from '../data/abilities';
 import type { ChampionId, EnemyType } from '../data/enemies';
 import { anyChance, FIND_COLOR, FIND_IDS, findChance, FINDS, FINDS_WORN, findsFor, HIDDEN, isFind, TEMPER, type FindId, type HiddenId } from '../data/finds';
 import { ITEMS, type SlotId } from '../data/items';
 import { dist2, isNight } from '../math';
-import { damageEnemy, enemiesWithin } from './combat';
+import { resolveCircle } from '../world/collision';
+import { heightAt } from '../world/terrain';
+import { alliesOf, bite } from './allies';
+import { burst, damageEnemy, enemiesWithin } from './combat';
+import { behind } from './deep';
 import { addItem, freeSlots, refreshStats } from './inventory';
 import { immune, on } from './path';
 import { fault, findPower, wearing } from './findSave';
+import { FOR_GOOD } from './pathSave';
 import type { Boon, Command, Enemy, FindState, Ground, HitTag, Player } from './types';
 import type { GameSim } from './GameSim';
 
 /** What the rare finds do. Each rule sits in one place here, and the rest of the game asks for it. */
-export const newFindState = (): FindState => ({ embers: [], arrows: [], nailed: null, copy: null, copyAt: 0, quarry: null, forgiven: new Set(), still: { x: 0, z: 0, since: Infinity }, owed: [], bold: null, brink: 0 });
-const EMBERS_MAX = 6, EMBER_LASTS = 20, ARROWS_MAX = 8, ARROW_LASTS = 20, NAIL_LASTS = 8, COPY_EVERY = 8, HEART_EVERY = 60, HOWL_KEEPS = 2.5, BITE = 0.08;
+export const newFindState = (): FindState => ({ embers: [], arrows: [], nailed: null, copy: null, copyAt: 0, quarry: null, forgiven: new Set(), still: { x: 0, z: 0, since: Infinity }, owed: [], bold: null, brink: 0, staked: 0, leash: null, thorns: [], taken: 0 });
+const EMBERS_MAX = 6, EMBER_LASTS = 20, ARROWS_MAX = 8, ARROW_LASTS = 20, NAIL_LASTS = 8, COPY_EVERY = 8, HEART_EVERY = 60, HOWL_KEEPS = 2.5, THORNS_WAIT = 6, BITE = 0.08;
 export const FEAST_BOSS = 3;
 const has = (p: Player, id: FindId) => findPower(p.save, id) > 0;
 export const fighting = (sim: GameSim, p: Player) => (p.run ? p.run.fighting : sim.time < p.combatUntil);
@@ -75,12 +80,38 @@ export function swallow(sim: GameSim, p: Player, e: Enemy): number | null {
 export const feastK = (sim: GameSim, p: Player, e: Enemy) => { const n = findPower(p.save, 'last_course'); return n && sim.def(e).boss && e.hp < (e.maxHp * n) / 100 ? FEAST_BOSS : 1; };
 export function biteBack(sim: GameSim, p: Player) { if (!has(p, 'last_course')) return; const n = Math.round(Math.min(p.save.hp - 1, p.stats.maxHp * BITE)); if (n < 1) return; p.save.hp -= n; sim.emit({ e: 'damage', target: p.save.id, source: p.save.id, amount: n, crit: false, school: 'blood', absorbed: 0 }); }
 
+/** A wager on one's own life. Returns the share of health it costs, or null when there is none. */
+export const stake = (p: Player) => (has(p, 'house_wager') ? 0.4 : null);
+export function staked(p: Player, price: number) { p.finds.staked = has(p, 'house_wager') ? price : 0; }
+/** Chains that are held by hand. */
+export function hold(sim: GameSim, p: Player, ids: number[]) { if (has(p, 'coachmans_glove')) { p.finds.leash = { x: p.x, z: p.z, ids, since: sim.time }; p.dirty = true; } }
+/** Thorns that only wait. True when they do so instead of holding on. */
+export function takeRoot(sim: GameSim, p: Player, e: Enemy): boolean { if (!has(p, 'patience_of_hedges')) return false; p.finds.thorns = p.finds.thorns.filter((v) => v.enemy !== e.id); if (e.state !== 'dead') p.finds.thorns.push({ enemy: e.id, sum: 0, until: sim.time + THORNS_WAIT }); p.dirty = true; return true; }
+/** The one on the short list throws whatever its owner throws. */
+export function echoLance(sim: GameSim, p: Player, e: Enemy, amount: number) {
+  const n = findPower(p.save, 'short_list'); if (!n) return;
+  for (const a of alliesOf(sim, p, 'wraithcall')) { const time = Math.max(0.08, dist2(a.x, a.z, e.x, e.z) / 32) + 0.12; sim.bolts.push({ kind: 'soul_lance', owner: p.save.id, target: e.id, at: sim.time + time, k: 1, raw: { amount: (amount * n) / 100, school: 'shadow' } }); sim.emit({ e: 'projectile', kind: 'soul_lance', source: p.save.id, target: e.id, from: [a.x, a.y + 1.3, a.z], to: [e.x, e.y + 1, e.z], time, school: 'shadow' }); }
+}
+/** A spell of the player hit an enemy for this much. */
+export function findStruck(sim: GameSim, p: Player, e: Enemy, amount: number, tag: HitTag, via: AbilityId | undefined) {
+  if (via === 'shadow_strike' && tag === 'ability' && has(p, 'same_place')) { const d = e.dots.find((v) => v.owner === p.save.id && v.key === 'crippling_cut'), n = findPower(p.save, 'same_place') / 100; if (d) { d.worse = Math.min(n * 5, (d.worse ?? 0) + n); d.left = ABILITIES.crippling_cut.duration; } }
+  if (tag !== 'debt') { const v = p.finds.thorns.find((o) => o.enemy === e.id); if (v) v.sum += amount; }
+}
+/** With the old tooth in hand, the wolf bites when its owner does. */
+export const onlyWithMe = (p: Player) => has(p, 'old_tooth');
+export function biteWith(sim: GameSim, p: Player, e: Enemy) {
+  const n = findPower(p.save, 'old_tooth'); if (!n) return;
+  for (const a of alliesOf(sim, p, 'spirit_companion')) { if (e.state === 'dead') return; if (dist2(a.x, a.z, e.x, e.z) > sim.def(e).radius + 2) { const yaw = Math.atan2(a.x - e.x, a.z - e.z), r = sim.def(e).radius + 1.4, at = resolveCircle(e.x + Math.sin(yaw) * r, e.y, e.z + Math.cos(yaw) * r, 0.4); a.x = at.x; a.z = at.z; a.y = heightAt(at.x, at.z); } bite(sim, p, a, e, n / 100); }
+}
+
 /* ---------- Dealing damage ---------- */
 /** Extra damage, as part of the one sum. */
 export function findBonus(sim: GameSim, p: Player, e: Enemy, tag: HitTag, via: AbilityId | undefined): number {
   const f = p.finds; let b = 0; const quarry = findPower(p.save, 'hounds_mantle');
   if (quarry) { const q = f.quarry === null ? undefined : sim.enemies.get(f.quarry); if (!q || q.state === 'dead' || q.state === 'return' || (q.type === 'dummy' && e.type !== 'dummy')) { f.quarry = e.id; p.dirty = true; } b += f.quarry === e.id ? quarry / 100 : -0.4; }
   if (has(p, 'homesick') && (tag === 'basic' || via === 'swift_shot')) b -= 0.3;
+  const knife = via === 'shadow_strike' ? findPower(p.save, 'back_door') : 0; if (knife) b += behind(p, e) ? knife / 100 : -0.4;
+  const pale = via && ABILITIES[via].school === 'blood' ? findPower(p.save, 'pale_branch') : 0; if (pale && p.save.hp < p.stats.maxHp / 2) b += pale / 100;
   if (f.bold && via === f.bold.id && p.cooldowns[via]?.t0 === f.bold.cast) b += findPower(p.save, 'quiet_door') / 100;
   return b;
 }
@@ -105,7 +136,16 @@ function callHome(sim: GameSim, p: Player) {
 export const planted = (p: Player) => has(p, 'unfinished_prayer') && p.grounds.some((g) => g.id === 'consecration' && onGround(p, g));
 /** The first blow of each enemy is forgiven. */
 export function forgiven(p: Player, src: Enemy): boolean { if (!has(p, 'long_memory') || p.finds.forgiven.has(src.id)) return false; p.finds.forgiven.add(src.id); return true; }
-export const findGuard = (sim: GameSim, p: Player) => (1 + findPower(p.save, 'long_memory') / 100) * (standing(sim, p) ? 1.25 : 1);
+export const findGuard = (sim: GameSim, p: Player) => (1 + findPower(p.save, 'long_memory') / 100) * (standing(sim, p) ? 1.25 : 1) * (p.finds.leash ? 1.25 : 1);
+/** How far healing can bring the player. */
+export const healTo = (sim: GameSim, p: Player) => Math.max(p.save.hp, p.stats.maxHp * (has(p, 'pale_branch') && fighting(sim, p) ? 0.5 : 1));
+/** The wolf takes its half. Returns what is left of a blow. */
+export function halved(sim: GameSim, p: Player, amount: number): number {
+  const n = findPower(p.save, 'fourth_bed'), a = n ? alliesOf(sim, p, 'spirit_companion').sort((x, y) => y.until - x.until)[0] : undefined; if (!a) return amount;
+  const share = Math.min(amount / 2, Math.max(0, a.until - sim.time) * n); a.until -= share / n; sim.emit({ e: 'arc', from: [p.x, p.y + 1, p.z], to: [a.x, a.y + 0.7, a.z], school: 'nature' }); return amount - share;
+}
+/** A ward of the dead took this much of a blow. */
+export function warded(sim: GameSim, p: Player, absorbed: number) { if (absorbed > 0 && has(p, 'kept_breath') && on(sim, p, 'ward')) { p.finds.taken += absorbed; p.save.mp = Math.min(p.stats.maxMp, p.save.mp + 1); } }
 /** Part of a blow is paid in gold. Returns what is left of it. */
 export function toll(p: Player, amount: number): number {
   const n = findPower(p.save, 'tollmans_coat'); if (!n || p.save.gold < 1) return amount; const paid = Math.min(amount / 2, p.save.gold * n); p.save.gold -= Math.min(p.save.gold, Math.ceil(paid / n)); p.dirty = true; return amount - paid;
@@ -144,6 +184,18 @@ export function stepFinds(sim: GameSim, p: Player, dt: number) {
   if (f.quarry !== null && (gone(f.quarry) || !fighting(sim, p))) { f.quarry = null; p.dirty = true; }
   if (f.forgiven.size > 40) for (const id of f.forgiven) if (!sim.enemies.has(id)) f.forgiven.delete(id);
   const howl = findPower(p.save, 'endless_howl'); if (howl && t < p.howlUntil) p.save.hp = Math.max(1, p.save.hp - (p.stats.maxHp * howl * dt) / 100);
+  if (f.leash) {
+    const n = findPower(p.save, 'coachmans_glove'), l = f.leash, past = t - l.since; l.ids = l.ids.filter((id) => !gone(id) && past < n * (sim.def(sim.enemies.get(id)!).boss ? 0.4 : 1));
+    if (!l.ids.length || dist2(p.x, p.z, l.x, l.z) > 0.15) { f.leash = null; p.dirty = true; } else for (const id of l.ids) { const e = sim.enemies.get(id)!; e.rootUntil = Math.max(e.rootUntil, t + 0.2); }
+  }
+  for (const v of f.thorns.filter((o) => t >= o.until || gone(o.enemy))) { f.thorns = f.thorns.filter((o) => o !== v); p.dirty = true; const e = sim.enemies.get(v.enemy); if (!e || gone(v.enemy) || v.sum <= 0) continue; sim.emit({ e: 'impact', x: e.x, z: e.z, r: 2, school: 'nature' }); damageEnemy(sim, p, e, (v.sum * findPower(p.save, 'patience_of_hedges')) / 100, false, 'nature', 'proc'); }
+  if (f.taken && !on(sim, p, 'ward')) { const n = (f.taken * findPower(p.save, 'kept_breath')) / 100; f.taken = 0; sim.emit({ e: 'impact', x: p.x, z: p.z, r: 7, school: 'shadow' }); burst(sim, p, p, 7, n, 'shadow'); }
+  const lamp = findPower(p.save, 'lamp_left_on'); if (lamp) for (const a of alliesOf(sim, p, 'wraithcall')) {
+    if (!fighting(sim, p)) { a.meal = t + lamp; continue; } if (t < (a.meal ??= t + lamp)) continue; a.meal = t + lamp;
+    if (p.save.mp >= 1) p.save.mp -= 1; else { const n = Math.round(Math.min(p.save.hp - 1, p.stats.maxHp * 0.03)); if (n > 0) { p.save.hp -= n; sim.emit({ e: 'damage', target: p.save.id, source: p.save.id, amount: n, crit: false, school: 'shadow', absorbed: 0 }); } }
+  }
+  // Whoever was only staying for a find takes their leave when it is put away.
+  if (!lamp && !has(p, 'short_list')) for (const a of alliesOf(sim, p, 'wraithcall')) if (a.until - t > FOR_GOOD / 2) a.until = t + ABILITIES.wraithcall.duration;
   if (f.brink && t >= f.brink) { f.brink = 0; p.save.hp = 0; sim.notice(p, 'It wanted its heartbeat back.'); return sim.killPlayer(p); }
   if (f.owed.length && !immune(sim, p)) {
     let due = 0; for (const o of f.owed) { const n = Math.min(o.left, o.rate * dt); o.left -= n; due += n; } f.owed = f.owed.filter((o) => o.left > 0.01); if (due >= p.save.hp) return sim.lethal(p); p.save.hp -= due;
@@ -155,6 +207,8 @@ export function findBoons(sim: GameSim, p: Player): Boon[] {
   if (f.embers.length) add('embers', 'Patient embers', 'Lightning Strike sets them all off.', f.embers.length); if (f.arrows.length) add('arrows', 'Homesick arrows', 'Dodge calls them back.', f.arrows.length);
   if (f.nailed) add('nailed', "Martyr's Nail", 'What is done to you is done to it as well.'); if (f.copy) add('copy', 'Second Thoughts', 'They are looking at the wrong one.');
   if (f.quarry !== null) add('quarry', 'Quarry', `You deal ${findPower(p.save, 'hounds_mantle')}% more damage to the first enemy you struck, and 40% less to everyone else, until it falls.`);
+  if (f.leash) add('leash', "The Coachman's Glove", 'Your chains hold until you move. Blows hurt 25% more.'); if (f.thorns.length) add('thorns', 'The Patience of Hedges', 'Your thorns are keeping count.', Math.round(f.thorns.reduce((n, v) => n + v.sum, 0)));
+  if (f.taken) add('taken', 'Shoulders to Stand On', 'What your ward has taken so far. The dead will give it back.', Math.round(f.taken));
   if (standing(sim, p)) add('statue', "The Statue's Patience", 'Your spells cost nothing until you move.'); if (f.owed.length) add('owed', "Tomorrow's Wound", 'Health you still owe. A kill wipes it out.', Math.ceil(f.owed.reduce((n, o) => n + o.left, 0)), '#ff6a7a');
   if (f.brink) add('brink', 'Borrowed time', 'Seconds left. Kill something, or die.', Math.max(1, Math.ceil(f.brink - sim.time)), '#ff4a5a');
   return l;
@@ -174,6 +228,8 @@ export function findFelled(sim: GameSim, p: Player, e: Enemy) {
   if (e.type !== 'dummy' && !p.dead) {
     if (f.owed.length) { f.owed = []; p.dirty = true; }
     if (f.brink) { f.brink = 0; s.hp = 1; sim.heal(p, p.stats.maxHp * 0.3, true); sim.notice(p, 'That will do. Your own heart takes over.', true); }
+    const breath = findPower(s, 'held_breath'); if (breath) { p.until.veil = Math.max(p.until.veil ?? 0, sim.time + breath); p.until.gap = sim.time + breath + 6; p.dirty = true; }
+    if (f.staked && on(sim, p, 'pact')) { const n = f.staked; f.staked = 0; p.until.pact = sim.time + ABILITIES.blood_pact.duration; sim.heal(p, n); }
     if (has(p, 'thief_of_hours')) { let any = false; for (const id of s.spells) if (p.cooldowns[id]) { delete p.cooldowns[id]; any = true; } if (any) p.dirty = true; }
   }
   const who = e.champion ?? (sim.def(e).boss ? e.type : null), floor = p.run?.floor ?? 0; let found = false;

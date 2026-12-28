@@ -1,25 +1,28 @@
 import { everyClass, type ClassId } from './progression';
 import type { AbilityId } from './abilities';
+import type { ChampionId } from './enemies';
 import type { QuestDef } from './quests';
 import { CALLINGS } from './spellbook';
 import { SPOTS, type SpotId } from './spots';
 import { NPC_BY_ID } from './npcs';
 
-type Letter = 't' | 'a' | 'r' | 'v'; type NewLetter = 'n' | 'c' | 'w' | 's';
-export type CallingId = `${Letter}${1 | 2 | 3 | 4 | 5}` | `${NewLetter}${1 | 2 | 3}`;
+type Letter = 't' | 'a' | 'r' | 'v' | 'n' | 'c' | 'w' | 's';
+export type CallingId = `${Letter}${1 | 2 | 3 | 4 | 5}`;
 /** The letter that begins the ids of a class's quests. */
-export const CALLING_LETTER: Record<ClassId, Letter | NewLetter> = { templar: 't', arcanist: 'a', ranger: 'r', reaver: 'v', nightblade: 'n', bloodweaver: 'c', warden: 'w', soulbinder: 's' };
+export const CALLING_LETTER: Record<ClassId, Letter> = { templar: 't', arcanist: 'a', ranger: 'r', reaver: 'v', nightblade: 'n', bloodweaver: 'c', warden: 'w', soulbinder: 's' };
 type Step = Pick<QuestDef, 'name' | 'offer' | 'progress' | 'complete' | 'summary' | 'objectives' | 'choice'> & { teaches?: AbilityId };
 /** When each step opens, beside the step before it: as the main story goes on. */
-const FIVE = { when: ['q1', 'q2', 'q3', 'q5', 'q7'] as const, level: [2, 2, 3, 5, 7], xp: [20, 35, 55, 110, 180], gold: [0, 5, 10, 30, 60] };
-/** The younger callings are told in three steps so far. */
-const THREE = { when: ['q1', 'q2', 'q5'] as const, level: [2, 2, 5], xp: [20, 40, 120], gold: [0, 10, 40] };
+const ELDER = { when: ['q1', 'q2', 'q3', 'q5', 'q7'] as const, level: [2, 2, 3, 5, 7], xp: [20, 35, 55, 110, 180], gold: [0, 5, 10, 30, 60], point: 3 };
+/** The younger callings know their spells sooner, turn in the middle, and end with somebody who has waited for a long time. */
+const YOUNGER = { when: ['q1', 'q2', 'q5', 'q6', 'q7'] as const, level: [2, 2, 5, 6, 7], xp: [20, 40, 120, 110, 180], gold: [0, 10, 40, 30, 60], point: 2 };
 const calling = (cls: ClassId, steps: Step[]): [CallingId, QuestDef][] => steps.map((s, i) => {
-  const letter = CALLING_LETTER[cls], plan = steps.length === 3 ? THREE : FIVE, id = `${letter}${i + 1}` as CallingId, giver = CALLINGS[cls].teacher, first = s.objectives.find((o) => o.type === 'find'), at = first?.type === 'find' ? SPOTS[first.spots[0]] : NPC_BY_ID[giver], none: [string, number][] = [];
-  return [id, { ...s, id, cls, order: 50 + i, chapter: 'calling', giver, turnIn: giver, level: plan.level[i], requires: i ? [plan.when[i], `${letter}${i}` as CallingId] : [plan.when[0]], rewards: { xp: plan.xp[i], gold: plan.gold[i], points: i === (plan === THREE ? 2 : 3) ? 1 : 0, items: everyClass(none) }, marker: { x: at.x, z: at.z, r: 6 } }];
+  const letter = CALLING_LETTER[cls], plan = 'tarv'.includes(letter) ? ELDER : YOUNGER, id = `${letter}${i + 1}` as CallingId, giver = CALLINGS[cls].teacher, first = s.objectives.find((o) => o.type === 'find'), at = first?.type === 'find' ? SPOTS[first.spots[0]] : NPC_BY_ID[giver], none: [string, number][] = [];
+  return [id, { ...s, id, cls, order: 50 + i, chapter: 'calling', giver, turnIn: giver, level: plan.level[i], requires: i ? [plan.when[i], `${letter}${i}` as CallingId] : [plan.when[0]], rewards: { xp: plan.xp[i], gold: plan.gold[i], points: i === plan.point ? 1 : 0, items: everyClass(none) }, marker: { x: at.x, z: at.z, r: 6 } }];
 });
 const find = (label: string, ...spots: SpotId[]) => ({ type: 'find' as const, label, spots, count: spots.length });
 const cast = (ability: AbilityId, label: string, count: number) => ({ type: 'cast' as const, ability, label, count });
+/** Somebody to be faced at the end. See `DUELS`. */
+const duel = (champion: ChampionId, label: string, spot: SpotId) => ({ type: 'champion' as const, champion, label, count: 1, at: { x: SPOTS[spot].x, z: SPOTS[spot].z, r: 9 } });
 const mercy = (fate: 'guardian' | 'greymaw' | 'varrik' | 'choirmaster' | 'king', kind: string, hard: string, open: string) => (s: { path: { fates: Partial<Record<string, string>> } }) => (s.path.fates[fate] === 'mercy' ? kind : s.path.fates[fate] === 'power' ? hard : open);
 
 /** The story of each class. The first three steps teach a spell, the fourth deepens them all, and the last asks what they are for. */
@@ -186,6 +189,21 @@ export const CALLING_QUESTS = Object.fromEntries([
       choice: { ask: 'Which of them do you take after?', options: [
         { label: 'Fen, who hid', rune: 'quiet_breath', after: 'Milo laughs until he has to hold on to the stall. "Then learn to breathe in there," he says. "She did." That Friday there is an extra trout on the counter. In the evening it is gone, and nobody saw who took it, and Milo does not open the shop for a whole day.' },
         { label: 'Osk, who went in', rune: 'left_behind', after: '"Then leave something behind for them to chase," says Milo. He takes a small velvet case from under the ice, where it has apparently been all this time. No. It is another one. It is his own. He has kept it oiled.' }] } },
+    { name: 'Rows of Seven',
+      offer: mercy('varrik', 'The Ashfang buy their fish from me now, since you let their captain go, and they keep a look-out for me. They saw him as well. A man bought a trout yesterday, and paid with a coin that has not been good for thirty years, and he asked me whether I had seen a thin girl. So politely. He has been looking into gaps, friend. There are two more of them that I know of, and I think that he knows them too. Go and see what he left there. Stay out of sight.', 'You have begun to stand like that Varrik, friend, with your weight on the back foot, and it frightens the trout. But listen. A man bought a trout yesterday, and paid with a coin that has not been good for thirty years, and he asked me whether I had seen a thin girl. So politely. He has been looking into gaps, friend. There are two more of them that I know of, and I think that he knows them too. Go and see what he left there. Stay out of sight.', 'With Varrik gone there is room on the roads for worse. A man bought a trout yesterday, and paid with a coin that has not been good for thirty years, and he asked me whether I had seen a thin girl. So politely. He has been looking into gaps, friend. There are two more of them that I know of, and I think that he knows them too. Go and see what he left there. Stay out of sight.'),
+      summary: 'Use Veil of Shadows, and look into the two gaps that somebody else has found: in the Gloamwood, east of the road, and below the graveyard, east of the north road.',
+      progress: 'One is in the Gloamwood, not far off the road. The other is up north, on the east side, before the field of stones. Do not kneel where he knelt.',
+      complete: 'Thirty years, in rows of seven. ...I told you that something was after her. I did not tell you that I saw it. I was in the ditch. It was only a man, walking. He was not even hurrying. He looked in at every door in the world, one after the other, and I thought, well, that will take him for ever. It has taken him thirty years. He is nearly at ours.',
+      objectives: [cast('veil_of_shadows', 'Use Veil of Shadows', 3), find('Gaps looked into', 'n4_east', 'n4_north')] },
+    { name: 'There You Are',
+      offer: 'I have closed the stall. On a market day. Look at my hands. He will be at her gap by now, friend, and she is in there holding her breath, and he only has to wait until she lets go of it. I ran, the last time. I should like to say that I am coming with you. I am going to sit here, and not run. That is as far as I have got. Would you go and stand in front of her?',
+      summary: "Go to Fen's gap beside the west road, stand in front of it, and face the one who followed her.",
+      progress: 'He goes *through* people. That is how he has never been caught. When he goes through you he will be behind you, so turn round. If he puts you down, go back and stand there again. He has patience. Have more.',
+      complete: 'And did she... no. Wait. Let me sit. Is it true, he only wanted to see her face? Thirty years of that, and nobody ever told him that he could have *asked*. So the road is clear. She does not know it. All she knows is that somebody made a great noise outside, and then stopped. What did you do, friend? What did you do then?',
+      objectives: [find("Stand at Fen's gap", 'n5_gap'), duel('follower', 'The one who followed her, faced', 'n5_gap')],
+      choice: { ask: "What did you do at Fen's gap?", options: [
+        { label: 'Held out a hand, and waited', rune: 'open_door', after: 'You had stood there until your arm shook, and then there was another hand in yours, small, and very warm. "There you are," somebody said. On Friday a grey-haired woman whom nobody knows is standing at the fish stall. Milo is explaining trout to her, at great length, and he cannot see a thing, because he is crying.' },
+        { label: 'Said that the road was clear, and went', rune: 'long_shadow', after: 'Milo nods. "She would like that better," he says. "She never could bear being helped." In the morning every lock in Hollowmere is open and nothing at all is missing. On the counter of the stall lies a coin, thirty years old. It is what he had paid her, once, to teach him.' }] } },
   ]),
   ...calling('bloodweaver', [
     { name: 'The Cellar Book', teaches: 'crimson_chains',
@@ -209,6 +227,21 @@ export const CALLING_QUESTS = Object.fromEntries([
       choice: { ask: 'What is the craft for?', options: [
         { label: 'For feeding people', rune: 'deep_draught', after: 'Dobrava writes it on the back of a menu, in capitals, and seals it with gravy. No answer ever comes. But in the winter a silver cup stands on the step of the inn, full to the brim with soup spices, worth about as much as the street.' },
         { label: 'For paying what it costs', rune: 'signed_twice', after: '"Twice," says Dobrava, "sign it twice, they respect that." You sign with your own thumb, and the paper takes it, and somewhere a long way off a very old lady puts down her glass and says, "Oh dear."' }] } },
+    { name: 'The Good Silver',
+      offer: 'Hakon could not lift his hammer this morning. Hakon! And Anwen is as white as her own thread. I went to lay the tables, and I counted the cups, and there is one too many, and it is not ours, dear. It is silver. I know that crest. Somebody has been putting them out in the village at night, like saucers for a cat. Find them. Practise the thread as you go, you may have to pull something back out.',
+      summary: "Use Siphon Life, and find what House Carrow has set out in Hollowmere: at the smithy, at the shrine and by the chapel.",
+      progress: 'The smithy, the shrine, and up by the chapel wall. Do not drink from them. I should not have to say it. I am saying it.',
+      complete: 'With their *names* on. So much from each, measured, for forty people, and he never woke a single one. That is the Steward. Marta was more afraid of him than of the whole family, because the family are only hungry. He is tidy. And he has laid a table for you, on the west road. Well! We have emptied the cups back where they belong. Hakon is asking for sausages.',
+      objectives: [cast('siphon_life', 'Use Siphon Life', 3), find('Silver found', 'c4_smithy', 'c4_shrine', 'c4_chapel')] },
+    { name: 'Table for One',
+      offer: 'He will be very polite. That is how he does it. He will ask you to sit, and you will want to. He will ask you to get up, and you will want to do that too, and each time it will be the wrong moment. I have worked for people like that. Here is what Marta told my grandmother: do not do as you are told, do it a little *before* you are told. Go on. I will keep something warm. If you are late, I am coming out there with the pan.',
+      summary: "Sit down at the table that has been laid on the west road, and settle things with the Steward of House Carrow.",
+      progress: 'When he wants you to sit, be close to him. When he wants you to stand, be far away. And do not let him touch you, for he drinks what he takes. If it goes wrong, the table will still be laid. They are very correct about such things.',
+      complete: 'You are back. Sit. Not there, that is the... oh, sit where you like. So he is gone, and nobody will come to look for him, will they? It would mean asking somebody to carry their own coat. And you have brought the cup. It is a lovely cup. Forty years she counted them, and here is the last, and it is empty, and it is ours. What shall we put into it?',
+      objectives: [find('Sit down at the table', 'c5_table'), duel('steward', 'The Steward of House Carrow, shown out', 'c5_table')],
+      choice: { ask: 'What goes into the last cup?', options: [
+        { label: 'Something hot, for whoever comes in', rune: 'shared_cup', after: 'It goes on the counter by the door, and it is never empty, though nobody has been seen to fill it. Late one night a very old man comes in without a hat. He drinks it standing, like a servant. Dobrava looks at him for a long time, and then she takes a hat down from the second hook. "You are late," she says. "Sit."' },
+        { label: 'Nothing. It stays empty, on the wall', rune: 'last_drop', after: 'Dobrava drives the nail herself. It hangs over the bar, upside down, so that anyone can see that there is nothing in it, and not one drop has ever fallen out. Travellers from good families come in, look up, remember that they have to be elsewhere, and leave a very large tip.' }] } },
   ]),
   ...calling('warden', [
     { name: 'Mending', teaches: 'natures_embrace',
@@ -232,6 +265,21 @@ export const CALLING_QUESTS = Object.fromEntries([
       choice: { ask: 'What do you tell the wood in the mornings?', options: [
         { label: 'That it may lean on you', rune: 'drinking_roots', after: 'Anwen says nothing. She takes the oldest needle out of the cushion, the bone one, and she sews one small green stitch into your collar. It takes root. It does not hurt. In spring it will want water.' },
         { label: 'That nothing gets past you', rune: 'iron_briar', after: '"She used to say it that way too," says Anwen, "on the bad days." That night the hedge by the gate, the one that she had sewn, closes over the last gap by itself. You can hear it from the inn. It sounds like someone buttoning a coat.' }] } },
+    { name: 'Paws',
+      offer: mercy('greymaw', 'The big grey one came to the gate last night, the one you let go, and he looked east, and he looked at me, and he looked east. I have been thinking about that place, where you stood. The rock was worn, and there were no *leaves* in it. After thirty years! If it had been empty, there would have been leaves. Somebody has been keeping it clean. Would you go and look at the ground for me? And there are so many black ones about, poor things. If you meet them, be quick.', 'You smell of Greymaw now, did you know, and the cat has moved out. But it made me think. I have been thinking about that place, where you stood. The rock was worn, and there were no *leaves* in it. After thirty years! If it had been empty, there would have been leaves. Somebody has been keeping it clean. Would you go and look at the ground for me? And there are so many black ones about, poor things. If you meet them, be quick.', 'It is so quiet since Greymaw fell. I can hear the wood properly again. I have been thinking about that place, where you stood. The rock was worn, and there were no *leaves* in it. After thirty years! If it had been empty, there would have been leaves. Somebody has been keeping it clean. Would you go and look at the ground for me? And there are so many black ones about, poor things. If you meet them, be quick.'),
+      summary: "Look again at the place where the Wardens stood, in the eastern Gloamwood, and at their beds, east of the road. Put four blackened wolves out of their pain.",
+      progress: 'The place to stand is far to the east, before the bones. The beds are nearer, where the trees begin to close. Look at the ground. Everybody always looks at the trees.',
+      complete: 'A paw print, in the *rock*? Then it stood there... Oh. Oh no. Nobody told it. The Wardens stopped coming, thirty years ago, and one of the wolves saw that the place was empty, and it thought, well, somebody has to. And it has been there ever since, alone, with that thing breathing up at it out of the dark. It has gone black from the paws up. And it *still* goes home every day to see whether we are back.',
+      objectives: [{ type: 'kill', enemy: 'wolf', label: 'Blackened wolves put out of their pain', count: 4 }, find('Prints found', 'w4_prints', 'w4_beds')] },
+    { name: 'The One Nobody Relieved',
+      offer: 'I have made it a collar. I do not know why. It is far too big for a collar, it is nearly a blanket. ...It will not know you. It will only know that somebody is there, and that nobody may pass. It has held that place for thirty years, and it will not give it up because someone asks. You will have to show it that you can do it. Then I think that it will let itself be tired. Will you take this with you?',
+      summary: "Go to the Wardens' beds in the Gloamwood, sit down by the wind, and face the wolf that has kept their watch.",
+      progress: 'It runs straight, and it always comes back the same way, for it has only ever had one path. Let it go by. If you fall, then go again. It would. It did, every day.',
+      complete: 'It put its head on your boots? They do that when... yes. When somebody else is awake. Mother used to say that you can only sleep if there is someone up. Thirty years! I have it in my lap, you know, the collar. You brought it back, and there is grey hair in it. Not black. Not one. So there is a place empty again, in the mornings, and it knows, and it is looking at you. What did you tell it?',
+      objectives: [find('Sit down by the wind', 'w5_place'), duel('watcher', 'The one nobody relieved, relieved', 'w5_place')],
+      choice: { ask: 'What did you tell the old wolf?', options: [
+        { label: 'That it could lie down. You would sit with it', rune: 'licked_wounds', after: 'You had sat there until it was light. It slept as puppies do, with all four feet running. Now it lies across the door of the seamstress\'s shop, and customers have to step over it. It has not chased one single thing. When anybody comes home hurt, it gets up, sighs, and sees to it.' },
+        { label: 'That you would stand it together', rune: 'old_one', after: 'It had thought about that for some time, and then it moved over, by exactly one place. In the mornings there are two of you in the rock now, looking the same way. Anwen has let the collar out twice. "It is not getting any younger," she says. "It is only getting *more*."' }] } },
   ]),
   ...calling('soulbinder', [
     { name: 'Say It Properly', teaches: 'spirit_ward',
@@ -255,5 +303,20 @@ export const CALLING_QUESTS = Object.fromEntries([
       choice: { ask: 'What will you let the dead do?', options: [
         { label: 'Look after the living', rune: 'kept_warm', after: '"They would like that," says Ysolde. "They always worry so." On the way home you pass the inn, and through the window you see a blanket slide back up over a sleeping child, all by itself, and tuck itself in.' },
         { label: 'Finish what they started', rune: 'watchful_dead', after: 'Ysolde looks out over the field, at all the stones that face the crypt. "They have been standing the wrong way round for four hundred years," she says. "Somebody had better tell them that they may turn round." In the morning, every one of them has.' }] } },
+    { name: 'One Line Scratched Out',
+      offer: mercy('choirmaster', 'You sent that poor choirmaster home, and it was very well done. But somebody has been standing behind you since, with their face to the wall. No, do not turn round. I have been through the whole roll, dear, for you, to have it neat when you need it. Nine hands. And there is a line on the first page that has been scratched out, so hard that it goes through to the fourth. One does not do that to a stranger. Somebody in my field is not on my list. I cannot sleep.', 'You have the choirmaster\'s voice in your pocket, and they all turn round when you hum. All but one. Somebody has been standing behind you since, with their face to the wall. No, do not turn round. I have been through the whole roll, dear, for you, to have it neat when you need it. Nine hands. And there is a line on the first page that has been scratched out, so hard that it goes through to the fourth. One does not do that to a stranger. Somebody in my field is not on my list. I cannot sleep.', 'The choir has stopped, thank goodness. It is so quiet that I could hear it at last: somebody has been standing behind you since, with their face to the wall. No, do not turn round. I have been through the whole roll, dear, for you, to have it neat when you need it. Nine hands. And there is a line on the first page that has been scratched out, so hard that it goes through to the fourth. One does not do that to a stranger. Somebody in my field is not on my list. I cannot sleep.'),
+      summary: "Use Wraithcall, and search the Field of Quiet Stones for the name that was scratched out of Ysolde's roll: before the field, on its east side, and near its far end.",
+      progress: 'One before the field, on the west side of the road. One on the east side, among the founders. And one far up, on the right, near the crypt. Ask the others to help you look. They have the time.',
+      complete: 'Ten. There were *ten*. And one of them said, "Does he know what for ever is?" At a table, I expect. With everybody so pleased at having found a way. And they looked at one another, those good, frightened people, the ones who are on all my candles, and they took a knife to the page. Oh, I am angry. I am seventy-one and I have not been this angry since the bishop. It is not a dead thing you will find there. It is a *no*. It has been waiting for four hundred years to be heard.',
+      objectives: [cast('wraithcall', 'Use Wraithcall', 3), find('Traces of the tenth', 's4_first', 's4_second', 's4_third')] },
+    { name: 'Somebody Go On',
+      offer: 'Here is the roll. Take it. No, I am not dying, sit down, I have only noticed that I was keeping it for tidiness, and that is not what it is for. They would not have put the tenth inside the wall. So: outside, to the east of the road, where the old ditch runs. Light a candle, and read out the empty line. It will be furious. I would be. It will scratch at you, and cross you out, and you must stay on the page, dear. Do not argue. Only do not stop reading.',
+      summary: "Go to the ditch below the graveyard, east of the north road. Light a candle outside the wall, read out the line that was scratched out, and stand your ground.",
+      progress: 'It crosses out the place where you stand, and then it reads down the page. There is always a little room between the lines. That is where one writes the notes. If it drives you off, light the candle again. It must be so used to people leaving.',
+      complete: 'It thanked you. For reading to the end. And I have rung the bell for the nine of them, every founders\' day, for forty-four years. Well, there will be ten strokes now, and if anybody asks, I shall tell them. At length! ...No, you could not make out the name. I did not think so. It went too deep. So there is a line in the book, and you have the pen. What did you put?',
+      objectives: [find('Read out the empty line', 's5_wall'), duel('unwritten', 'The one who said no, heard', 's5_wall')],
+      choice: { ask: 'What did you write on the empty line?', options: [
+        { label: '"Good evening." So that everyone says it', rune: 'carrying_voice', after: 'Ysolde reads it out at dusk, and stops there, as one does, and somewhere at the back of the field somebody who has never been spoken to says it back. Then the one next to them says it. It goes all the way down the rows, politely, like a dish being passed. It takes until midnight. Nobody minds.' },
+        { label: 'What they said at the table, word for word', rune: 'long_sentence', after: '"Ask him if he knows what for ever is." It is the longest entry in the roll, and the only one that is a question. Ysolde has it read aloud every founders\' day, before the candles. The children always ask what the answer was. "They did not ask him," she says. "That is why we do."' }] } },
   ]),
 ]) as Record<CallingId, QuestDef>;

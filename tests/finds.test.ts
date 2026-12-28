@@ -75,6 +75,44 @@ const CHECKS: Record<FindId, () => void> = {
   endless_howl() {
     const f = new Field('reaver', ['endless_howl']), e = f.foe(); f.use('blood_howl'); for (let i = 0; i < 12; i++) { f.p.save.mp = 200; f.use('cleave', e, 1); } assert.ok(f.sim.time < f.p.howlUntil, 'still howling after twelve seconds'); assert.ok(f.p.save.hp < f.p.stats.maxHp * 0.85); f.step(3); assert.ok(f.sim.time > f.p.howlUntil);
   },
+  back_door() {
+    const hit = (wear: FindId[], yaw: number) => { const f = new Field('nightblade', wear), e = f.foe(0, -2.4); f.p.stats.crit = 0; e.stunUntil = 0; e.yaw = yaw; f.sim.ai.root(e, 9); let n = 0; for (let i = 0; i < 6; i++) { e.yaw = yaw; n += f.use('shadow_strike', e, 0.1); } return n; }, back = Math.PI, front = 0; close(hit(['back_door'], back) / hit(['back_door'], front), 1.5 / 0.6, 0.15); 
+  },
+  held_breath() {
+    const f = new Field('nightblade', ['held_breath'], 4), e = f.foe(), prey = f.foe(2, 0); f.kill(prey); assert.equal(f.blow(e), 0, 'unseen'); assert.ok(f.boons.includes('veil')); f.step(2.2); assert.ok(f.blow(e) > 0); f.use('veil_of_shadows'); const cd = f.p.cooldowns.veil_of_shadows!; close(cd.t1 - cd.t0, ABILITIES.veil_of_shadows.cooldown * 2, 0.02);
+  },
+  same_place() {
+    const f = new Field('nightblade', ['same_place']), e = f.foe(0, -2.4); f.sim.ai.root(e, 99); f.use('crippling_cut', e, 0.1); assert.ok(f.sim.time >= e.slowUntil, 'it no longer slows'); const d = e.dots.find((v) => v.key === 'crippling_cut')!; for (let i = 0; i < 7; i++) { f.use('shadow_strike', e, 0.7); assert.ok(d.left >= 5, 'it starts afresh'); } close(d.worse!, 1.5, 0.01);
+  },
+  pale_branch() {
+    const f = new Field('bloodweaver', ['pale_branch']), e = f.foe(0, -6); f.p.stats.crit = 0; let high = 0, low = 0; for (let i = 0; i < 6; i++) { f.full(); high += f.use('sanguine_bolt', e, 0.5); } for (let i = 0; i < 6; i++) { f.p.save.hp = f.p.stats.maxHp * 0.3; low += f.use('sanguine_bolt', e, 0.5); } close(low / high, 1.25, 0.08); f.sim.heal(f.p, 9999); close(f.p.save.hp, f.p.stats.maxHp / 2, 0.02); f.p.combatUntil = 0; f.sim.heal(f.p, 9999); assert.equal(f.p.save.hp, f.p.stats.maxHp);
+  },
+  house_wager() {
+    const f = new Field('bloodweaver', ['house_wager']), prey = f.foe(0, -5), max = f.p.stats.maxHp; f.use('blood_pact', null, 0.1); close(f.p.save.hp, max * 0.6, 0.05); f.step(5); f.p.combatUntil = f.sim.time + 5; const left = f.p.until.pact - f.sim.time; f.kill(prey); assert.ok(f.p.until.pact - f.sim.time > left + 3, 'renewed'); assert.ok(f.p.save.hp > max * 0.95, 'paid back'); f.p.save.hp = max * 0.5; f.kill(f.foe(0, -5)); assert.ok(f.p.save.hp < max * 0.6, 'only once');
+  },
+  coachmans_glove() {
+    const f = new Field('bloodweaver', ['coachmans_glove']), e = f.foe(0, -6), boss = f.foe(4, -6, 'guardian'); f.use('crimson_chains', e); f.step(4); assert.ok(f.sim.time < e.rootUntil, 'still held'); assert.ok(f.sim.time > boss.rootUntil, 'a boss breaks free sooner'); assert.ok(f.boons.includes('leash')); f.to(0.6, 30).step(0.4); assert.ok(f.sim.time > e.rootUntil); f.to(0, 30).step(0.2); f.use('crimson_chains', e); f.step(6.5); assert.ok(f.sim.time > e.rootUntil, 'six seconds');
+  },
+  old_tooth() {
+    const f = new Field('warden', ['old_tooth']), e = f.foe(0, -2.4); f.use('spirit_companion'); const w = f.sim.allies[0]; f.do({ c: 'target', id: e.id }).do({ c: 'attack', on: true }).step(4, () => { f.p.nextSwing = Infinity; }); assert.equal(w.strikes, 0, 'not by itself'); w.x += 9; f.use('wild_cleave', e, 0.1); assert.equal(w.strikes, 1); assert.ok(dist2(w.x, w.z, e.x, e.z) < 4, 'wherever it was');
+  },
+  fourth_bed() {
+    const f = new Field('warden', ['fourth_bed']), e = f.foe(), plain = new Field('warden'), usual = plain.blow(plain.foe(), 60); close(f.blow(e, 60), usual, 0.3); f.full().use('spirit_companion'); const a = f.sim.allies[0], until = a.until, lost = f.blow(e, 60); close(lost, usual / 2, 0.35); close(until - a.until, lost / 6, 0.3); for (let i = 0; i < 12; i++) f.full().blow(e, 60); assert.equal(f.sim.allies.length, 0, 'it goes home');
+  },
+  patience_of_hedges() {
+    const f = new Field('warden', ['patience_of_hedges']), e = f.foe(0, -2.4); f.p.stats.crit = 0; f.use('thornbind', null, 0.1); assert.ok(f.sim.time >= e.rootUntil, 'it holds nobody'); let sum = 0; for (let i = 0; i < 4; i++) f.use('wild_cleave', e, 1); sum = f.p.finds.thorns[0].sum; const before = e.hp; f.step(2.2); assert.equal(f.p.finds.thorns.length, 0); assert.ok(before - e.hp > sum * 0.33, `${before - e.hp} of ${sum}`);
+  },
+  short_list() {
+    const lance = (wear: FindId[]) => { const f = new Field('soulbinder', wear), e = f.foe(0, -8); f.p.stats.crit = 0; f.use('wraithcall'); f.use('wraithcall'); const n = f.sim.allies.length; for (const a of f.sim.allies) a.next = Infinity; let sum = 0; for (let i = 0; i < 6; i++) sum += f.use('soul_lance', e, 1); return { f, n, sum }; }, own = lance(['short_list']), plain = lance([]);
+    assert.deepEqual([own.n, plain.n], [1, 2]); own.f.step(30); assert.equal(own.f.sim.allies.length, 1, 'it stays'); const solo = (() => { const f = new Field('soulbinder', ['short_list']), e = f.foe(0, -8); f.p.stats.crit = 0; let s = 0; for (let i = 0; i < 6; i++) s += f.use('soul_lance', e, 1); return s; })(); close(own.sum / solo, 1.6, 0.1);
+    own.f.p.combatUntil = 0; own.f.sim.enemies.clear(); own.f.do({ c: 'find', do: 'wear', id: 'short_list' }).step(16); assert.equal(own.f.sim.allies.length, 0, 'it leaves with the blade');
+  },
+  lamp_left_on() {
+    const f = new Field('soulbinder', ['lamp_left_on']); for (let i = 0; i < 7; i++) { f.full(); f.use('wraithcall', null, 0.1); } assert.equal(f.sim.allies.length, 5); f.full().step(20); assert.equal(f.sim.allies.length, 5); const hp = f.p.save.hp; assert.equal(hp, f.p.stats.maxHp, 'they only eat in a fight'); f.p.save.mp = 3; f.step(5.5, () => { f.p.combatUntil = f.sim.time + 5; }); assert.ok(f.p.save.mp < 1); assert.ok(f.p.save.hp < hp);
+  },
+  kept_breath() {
+    const f = new Field('soulbinder', ['kept_breath']), e = f.foe(); f.use('spirit_ward', null, 0.1); f.p.save.mp = 0; f.blow(e, 30); assert.ok(f.p.save.mp >= 1); const n = f.p.finds.taken; assert.ok(n > 0); f.step(2); assert.equal(e.hp, e.maxHp); f.step(2.2); assert.ok(e.hp < e.maxHp, 'the dead give it back'); assert.equal(f.p.finds.taken, 0); assert.equal(f.p.absorbUntil < f.sim.time, true);
+  },
   second_thoughts() {
     const f = new Field('reaver', ['second_thoughts']), e = f.foe(0, -6); e.haste = 1; f.do({ c: 'dodge' }).to(12, 30); assert.ok(f.sim.snapshot().players[0].copy); f.step(1.5); assert.ok(dist2(e.x, e.z, 0, 30) < 3.2 && dist2(e.x, e.z, 12, 30) > 7, 'it should have gone for the copy'); f.step(1.2); assert.equal(f.sim.snapshot().players[0].copy, null); f.step(2); assert.ok(dist2(e.x, e.z, 12, 30) < 6); f.do({ c: 'dodge' }); assert.equal(f.p.finds.copy, null, 'not again so soon');
   },
@@ -95,13 +133,13 @@ const CHECKS: Record<FindId, () => void> = {
 };
 for (const id of FIND_IDS) test(`rare find: ${ITEMS[id].name}`, () => CHECKS[id]());
 
-test('three finds for each elder class and eight for anyone, each with a home, a hint and a place in the book', () => {
-  assert.equal(FIND_IDS.length, 20); assert.equal(new Set(FIND_IDS.map((id) => ITEMS[id].name)).size, 20); const elder = ['templar', 'arcanist', 'ranger', 'reaver']; for (const c of CLASS_IDS) assert.equal(FIND_IDS.filter((id) => FINDS[id].cls === c).length, elder.includes(c) ? 3 : 0); assert.equal(FIND_IDS.filter((id) => !FINDS[id].cls).length, 8);
+test('three finds for each class and eight for anyone, each with a home, a hint and a place in the book', () => {
+  assert.equal(FIND_IDS.length, 32); assert.equal(new Set(FIND_IDS.map((id) => ITEMS[id].name)).size, 32); for (const c of CLASS_IDS) assert.equal(FIND_IDS.filter((id) => FINDS[id].cls === c).length, 3); assert.equal(FIND_IDS.filter((id) => !FINDS[id].cls).length, 8);
   for (const id of FIND_IDS) {
     const d = FINDS[id], t = findText(id, 1); assert.equal(d.at.length, FIND_RANKS); assert.ok(d.hint && ITEMS[id].slot && ITEMS[id].rarity === 'find'); assert.ok(!/\{n\}/.test(t.power + (t.price ?? ''))); assert.match(d.power + (d.price ?? ''), /\{n\}/); assert.notEqual(findText(id, 4).power + findText(id, 4).price, t.power + t.price);
     if (d.clue) { const { from } = d.clue; if ('npc' in from) assert.ok(NPC_BY_ID[from.npc] && d.clue.says); else assert.ok(MEMORIES.some((m) => m.id === from.memory)); } if (d.home.of === 'hidden') assert.ok(d.clue);
   }
-  for (const c of CLASS_IDS) assert.ok(findsFor(c).filter((id) => FINDS[id].home.of === 'prime' || (FINDS[id].home.of === 'foe' && ['captain', 'mason', 'teeth', 'bellkeeper'].includes((FINDS[id].home as { who: string }).who))).length >= (elder.includes(c) ? 5 : 3), 'the Deep should be the main place to hunt');
+  for (const c of CLASS_IDS) assert.ok(findsFor(c).filter((id) => FINDS[id].home.of === 'prime' || (FINDS[id].home.of === 'foe' && ['captain', 'mason', 'teeth', 'bellkeeper'].includes((FINDS[id].home as { who: string }).who))).length >= 5, 'the Deep should be the main place to hunt');
 });
 
 test('bad luck runs out, and a find is never lost, sold or in the way', () => {

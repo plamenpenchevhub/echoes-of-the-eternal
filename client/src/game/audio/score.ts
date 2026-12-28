@@ -1,4 +1,4 @@
-import { dist2, ENEMIES, inDelve, placeAt, type EnemySnap, type PlaceId } from '@echoes/shared';
+import { dist2, DUELISTS, ENEMIES, inDelve, placeAt, type EnemySnap, type PlaceId } from '@echoes/shared';
 
 export type Track = 'title' | 'village' | 'wilds' | 'dark' | 'crypt' | 'fight' | 'boss';
 /** Places where the sad, slow piece plays by day too. */
@@ -17,7 +17,7 @@ export class Score {
     const battle = this.now === 'fight' || this.now === 'boss'; if (this.t >= (battle && want !== 'boss' ? AFTER : WAIT[want])) { this.now = want; this.next = null; } return this.now;
   }
   private want(pos: { x: number; z: number }, inside: boolean, night: boolean, fighting: boolean, enemies: Iterable<{ x: number; z: number; snap: EnemySnap }>): Track {
-    if (fighting) { for (const e of enemies) if (ENEMIES[e.snap.type].boss && e.snap.hp > 0 && e.snap.target !== null && dist2(e.x, e.z, pos.x, pos.z) < 45) return 'boss'; return 'fight'; }
+    if (fighting) { for (const e of enemies) if ((ENEMIES[e.snap.type].boss || (e.snap.champion && DUELISTS.has(e.snap.champion))) && e.snap.hp > 0 && e.snap.target !== null && dist2(e.x, e.z, pos.x, pos.z) < 45) return 'boss'; return 'fight'; }
     if (inside || inDelve(pos.x)) return 'crypt'; const place = placeAt(pos.x, pos.z)?.id; return place === 'village' ? 'village' : night || (place && GLOOMY.has(place)) ? 'dark' : 'wilds';
   }
 }

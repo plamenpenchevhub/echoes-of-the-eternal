@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARTS, ULTIMATES, CALLING_LETTER, CALLINGS, taughtBy, CLASS_ABILITIES, CLASS_IDS, createCharacter, GameSim, heightAt, isAvailable, knows, NPC_BY_ID, pagesOpen, questLine, questMarkers, QUEST_LIST, QUESTS, reaction, RUNES, sanitizeSave, SPELLBOOK, SPOT_IDS, SPOT_QUEST, SPOTS, textOf, type CharacterSave, type ClassId, type Command, type QuestId, type SimEvent, type SpotId } from '../shared/src/index';
+import { ARTS, ULTIMATES, CALLING_LETTER, CALLINGS, taughtBy, CLASS_ABILITIES, CLASS_IDS, createCharacter, DUELS, dist2, foeWaits, GameSim, heightAt, isAvailable, knows, NPC_BY_ID, pagesOpen, questLine, questMarkers, QUEST_LIST, QUESTS, reaction, RUNES, sanitizeSave, SPELLBOOK, SPOT_IDS, SPOT_QUEST, SPOTS, textOf, type CharacterSave, type ClassId, type Command, type QuestId, type SimEvent, type SpotId } from '../shared/src/index';
 
-const LETTER = CALLING_LETTER, last = (cls: ClassId) => `${LETTER[cls]}${`${LETTER[cls]}5` in QUESTS ? 5 : 3}` as QuestId;
+const LETTER = CALLING_LETTER, last = (cls: ClassId) => `${LETTER[cls]}5` as QuestId;
 const fresh = (cls: ClassId) => createCharacter('me', 'Tester', cls, { skin: 0, hair: 0, hairStyle: 0 });
 const finish = (s: CharacterSave, ...ids: QuestId[]) => { for (const id of ids) s.quests[id] = { status: 'done', progress: QUESTS[id].objectives.map((o) => o.count) }; };
 class Stage {
@@ -60,4 +60,29 @@ test('characters from version 11 keep their spells and their place in the story'
   // Rubbish in a save is dropped.
   // What a finished quest taught comes back; the rest does not.
   const bad = JSON.parse(JSON.stringify(all)); bad.spells = ['whirlwind', 5, '__proto__']; bad.found = ['nope', 'm1_order']; bad.quests.t1.choice = 9; const clean = sanitizeSave(bad)!; assert.deepEqual(clean.spells, ['holy_strike', 'shield_bash', 'healing_light']); assert.deepEqual(clean.found, ['m1_order'] as SpotId[]); assert.equal(clean.quests.t1!.choice, undefined);
+});
+
+test('every class story has five parts, and a younger hero who had finished three goes on from there', () => {
+  for (const cls of CLASS_IDS) { const l = LETTER[cls]; assert.equal(QUEST_LIST.filter((q) => q.chapter === 'calling' && q.cls === cls).length, 5); assert.equal(QUEST_LIST.filter((q) => q.chapter === 'calling' && q.cls === cls).reduce((n, q) => n + q.rewards.points!, 0), 1); assert.ok(QUESTS[`${l}5` as QuestId].choice); }
+  for (const cls of ['nightblade', 'bloodweaver', 'warden', 'soulbinder'] as const) {
+    const l = LETTER[cls], s = fresh(cls); finish(s, 'q1', 'q2', 'q5', ...[1, 2, 3].map((n) => `${l}${n}` as QuestId)); s.quests[`${l}3` as QuestId]!.choice = 1; const back = sanitizeSave(JSON.parse(JSON.stringify(s)))!; assert.equal(back.quests[`${l}3` as QuestId]!.choice, 1); assert.ok(!isAvailable(back, `${l}4` as QuestId), 'the heralds come first'); finish(back, 'q6'); assert.ok(isAvailable(back, `${l}4` as QuestId)); assert.ok(!isAvailable(back, `${l}5` as QuestId));
+    const runes = [3, 5].flatMap((n) => QUESTS[`${l}${n}` as QuestId].choice!.options.map((o) => o.rune)); assert.equal(new Set(runes).size, 4, 'every answer gives a rune of its own');
+  }
+});
+
+test('somebody waits at the end of the younger stories, and can be called again after a defeat', () => {
+  for (const [cls, spot] of [['nightblade', 'n5_gap'], ['bloodweaver', 'c5_table'], ['warden', 'w5_place'], ['soulbinder', 's5_wall']] as [ClassId, SpotId][]) {
+    const s = fresh(cls), id = last(cls), d = DUELS[spot]!; s.level = 8; s.hp = 9999; s.quests[id] = { status: 'active', progress: [0, 0] }; const g = new Stage(s), p = SPOTS[spot], touch = () => { g.at(p.x, p.z + 1.5); g.do({ c: 'interact', kind: 'spot', id: spot }); }, here = () => [...g.sim.enemies.values()].filter((e) => e.champion === d.who && e.state !== 'dead'), run = (n: number, each?: () => void) => { for (let i = 0; i < n * 20; i++) { each?.(); g.sim.step(1 / 20); for (const o of g.sim.drain()) g.events.push(o.ev); } };
+    touch(); assert.equal(here().length, 1); assert.deepEqual(s.quests[id]!.progress, [1, 0]); touch(); assert.equal(here().length, 1, 'only one of them'); assert.equal(g.events.filter((e) => e.e === 'story').length, 1); assert.ok(g.events.some((e) => e.e === 'boss' && e.text === d.calls));
+    // It fights with marked blows of more than one shape, and all of them can be walked out of.
+    const kinds = new Set<string>(); run(26, () => { g.p.save.hp = g.p.stats.maxHp; g.p.dead = false; if (here()[0]) here()[0].hp = Math.max(here()[0].hp, here()[0].maxHp * 0.3); for (const h of g.sim.hazards) if (h.visible) { kinds.add(h.shape + (h.inner ? ' ring' : '')); assert.ok(h.at - g.sim.time < 4); } if (g.sim.time > 12 && here()[0]?.phase === 0) here()[0].hp = here()[0].maxHp * 0.45; }); assert.ok(kinds.size >= 2, `${d.who}: ${[...kinds]}`); assert.ok(g.events.filter((e) => e.e === 'boss').length >= 2, 'it has something to say half way');
+    // Falling sends it away, and the place calls it back.
+    g.sim.killPlayer(g.p); run(8); assert.equal(here().length, 0); g.do({ c: 'respawn' }); assert.ok(foeWaits(s, spot)); touch(); assert.equal(here().length, 1); const e = here()[0]; assert.ok(dist2(e.x, e.z, p.x, p.z) < 7); e.tagged.add('me'); g.sim.killEnemy(e); assert.equal(s.quests[id]!.status, 'ready'); touch(); assert.equal(here().length, 0, 'once is enough');
+  }
+  const s = fresh('nightblade'); s.quests.n5 = { status: 'active', progress: [0, 0] }; const g = new Stage(s), e = (g.at(SPOTS.n5_gap.x, SPOTS.n5_gap.z), g.do({ c: 'interact', kind: 'spot', id: 'n5_gap' }), g.sim.enemies.values().next().value!); g.at(60, 60); for (let i = 0; i < 400; i++) g.sim.step(1 / 20); assert.ok(!g.sim.enemies.has(e.id), 'it does not chase anybody home');
+});
+
+test('the Steward drinks what he takes', () => {
+  const s = fresh('bloodweaver'); s.level = 8; s.quests.c5 = { status: 'active', progress: [0, 0] }; const g = new Stage(s); g.at(SPOTS.c5_table.x, SPOTS.c5_table.z); g.do({ c: 'interact', kind: 'spot', id: 'c5_table' }); const e = g.sim.enemies.values().next().value!; e.hp = e.maxHp / 3; const hp = e.hp;
+  for (let i = 0; i < 160 && e.hp === hp; i++) { g.p.save.hp = g.p.stats.maxHp; g.p.nextSwing = Infinity; g.sim.step(1 / 20); } assert.ok(e.hp > hp);
 });

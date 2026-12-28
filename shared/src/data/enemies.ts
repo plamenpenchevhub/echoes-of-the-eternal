@@ -52,7 +52,7 @@ export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.
 export const enemyScale = (type: EnemyType, level: number) => (ENEMIES[type].boss || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
 
 /** Named enemies: a stronger, larger version of a normal kind that also slams the ground. They always drop their relic. */
-export type ChampionId = 'greymaw' | 'varrik' | 'choirmaster' | /* Rare visitors */ 'snowmother' | 'nobody';
+export type ChampionId = 'greymaw' | 'varrik' | 'choirmaster' | /* Rare visitors */ 'snowmother' | 'nobody' | /* Those who wait at the end of a class story */ 'follower' | 'steward' | 'watcher' | 'unwritten';
 export interface ChampionDef { id: ChampionId; name: string; hp: number; damage: number; xp: number; size: number; tint: string; loot: LootEntry[]; gold: [number, number]; respawn: number }
 export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
   greymaw: { id: 'greymaw', name: 'Old Greymaw', hp: 15, damage: 1.7, xp: 5, size: 1.55, tint: '#d9dcf2', gold: [25, 40], respawn: 180, loot: [{ id: 'greymaws_mantle', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
@@ -61,6 +61,11 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
   // Here only now and then: see `VISITORS`.
   snowmother: { id: 'snowmother', name: 'The Snowmother', hp: 10, damage: 1.5, xp: 4, size: 1.4, tint: '#f4f8ff', gold: [20, 35], respawn: 60, loot: [{ id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
   nobody: { id: 'nobody', name: 'Nobody in Particular', hp: 9, damage: 1.4, xp: 4, size: 1.05, tint: '#8a90b8', gold: [40, 70], respawn: 60, loot: [{ id: 'ashfang_badge', chance: 1, min: 1, max: 2 }] },
+  // Called in the last part of a newer class story: see `duels.ts`.
+  follower: { id: 'follower', name: 'The One Who Followed', hp: 13, damage: 1.35, xp: 5, size: 1.12, tint: '#7a6aa8', gold: [50, 70], respawn: 60, loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }] },
+  steward: { id: 'steward', name: 'The Steward of House Carrow', hp: 14, damage: 1.75, xp: 5, size: 1.18, tint: '#c85a68', gold: [60, 90], respawn: 60, loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }] },
+  watcher: { id: 'watcher', name: 'The One Nobody Relieved', hp: 23, damage: 2.2, xp: 5, size: 1.6, tint: '#6f8a72', gold: [40, 60], respawn: 60, loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }] },
+  unwritten: { id: 'unwritten', name: 'The Line Scratched Out', hp: 20, damage: 1.75, xp: 5, size: 1.25, tint: '#7fd8c8', gold: [50, 70], respawn: 60, loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }] },
 };
 /** What the strongest enemy of a hard room is called. */
 const PRIME_NAMES: Partial<Record<EnemyType, string>> = { wolf: 'Wolf That Came Back', bandit: 'Bandit Nobody Buried', skeleton: 'First of the Sleepers', archer: 'Archer of the Last Volley', warden: 'Warden of the Inner Door', singer: 'First Voice', listener: 'The One Who Heard' };

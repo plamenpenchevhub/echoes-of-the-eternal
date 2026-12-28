@@ -11,6 +11,10 @@ export type FindId =
   | 'patient_embers' | 'red_index' | 'storms_errand'
   | 'homesick' | 'long_illness' | 'far_eye'
   | 'last_course' | 'tomorrows_wound' | 'endless_howl'
+  | 'back_door' | 'held_breath' | 'same_place'
+  | 'pale_branch' | 'house_wager' | 'coachmans_glove'
+  | 'old_tooth' | 'fourth_bed' | 'patience_of_hedges'
+  | 'short_list' | 'lamp_left_on' | 'kept_breath'
   | 'second_thoughts' | 'hounds_mantle' | 'borrowed_heartbeat' | 'blind_crown' | 'thief_of_hours' | 'long_memory' | 'tollmans_coat' | 'statues_patience';
 export type FindHome =
   /** A certain enemy: a boss, a champion or a rare visitor. */
@@ -104,6 +108,70 @@ export const FINDS: Record<FindId, FindDef> = {
     power: 'Blood Howl does not end while you strike something at least every 2.5 seconds.', price: 'It takes {n}% of your health every second.', at: [2.5, 2, 1.5, 1],
     hint: 'An old grey throat has been keeping one breath for a long time.', clue: { from: { npc: 'guard2' }, says: 'You have heard Greymaw at night? Listen to when he breathes in. He does not. I have sat up three nights with an hourglass. I pay bounties, not doctors, so do not ask me.', leads: 'Old Greymaw has it, in his boneyard.' },
     item: { name: 'The Endless Howl', description: 'The other end of it is still ringing somewhere.', slot: 'offhand', str: 7, sta: 6, icon: 'horn', color: '#8a8f9c', accent: '#c22a3a' },
+  }),
+  /* ---------- Nightblade ---------- */
+  back_door: F('back_door', 'nightblade', foe('captain'), 0.25, 0.12, {
+    power: 'Shadow Strike deals {n}% more damage to an enemy that has its back to you.', price: 'To one that is looking at you, it deals 40% less.', at: [50, 65, 80, 100],
+    hint: 'Somebody shut the front door for ever. He forgot that there are always two.', clue: { from: { npc: 'milo' }, says: 'Osk made one knife in his life. He said that it was not a knife, it was a key, and that every person has a lock, and it is never at the front. He left it in a door down in the Deep, for a captain who would not come out. I expect that he has found it by now. In his back.', leads: 'The Captain Who Shut the Door carries it, in the Restless Deep.' },
+    item: { name: 'The Back Door', description: 'It is a very small knife. It says "Tradesmen" on the handle.', slot: 'mainhand', weapon: 26, str: 10, sta: 8, icon: 'dagger', color: '#3a3448', accent: '#c9a24d' },
+  }),
+  held_breath: F('held_breath', 'nightblade', foe('choirmaster'), 0.2, 0.1, {
+    power: 'When an enemy falls to you, nothing can see or hurt you for {n} seconds, and your next hit deals double damage.', price: 'Veil of Shadows takes twice as long to be ready again.', at: [1, 1.3, 1.6, 2],
+    hint: 'In any choir, somebody only moves their lips.', clue: { from: { npc: 'ysolde' }, says: 'There was a girl in that choir who never sang a note. She moved her lips, and she held her breath, and nobody noticed for eleven years. The choirmaster wears it round his neck, now that he has found out. He was dreadfully hurt.', leads: 'The Choirmaster wears it, at the Broken Choir.' },
+    item: { name: 'The Held Breath', description: 'If you put it to your ear, you can hear somebody trying not to laugh.', slot: 'amulet', str: 5, sta: 5, icon: 'amulet', color: '#8c7ab8', accent: '#e4dcff' },
+  }),
+  same_place: F('same_place', 'nightblade', { of: 'prime' }, 0.12, 0.06, {
+    power: 'Shadow Strike opens your Crippling Cut again: it starts afresh and hurts {n}% more each time, up to 5 times.', price: 'Crippling Cut no longer slows.', at: [30, 40, 50, 65],
+    hint: 'The strongest in a hard room has a scar, and does not like it to be touched.',
+    item: { name: 'The Same Place Twice', description: 'The left glove is for finding it. The right one is for finding it again.', slot: 'hands', armor: 12, str: 6, sta: 5, icon: 'gloves', color: '#2c2838', accent: '#a83a5a' },
+  }),
+  /* ---------- Bloodweaver ---------- */
+  pale_branch: F('pale_branch', 'bloodweaver', foe('mason'), 0.25, 0.12, {
+    power: 'Below half of your health, your blood magic deals {n}% more damage.', price: 'In a fight, nothing heals you above half of it.', at: [25, 32, 40, 50],
+    hint: 'It grew behind a wall, in the dark, and somebody built the wall around it without looking.', clue: { from: { npc: 'dobrava' }, says: 'There was a vine in the cellars of Carrow that was never watered. With water it grew leaves, and that was all. Without, it grew thorns as long as your hand, and wine that you could stand a spoon in. They walled it up in the end. The mason was blind, poor man. He put his hand on it, and kept a piece.', leads: 'The Blind Mason has it, in the Restless Deep.' },
+    item: { name: 'The Pale Branch', description: 'It would like you to skip dinner.', slot: 'mainhand', weapon: 26, int: 10, sta: 8, icon: 'staff', color: '#e6dcd4', accent: '#c22a3a' },
+  }),
+  house_wager: F('house_wager', 'bloodweaver', foe('bellkeeper'), 0.25, 0.12, {
+    power: 'Blood Pact makes you deal {n}% more damage. The first enemy that falls while it lasts gives back what you paid, and renews it.', price: 'You pay 40% of the health you have left.', at: [45, 55, 65, 80],
+    hint: 'He rings when the time is up. Somebody made a bet on when that would be.', clue: { from: { npc: 'dobrava' }, says: 'They used to bet on us, in the big house. How long will the new maid last? It was all written down in a red book. My grandmother found her own page, and she had been given a week. She stayed for forty years, only to annoy them. The book went to the bell-keeper, to settle an argument about the time.', leads: 'The Bell-Keeper has it, in the Restless Deep.' },
+    item: { name: 'The House Wager', description: 'Your name is on the last page, in very fresh ink. The odds are flattering.', slot: 'offhand', int: 7, sta: 6, icon: 'tome', color: '#6a0f20', accent: '#ffd76a' },
+  }),
+  coachmans_glove: F('coachmans_glove', 'bloodweaver', { of: 'prime' }, 0.12, 0.06, {
+    power: 'Crimson Chains hold for as long as you stand still, up to {n} seconds. On bosses, less than half of that.', price: 'Blows that find you holding them hurt 25% more.', at: [6, 7, 8, 10],
+    hint: 'Six black horses, and one old man who never once raised his voice. The strongest have his reins.',
+    item: { name: "The Coachman's Glove", description: 'It closes by itself, gently, round anything that wishes to leave.', slot: 'hands', armor: 10, int: 6, sta: 6, icon: 'gloves', color: '#1c181c', accent: '#d8d2c8' },
+  }),
+  /* ---------- Warden ---------- */
+  old_tooth: F('old_tooth', 'warden', foe('greymaw'), 0.2, 0.1, {
+    power: 'Your wolf bites whenever you strike with Wild Cleave, wherever it is, for {n}% of its usual bite.', price: 'It no longer bites unless you do.', at: [140, 170, 200, 240],
+    hint: 'He has one tooth left that he did not break on anybody.', clue: { from: { npc: 'anwen' }, says: 'Mother had a spear with a tooth for a point. She did not take it, it was lent. She said that when she lifted it, something in the wood lifted its head as well. She gave it back when she grew old, for that was the arrangement. He was quite a young wolf, then. He was not even grey.', leads: 'Old Greymaw has it, in his boneyard.' },
+    item: { name: 'Old Tooth', description: 'On loan.', slot: 'mainhand', weapon: 26, str: 10, sta: 8, icon: 'spear', color: '#6a5a44', accent: '#f0ead8' },
+  }),
+  fourth_bed: F('fourth_bed', 'warden', foe('teeth'), 0.25, 0.12, {
+    power: 'While your wolf is with you, it takes half of every blow for you.', price: 'Each {n} health that it takes sends it home a second sooner.', at: [6, 8, 10, 14],
+    hint: 'She has eaten nearly everything that ever lay down to sleep in that wood. One bed was not empty enough.', clue: { from: { npc: 'anwen' }, says: 'There were four of them who slept out there, and only three coats came home. Mother said that they had left one behind for the wolf, since it was cold. Then something with teeth came up out of the ground, that winter, and took the coat, and the wolf went after it as far as the stair. It has never gone further.', leads: 'The Mother of Teeth has it, in the Restless Deep.' },
+    item: { name: 'The Fourth Bed', description: 'A warm coat, with room in it for one more, if they do not mind the hair.', slot: 'chest', armor: 28, str: 6, sta: 9, icon: 'chest', color: '#5a6a48', accent: '#d8dcec' },
+  }),
+  patience_of_hedges: F('patience_of_hedges', 'warden', { of: 'prime' }, 0.12, 0.06, {
+    power: 'Thornbind stays in whoever it catches for 6 seconds, and then gives them {n}% of everything you did to them in that time, all at once.', price: 'It no longer holds anybody.', at: [40, 50, 60, 75],
+    hint: 'The strongest in a hard room walked through a hedge once, a long time ago, and thought that it had got away with it.',
+    item: { name: 'The Patience of Hedges', description: 'You cannot get it off without help, and you cannot get help without somebody bleeding.', slot: 'legs', armor: 18, str: 6, sta: 6, icon: 'legs', color: '#3f5a2f', accent: '#c8a070' },
+  }),
+  /* ---------- Soulbinder ---------- */
+  short_list: F('short_list', 'soulbinder', foe('captain'), 0.25, 0.12, {
+    power: 'The wraith you call stays with you for good, and throws every Soul Lance along with you, for {n}% of its damage.', price: 'You can only ever have the one.', at: [60, 75, 90, 110],
+    hint: 'There was one man on his list whom he could not bring himself to cross off.', clue: { from: { npc: 'ysolde' }, says: 'When the captain shut that door he had a list of his company with him, and he crossed them off as they fell. All but the last. He has been carrying that last name about for three hundred years, dear, in the dark, on a blade, because if he were to put it down there would be nobody on it.', leads: 'The Captain Who Shut the Door carries it, in the Restless Deep.' },
+    item: { name: 'The Short List', description: 'One name. It has been cut over and over again, so as not to wear away.', slot: 'mainhand', weapon: 26, int: 10, sta: 8, icon: 'scythe', color: '#4a5a6a', accent: '#bffff0' },
+  }),
+  lamp_left_on: F('lamp_left_on', 'soulbinder', foe('guardian'), 0.15, 0.08, {
+    power: 'Your wraiths no longer leave, and you can have 5 of them.', price: 'In a fight, each eats one Soul Fragment every {n} seconds. When you have none left, it takes 3% of your health instead.', at: [5, 6, 7, 9],
+    hint: 'A lamp stands beside someone who was told that he would be relieved in the morning.', clue: { from: { npc: 'guard1' }, says: 'You leave a lamp for the man on the gate. Always. So that he knows that somebody is coming to take over. My old captain said that there is one still burning down in that crypt, by the big knight. It has been a thousand years. I would not have the heart to tell him either.', leads: 'The Crypt Guardian has it. He comes back, and so can you.' },
+    item: { name: 'The Lamp Left On', description: 'They all think that it is for them.', slot: 'offhand', int: 7, sta: 6, icon: 'lantern', color: '#5a5040', accent: '#a8ffe8' },
+  }),
+  kept_breath: F('kept_breath', 'soulbinder', { of: 'prime' }, 0.12, 0.06, {
+    power: 'Every blow that lands on your Spirit Ward frees a Soul Fragment. When the ward ends, the dead give back {n}% of what it took to everyone within 7 metres.', price: 'It lasts only 4 seconds.', at: [80, 100, 120, 150],
+    hint: 'The strongest in a hard room has not breathed out since it got here.',
+    item: { name: 'Shoulders to Stand On', description: 'There is a hand on each. You will get used to it. They will not let go in any case.', slot: 'shoulders', armor: 14, int: 6, sta: 6, icon: 'pauldron', color: '#48606a', accent: '#7dffe0' },
   }),
   /* ---------- Anyone ---------- */
   second_thoughts: F('second_thoughts', null, foe('nobody'), 0.45, 0.25, {

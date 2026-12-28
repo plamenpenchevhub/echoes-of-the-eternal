@@ -7,6 +7,7 @@ import { immune } from './path';
 import { prey } from './finds';
 import { fate } from './pathSave';
 import { hunted, wayTo } from './delve';
+import { duelAttack } from './duels';
 import { delveAttack, delvePhases, greeting, singingStops, stepSinger, turnOf, windupOver } from './delveFoes';
 import type { Enemy, Hazard, Player } from './types';
 import type { GameSim } from './GameSim';
@@ -189,6 +190,7 @@ export class EnemyAI {
     if (e.type === 'archer') { kind = 'bow'; e.yaw = yaw; e.pending = this.nextHazard++; this.sim.emit({ e: 'telegraph', id: e.pending, source: e.id, shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw, arc: 0.5, time: wind }); }
     else if (e.type === 'guardian') return this.guardianAttack(e, p, yaw);
     else if (e.type === 'king') return this.kingAttack(e, p, yaw);
+    else if (duelAttack(this, sim, e, p, yaw)) return;
     else if (e.prime ? e.attackCount % 3 !== 0 && delveAttack(this, sim, e, p, yaw) : delveAttack(this, sim, e, p, yaw)) return;
     else if ((e.champion || e.prime) && e.attackCount % 3 === 0) {
       // Champions break the ground under their target.

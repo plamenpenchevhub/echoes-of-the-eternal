@@ -38,6 +38,8 @@ const MOVES: Partial<Record<AbilityId, [ActionKind, number, number]>> = {
   siphon_life: ['draw', 0.12, 0.7], crimson_chains: ['draw', 0.1, 0.5], blood_pact: ['heart', 0.2, 0.5], crimson_dominion: ['burst', 0.22, 0.55],
   wild_cleave: ['sweep', 0.07, 0.34], thornbind: ['plant', 0.14, 0.45], spirit_companion: ['plant', 0.14, 0.4], wrath_of_the_ancients: ['plant', 0.24, 0.7],
   wraithcall: ['lift', 0.2, 0.5], spirit_ward: ['heart', 0.16, 0.5], soul_chains: ['draw', 0.1, 0.5], army_of_the_forgotten: ['lift', 0.34, 0.8],
+  quiet_work: ['low', 0.04, 0.3], two_places: ['twin', 0.05, 0.4], boiling_point: ['draw', 0.08, 0.5], red_cup: ['lift', 0.1, 0.7], even_trade: ['heart', 0.12, 0.6],
+  closing_hedge: ['sweep', 0.08, 0.42], standing_stone: ['plant', 0.08, 0.7], hold_ground: ['slam', 0.12, 0.5], true_name: ['lift', 0.12, 0.6], stand_in: ['heart', 0.08, 0.6], quiet_field: ['burst', 0.12, 0.5],
   divine_reckoning: ['slam', 0.18, 0.5], cataclysm: ['lift', 0.1, 0.6], arcane_nova: ['burst', 0.08, 0.4], final_account: ['sweep', 0.08, 0.42],
 };
 /** The entries of one snapshot by id. Several frames look through the same snapshot, so each list is only sorted out once. */
