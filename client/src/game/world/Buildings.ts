@@ -3,6 +3,7 @@ import { makeRng, worldLayout, type Structure } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
 import type { Paint } from '../render/models';
+import { LANDMARKS } from './Landmarks';
 
 const P = { stone: '#979095', stoneDark: '#6b6469', plaster: '#d8c7a6', plaster2: '#c9b0a0', timber: '#4a3029', timberLight: '#7a5238', window: '#ffc35c', iron: '#3a3742', slate: '#4b4f7d', teal: '#2f6670', wine: '#7e3340', plum: '#5a3c6c', gold: '#d9a94a', bone: '#d8cfb8', canvas: '#8c5f4a' };
 const ROOFS = [P.slate, P.wine, P.teal, P.plum];
@@ -27,6 +28,7 @@ function house(b: GeoBuilder, s: Structure, roof: string, kind = s.seed % 2 ? 'h
 
 type Maker = (b: GeoBuilder, s: Structure) => void;
 const MAKERS: Record<Structure['kind'], Maker> = {
+  ...LANDMARKS,
   house: (b, s) => house(b, s, ROOFS[s.seed % 4]),
   elder: (b, s) => { house(b, s, P.plum, 'house.b'); for (const x of [-1, 1]) { b.cyl(0.09, 0.12, 4, P.timber, [x * 3.2, 2, 4.6], undefined, undefined, 5); b.box(0.8, 1.7, 0.06, '#7b3f93', [x * 3.2, 2.9, 4.6]); b.ball(0.16, P.gold, [x * 3.2, 4.1, 4.6]); } },
   inn: (b, s) => {
@@ -99,6 +101,12 @@ export function buildStructures(): THREE.Group {
     if (s.kind === 'statue') lightSources.push({ ...at(0, 5.9, 0.9), color: 0x66ffe0, power: 26, kind: 'lamp' });
     if (s.kind === 'cryptgate') for (const x of [-4.2, 4.2]) lightSources.push({ ...at(x, 2.8, 3.1), color: 0x3dffd0, power: 30, kind: 'soul' });
     if (s.kind === 'shrine') lightSources.push({ ...at(0, 1.6, 0.8), color: 0x7fd0ff, power: 14, kind: 'lamp' });
+    if (s.kind === 'heartwood') lightSources.push({ ...at(0, 1.8, 4.2), color: 0xffb950, power: 34, kind: 'lamp' });
+    if (s.kind === 'meteor') lightSources.push({ ...at(0, 4, 0), color: 0xa080ff, power: 44, kind: 'lamp' });
+    if (s.kind === 'shack') lightSources.push({ ...at(1.6, 2.5, 3.2), color: 0x66ff90, power: 26, kind: 'lamp' });
+    if (s.kind === 'rosewall') lightSources.push({ ...at(0, 5, 5), color: 0xc09aff, power: 34, kind: 'lamp' });
+    if (s.kind === 'shutgate') for (const x of [-4, 4]) lightSources.push({ ...at(x, 3, 5), color: 0xff8a40, power: 30, kind: 'lamp' });
+    if (s.kind === 'waystone') lightSources.push({ ...at(0, 2, 0.9), color: 0x7fd8ff, power: 12, kind: 'lamp' });
     if (s.kind === 'house' || s.kind === 'inn' || s.kind === 'elder') lightSources.push({ ...at(s.kind === 'inn' ? 1.25 : s.w * 0.3, 2.4, s.d / 2 + 1.1), color: 0xffb25e, power: 14, kind: 'lamp' });
   }
   for (const b of tiles.values()) { const m = new THREE.Mesh(b.build(), worldMaterial); m.castShadow = m.receiveShadow = true; group.add(m); }

@@ -68,6 +68,11 @@ const defs: Record<string, G> = {
   dawnwatch_pendant: { name: 'Dawnwatch Pendant', description: "Nine names are scratched on the back, in the elder's hand. There is room for one more.", rarity: 'epic', slot: 'amulet', level: 6, str: 5, int: 5, sta: 7, value: 260, icon: 'amulet', color: '#ffd98a', accent: '#c9a24d' },
   doorkeepers_ring: { name: "Doorkeeper's Ring", description: 'It fits whoever has to be the one to shut the door.', rarity: 'epic', slot: 'ring', level: 8, str: 7, int: 7, sta: 8, value: 380, icon: 'ring', color: '#b79bff', accent: '#e8d9a0' },
   crypt_ring: { name: 'Crypt Ring', description: 'The inscription reads: RETURN ME. It does not say where.', rarity: 'rare', slot: 'ring', level: 3, str: 3, int: 3, sta: 3, value: 90, icon: 'ring', color: '#8fe3c1', accent: '#8d97a3' },
+  // Found only by exploring
+  millers_boots: { name: "Miller's Boots", description: 'White with flour that no amount of road will shake out.', rarity: 'uncommon', slot: 'feet', level: 3, armor: 8, sta: 4, value: 40, icon: 'boots', color: '#a89878', accent: '#5a4a38' },
+  watchmans_greaves: { name: "Watchman's Greaves", description: 'The knees are worn through from standing, which should not be possible.', rarity: 'rare', slot: 'legs', level: 5, armor: 16, str: 3, int: 3, sta: 6, value: 130, icon: 'legs', color: '#5a4348', accent: '#b9a07a' },
+  pilgrims_flask: { name: "Pilgrim's Flask", description: 'It is always half full. The pilgrim would have said so, at any rate.', rarity: 'rare', slot: 'amulet', level: 5, str: 3, int: 3, sta: 5, value: 130, icon: 'amulet', color: '#7fd0e8', accent: '#c9b48c' },
+  starlit_band: { name: 'Starlit Band', description: 'Hammered from something that was in no hurry until the very end.', rarity: 'rare', slot: 'ring', level: 6, str: 5, int: 5, sta: 5, value: 170, icon: 'ring', color: '#b48cff', accent: '#4a3a7a' },
   moonstone_amulet: { name: 'Moonstone Amulet', description: 'Warm by night and cold by day.', rarity: 'uncommon', slot: 'amulet', level: 2, int: 2, str: 2, sta: 2, value: 55, icon: 'amulet', color: '#bfd9ff', accent: '#c9a24d' },
   // Consumables
   health_potion: { name: 'Health Potion', description: 'Tastes of iron and cherries.', rarity: 'common', kind: 'potion', heal: 70, stack: 20, value: 6, icon: 'potion', color: '#e0394a', accent: '#ffb0a8' },

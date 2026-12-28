@@ -1,6 +1,6 @@
 import type { ClassId } from './progression';
 import type { SlotId } from './items';
-import { PLACES } from '../world/terrain';
+import { PLACES, FAR_CHESTS } from './places';
 import { WOLF_DENS } from '../world/layout';
 
 export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy';
@@ -62,6 +62,10 @@ export const SPAWNS: EnemySpawn[] = [
   { type: 'wolf', x: 133, z: -1, level: 6, patrol: 4, champion: 'greymaw' }, { type: 'wolf', x: 126, z: 8, level: 6, patrol: 6 }, { type: 'wolf', x: 141, z: 9, level: 6, patrol: 6 }, { type: 'wolf', x: 124, z: -11, level: 6, patrol: 6 },
   { type: 'bandit', x: -135, z: -47, level: 6, patrol: 3, champion: 'varrik' }, { type: 'bandit', x: -124, z: -42, level: 6, patrol: 5 }, { type: 'bandit', x: -126, z: -56, level: 6, patrol: 5 }, { type: 'bandit', x: -143, z: -37, level: 7, patrol: 5 },
   { type: 'skeleton', x: 61, z: -130, level: 7, patrol: 3, champion: 'choirmaster' }, { type: 'skeleton', x: 53, z: -121, level: 7, patrol: 5 }, { type: 'skeleton', x: 70, z: -121, level: 7, patrol: 5 }, { type: 'archer', x: 52, z: -136, level: 7, patrol: 3 },
+  // Far places: a few of the usual enemies, so that a find is not always free
+  { type: 'skeleton', x: -96, z: -114, level: 5, patrol: 6 }, { type: 'skeleton', x: -107, z: -104, level: 5, patrol: 6 }, { type: 'skeleton', x: -90, z: -108, level: 5, patrol: 5 }, { type: 'archer', x: -104, z: -127, level: 5, patrol: 4 },
+  { type: 'wolf', x: -58, z: -92, level: 3, patrol: 7 }, { type: 'wolf', x: -66, z: -95, level: 3, patrol: 7 },
+  { type: 'skeleton', x: 71, z: 132, level: 5, patrol: 5 }, { type: 'archer', x: 63, z: 149, level: 5, patrol: 3 },
 ];
 
 export interface ChestDef { id: string; name: string; x: number; z: number; rot: number; gold: number; items: Record<ClassId, [string, number][]> }
@@ -73,6 +77,11 @@ export const CHESTS: ChestDef[] = [
   { id: 'vael', name: 'Reliquary of Vael', x: 105, z: -66, rot: 0, gold: 25, items: { templar: [['sunward_bulwark', 1]], arcanist: [['charred_grimoire', 1]], ranger: [['ravenfletch_quiver', 1]], reaver: [['howling_horn', 1]] } },
   { id: 'ashfang', name: "Captain's Strongbox", x: -108.5, z: 1.5, rot: 1.6, gold: 20, items: same([['leather_armor', 1], ['health_potion', 2]]) },
   { id: 'crypt', name: 'Embalmed Chest', x: -10, z: -143, rot: 0.8, gold: 30, items: { templar: [['gravewarden_sword', 1], ['health_potion', 2]], arcanist: [['gloamwood_staff', 1], ['health_potion', 2]], ranger: [['hollowthorn', 1], ['health_potion', 2]], reaver: [['gravebite', 1], ['health_potion', 2]] } },
+  ...([
+    ['mire', 'Waterlogged Chest', 2.4, 28, [['mana_potion', 3], ['bone_dust', 4]]], ['keep', "Paymaster's Chest", 0.6, 45, [['watchmans_greaves', 1]]], ['choir', 'Vestry Chest', -0.4, 40, [['mana_potion', 3], ['health_potion', 3]]],
+    ['boneyard', 'Gnawed Pack', 1, 32, [['health_potion', 3], ['wolf_pelt', 4]]], ['falls', "Pilgrim's Offering", 2.6, 20, [['pilgrims_flask', 1]]], ['starfall', 'Scorched Strongbox', 3.6, 30, [['starlit_band', 1]]],
+    ['gate', "Gatekeeper's Lockbox", 3.4, 36, [['health_potion', 3], ['mana_potion', 3]]], ['colossus', "Sculptor's Toolbox", -1, 24, [['health_potion', 2]]], ['farm', 'Flour Chest', -0.7, 14, [['millers_boots', 1]]],
+  ] as [string, string, number, number, [string, number][]][]).map(([id, name, rot, gold, items], i): ChestDef => ({ id, name, ...FAR_CHESTS[i], rot, gold, items: same(items) })),
 ];
 export const CRATES = [{ x: -96, z: -5 }, { x: -104, z: -9 }, { x: -91, z: 6 }, { x: -103, z: 13 }, { x: -112, z: 2 }];
 /** Old shrines that chapter two asks the player to rekindle, and who comes to stop it. The shrines themselves are in `layout.ts`. */

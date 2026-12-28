@@ -19,6 +19,7 @@ import { CURSE_LEVEL, CURSES, type CurseId } from '../data/curses';
 import { OATH_STONES } from '../data/gods';
 import { EnemyAI } from './EnemyAI';
 import * as inv from './inventory';
+import { discover, seeMemory, touchStone, travel } from './explore';
 import { SPOT_QUEST } from '../data/quests';
 import { accept, advance, turnIn } from './quests';
 import type { Arrow, Blast, Bolt, Dot, CharacterSave, Command, Enemy, Hazard, LootBag, Outgoing, Player, SelfState, SimEvent, Snapshot } from './types';
@@ -235,6 +236,7 @@ export class GameSim {
         return;
       }
       case 'interact': return this.interact(p, cmd.kind, String(cmd.id));
+      case 'travel': return travel(this, p, cmd.to);
       case 'loot': return this.takeLoot(p, cmd.source, cmd.index);
       case 'accept': return accept(this, p, cmd.quest);
       case 'turnin': return turnIn(this, p, cmd.quest, cmd.choice);
@@ -283,6 +285,7 @@ export class GameSim {
     p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.g = !!m.g;
     if (d > 0) { advance(this, p, (o) => o.type === 'move', d); practise(this, p, 'swiftness', d); }
     if (insideCrypt(p.x, p.y, p.z) && p.z < -116) advance(this, p, (o) => o.type === 'enter');
+    if (d > 0) discover(this, p);
   }
 
   private interact(p: Player, kind: string, id: string) {
@@ -337,6 +340,8 @@ export class GameSim {
       advance(this, p, (o) => o.type === 'find' && o.spots.includes(id as SpotId));
     } else if (kind === 'oath') {
       const o = OATH_STONES.find((v) => v.god === id); if (o && close(o.x, o.z)) this.emit({ e: 'oath', god: o.god }, p.save.id);
+    } else if (kind === 'stone') { touchStone(this, p, id);
+    } else if (kind === 'memory') { seeMemory(this, p, id);
     } else if (kind === 'curse') {
       const c = Object.hasOwn(CURSES, id) ? CURSES[id as CurseId] : null; if (!c || !close(c.x, c.z)) return;
       if (p.save.path.curse) return this.notice(p, p.save.path.curse.id === id ? 'It has already given you what it had.' : 'It wants nothing to do with what you carry.');

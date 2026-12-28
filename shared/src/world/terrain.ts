@@ -1,4 +1,5 @@
 import { clamp, dist2, fbm, lerp, smoothstep } from '../math';
+import { placeAt, PLACES } from '../data/places';
 
 /** Eldoria is a 400 x 400 metre square. +x is east, -z is north. */
 export const WORLD_HALF = 200;
@@ -11,15 +12,7 @@ export const WATER_LEVEL = 0.1;
 export interface Vec2 { x: number; z: number }
 interface Flat { x: number; z: number; r: number; falloff: number; y: number }
 
-export const PLACES = {
-  village: { x: 0, z: 50 },
-  camp: { x: -100, z: 0 },
-  graveyard: { x: 0, z: -80 },
-  ruins: { x: 105, z: -60 },
-  lake: { x: 95, z: 88 },
-  crypt: { x: 0, z: -108 },
-  oaths: { x: -2, z: 141 },
-} as const;
+export { PLACES };
 
 const FLATS: Flat[] = [
   { ...PLACES.village, r: 46, falloff: 26, y: 3 },
@@ -28,6 +21,18 @@ const FLATS: Flat[] = [
   { ...PLACES.ruins, r: 15, falloff: 14, y: 9 },
   { ...PLACES.lake, r: 24, falloff: 24, y: -1.1 },
   { x: 102, z: 94, r: 2.5, falloff: 5, y: 1 },
+  { ...PLACES.farm, r: 15, falloff: 12, y: 5.2 },
+  { ...PLACES.mire, r: 26, falloff: 18, y: -0.5 },
+  { ...PLACES.keep, r: 17, falloff: 12, y: 7 },
+  { ...PLACES.choir, r: 19, falloff: 10, y: 2 },
+  { ...PLACES.heartwood, r: 9, falloff: 12, y: 6.5 },
+  { ...PLACES.falls, r: 8, falloff: 9, y: -0.9 },
+  { ...PLACES.starfall, r: 5, falloff: 13, y: 1.5 },
+];
+/** Rock faces that stand up steeply out of the ground: behind the waterfall, and around the Shut Gate. `z` is the foot of the wall, which faces north. */
+const CLIFFS = [
+  { x: PLACES.falls.x, z: 142, half: 19, top: 17 },
+  { x: PLACES.gate.x, z: 167, half: 24, top: 38 },
 ];
 
 export const PATHS: Vec2[][] = [
@@ -38,6 +43,17 @@ export const PATHS: Vec2[][] = [
   [{ x: -14, z: 50 }, { x: -44, z: 54 }, { x: -70, z: 66 }, { x: -96, z: 84 }],
   [{ x: 0, z: 64 }, { x: 6, z: 100 }, { x: -4, z: 130 }, { x: 0, z: 160 }],
 ];
+/** Footpaths to the far places. They are narrower than the roads. */
+export const TRAILS: Vec2[][] = [
+  [{ x: -24, z: 10 }, { x: -38, z: -24 }, { x: -52, z: -52 }, { x: -62, z: -58 }, { x: -76, z: -76 }, { x: -86, z: -88 }],
+  [{ x: -62, z: -58 }, { x: -92, z: -50 }, { x: -118, z: -46 }, { x: -130, z: -47 }],
+  [{ x: 0, z: -58 }, { x: 28, z: -66 }, { x: 40, z: -90 }, { x: 56, z: -106 }, { x: 61, z: -114 }],
+  [{ x: 34, z: -20 }, { x: 66, z: -8 }, { x: 98, z: -4 }, { x: 118, z: -2 }],
+  [{ x: -96, z: 84 }, { x: -112, z: 90 }, { x: -124, z: 96 }],
+  [{ x: -70, z: 66 }, { x: -78, z: 92 }, { x: -76, z: 112 }, { x: -73, z: 121 }],
+  [{ x: 6, z: 100 }, { x: 28, z: 106 }, { x: 46, z: 122 }, { x: 56, z: 131 }],
+];
+const TRAIL_NARROWER = 0.9;
 
 /** Crypt rooms, in metres. The floor is carved out of the hill north of the graveyard. */
 export interface Room { x0: number; x1: number; z0: number; z1: number; ceil: number }
@@ -59,6 +75,7 @@ export function distToSegment(px: number, pz: number, a: Vec2, b: Vec2) {
 export function distToPath(x: number, z: number) {
   let best = Infinity;
   for (const p of PATHS) for (let i = 0; i < p.length - 1; i++) best = Math.min(best, distToSegment(x, z, p[i], p[i + 1]));
+  for (const p of TRAILS) for (let i = 0; i < p.length - 1; i++) best = Math.min(best, distToSegment(x, z, p[i], p[i + 1]) + TRAIL_NARROWER);
   return best;
 }
 
@@ -70,11 +87,24 @@ export function naturalHeight(x: number, z: number): number {
     const d = dist2(x, z, f.x, f.z);
     if (d < f.r + f.falloff) h = lerp(f.y, h, smoothstep(f.r, f.r + f.falloff, d));
   }
+  // Hummocks in the mire, so that dry ground and black water alternate
+  const md = dist2(x, z, PLACES.mire.x, PLACES.mire.z);
+  if (md < 44) h += Math.max(0, fbm(x * 0.12 + 7, z * 0.12 - 3, 2) + 0.12) * 3.2 * (1 - smoothstep(26, 44, md));
+  // The rim that the falling star threw up
+  const sd = dist2(x, z, PLACES.starfall.x, PLACES.starfall.z);
+  if (sd < 26) h += 2.6 * Math.exp(-(((sd - 17) / 4) ** 2)) * smoothstep(1.5, 5, distToPath(x, z));
   const pd = distToPath(x, z);
   if (pd < 5) h -= 0.18 * (1 - pd / 5);
   const edge = Math.max(Math.abs(x), Math.abs(z)) * 0.65 + Math.hypot(x, z) * 0.35;
   const m = smoothstep(140, 196, edge);
   if (m > 0) h += Math.pow(m, 1.3) * (38 + fbm(x * 0.03, z * 0.03, 3) * 30);
+  // A level terrace in front of the Shut Gate
+  const gd = Math.max(Math.abs(x) - 11, Math.abs(z - 158) - 6, 0);
+  if (gd < 24) h = lerp(14, h, smoothstep(0, 24, gd));
+  for (const c of CLIFFS) {
+    const side = Math.abs(x - c.x) + fbm(x * 0.2, z * 0.2, 2) * 3;
+    if (z >= c.z && side < c.half + 7) h = lerp(Math.max(h, c.top + fbm(x * 0.11, z * 0.11, 2) * 4), h, smoothstep(c.half, c.half + 7, side));
+  }
   if (z <= -107) {
     const dx = Math.max(0, Math.abs(x) - 26);
     const mask = 1 - smoothstep(0, 26, dx);
@@ -129,13 +159,8 @@ export function insideCrypt(x: number, y: number, z: number): boolean {
 
 export function zoneAt(x: number, y: number, z: number): string {
   if (insideCrypt(x, y, z)) return z < -152 ? "Guardian's Sanctum" : 'Crypt of the Forgotten';
-  const near = (p: Vec2, r: number) => dist2(x, z, p.x, p.z) < r;
-  if (near(PLACES.village, 46)) return near(PLACES.village, 15) ? 'Hollowmere Square' : 'Hollowmere Village';
-  if (near(PLACES.camp, 27)) return 'Ashfang Camp';
-  if (near(PLACES.graveyard, 32)) return 'Field of Quiet Stones';
-  if (near(PLACES.ruins, 24)) return 'Ruins of Vael';
-  if (near(PLACES.lake, 42)) return 'Mirrormere';
-  if (near(PLACES.oaths, 17)) return 'Ring of Oaths';
+  const place = placeAt(x, z);
+  if (place) return place.id === 'village' && dist2(x, z, place.x, place.z) < 15 ? 'Hollowmere Square' : place.name;
   if (Math.max(Math.abs(x), Math.abs(z)) > 158) return 'The Grimspine';
   return 'Gloamwood';
 }

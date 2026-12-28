@@ -69,7 +69,7 @@ test('every echo is learned from kills and its power works', () => {
   for (const src of ECHO_SOURCES) {
     const f = new Field('ranger'), d = ECHOES[src]; f.do({ c: 'echo', kind: 'power', slot: 0, source: src }); assert.equal(f.path.powers[0], null, 'not learned yet');
     f.path.foes[src] = d.need[0]; f.do({ c: 'echo', kind: 'power', slot: 0, source: src }); f.do({ c: 'echo', kind: 'passive', slot: 0, source: src }); assert.equal(powerSlots(f.p.save)[0]?.id, d.power);
-    const foes = [f.foe('skeleton', 0, 6), f.foe('skeleton', 2, 7)], mp = f.p.save.mp; f.p.nextSwing = Infinity; f.do({ c: 'power', slot: 0, target: foes[0].id }); assert.ok(f.p.save.mp < mp, `${d.power} costs mana`); assert.equal(f.has('power').length, 1); f.run(7);
+    const foes = [f.foe('skeleton', 0, 6), f.foe('skeleton', 2, 7)], mp = f.p.save.mp; /* Held still: whether they walk out of an eruption is luck. */ f.sim.ai.root(foes[0], 20); f.p.nextSwing = Infinity; f.do({ c: 'power', slot: 0, target: foes[0].id }); assert.ok(f.p.save.mp < mp, `${d.power} costs mana`); assert.equal(f.has('power').length, 1); f.run(7);
     if (POWERS[d.power].coef) assert.ok(foes[0].hp < 1e6, `${d.power} hurts`); if (d.power === 'greymaws_howl') assert.ok(foes[0].hexUntil > 0); if (d.power === 'bone_ward') assert.ok(f.p.absorbUntil > f.sim.time);
     f.do({ c: 'power', slot: 0, target: foes[0].id }); assert.equal(f.has('power').length, 1, 'still on cooldown');
   }

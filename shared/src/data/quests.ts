@@ -1,6 +1,7 @@
 import { xpToNext, type ClassId } from './progression';
 import { CHAMPIONS, SEAL, WARDS, type ChampionId, type EnemyType } from './enemies';
 import { NPC_BY_ID } from './npcs';
+import type { PlaceId } from './places';
 import type { AbilityId } from './abilities';
 import type { RuneId } from './runes';
 import type { CharacterSave } from '../sim/types';
@@ -16,6 +17,8 @@ export type Objective = { at?: Marker } & (
   | { type: 'move' | 'jump' | 'dodge' | 'strike' | 'enter' | 'artifact' | 'ward' | 'seal'; label: string; count: number }
   | { type: 'kill'; enemy: EnemyType; label: string; count: number }
   | { type: 'champion'; champion: ChampionId; label: string; count: number }
+  /** Arriving at a place. Having been there before counts too. */
+  | { type: 'visit'; place: PlaceId; label: string; count: number }
   | { type: 'crate'; label: string; count: number }
   | { type: 'talk'; npc: string; label: string; count: number; /** What they have to say about it. */ line?: Text }
   | { type: 'find'; spots: SpotId[]; label: string; count: number }

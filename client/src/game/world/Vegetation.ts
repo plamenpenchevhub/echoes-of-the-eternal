@@ -28,9 +28,13 @@ const small = {
   tuft: () => new GeoBuilder().model('grass', { leaf: '#77a04a' }, [0, 0, 0], [0, 0, 0], 0.9, { sway: 0.08 }).build(),
   fern: () => { const b = new GeoBuilder(); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.17, 0.45, 0.42, 0, 0.32, 1, 0, 0, 0, 0, 0.32, 1, -0.17, 0.45, 0.42], 3)); b.add(g, i % 2 ? '#3f8a58' : '#317048', [0, 0, 0], [0, a, 0], { shade: 0.5, sway: 0.03, up: true }); } return b.build(); },
   mushroom: () => { const b = new GeoBuilder(); for (const [x, z, s] of [[0, 0, 1], [0.24, 0.12, 0.65], [-0.18, 0.2, 0.5]]) { b.cyl(0.05 * s, 0.07 * s, 0.4 * s, '#cfe9e4', [x, 0.2 * s, z], undefined, { glow: 0.2 }, 5); b.cone(0.22 * s, 0.2 * s, '#3fd8d0', [x, 0.46 * s, z], undefined, { glow: 0.95 }, 7); } return b.build(); },
+  reed: () => { const b = new GeoBuilder(); for (let i = 0; i < 6; i++) { const a = i * 2.4, r = 0.06 + (i % 3) * 0.13, h = 0.9 + (i % 4) * 0.28; b.cone(0.035, h, i % 2 ? '#6f7a3c' : '#566132', [Math.sin(a) * r, h / 2, Math.cos(a) * r], [Math.cos(a) * 0.12, 0, -Math.sin(a) * 0.12], { shade: 0.5, sway: 0.09 }, 3); if (i % 2) b.cyl(0.04, 0.04, 0.22, '#5a3d2a', [Math.sin(a) * r * 1.6, h * 0.93, Math.cos(a) * r * 1.6], undefined, { sway: 0.09 }, 5); } return b.build(); },
   flower: () => { const b = new GeoBuilder(); for (const [x, z, h] of [[0, 0, 0.42], [0.2, 0.1, 0.32], [-0.14, 0.16, 0.36]]) { b.cyl(0.012, 0.016, h, '#4f8a3f', [x, h / 2, z], undefined, { sway: 0.03 }, 3); b.ball(0.085, '#ffffff', [x, h + 0.03, z], [1, 0.6, 1], { shade: 0.8, sway: 0.03 }, 0); } return b.build(); },
 };
 type SmallKind = keyof typeof small;
+
+/** Paving, ash and trodden earth, where little or nothing grows. */
+const bare = (x: number, z: number, roll: number) => (Math.abs(x - PLACES.choir.x) < 9 && Math.abs(z - PLACES.choir.z) < 14 && roll < 0.8) || (dist2(x, z, PLACES.starfall.x, PLACES.starfall.z) < 17 && roll < 0.93) || (dist2(x, z, PLACES.boneyard.x, -6) < 20 && roll < 0.6) || (Math.abs(x) < 11 && z > 147) || (dist2(x, z, PLACES.keep.x, PLACES.keep.z) < 17 && roll < 0.55) || dist2(x, z, -50, -67) < 8;
 
 interface Chunk { x: number; z: number; meshes: THREE.InstancedMesh[]; far: number; /** Up close, and the simpler shape for the distance. */ shapes?: [THREE.BufferGeometry, THREE.BufferGeometry] }
 /** Squares whose middle is further away than this use the simpler trees. Shadows end long before it. */
@@ -84,21 +88,22 @@ export class Vegetation {
     this.chunks = this.chunks.filter((c) => !this.under.includes(c.meshes[0])); this.under = [];
     if (density <= 0) return;
     const rng = makeRng(99), bins = new Map<string, { g: THREE.BufferGeometry; m: THREE.Matrix4[]; c: THREE.Color[]; x: number; z: number; far: number }>();
-    const geos = { grass: small.grass(), tuft: small.tuft(), fern: small.fern(), mushroom: small.mushroom(), flower: small.flower() };
+    const geos = { grass: small.grass(), tuft: small.tuft(), fern: small.fern(), mushroom: small.mushroom(), reed: small.reed(), flower: small.flower() };
     const flowers = ['#ffd45e', '#f27ba0', '#a78bfa', '#f4efe6', '#6fc5ff'].map((c) => new THREE.Color(c)), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), size = 33.4;
     const n = Math.round(70000 * density);
     for (let k = 0; k < n; k++) {
       const x = (rng() * 2 - 1) * 172, z = (rng() * 2 - 1) * 172, roll = rng(), s0 = rng(), rot = rng() * TAU;
       if (isCarved(x, z) || distToPath(x, z) < 2.3 || dist2(x, z, 0, 50) < 14.5 || dist2(x, z, PLACES.ruins.x, PLACES.ruins.z) < 9) continue;
-      const y = heightAt(x, z); if (y < 0.35 || y > 26 || slopeAt(x, z) > 0.8) continue;
+      const y = heightAt(x, z), mire = dist2(x, z, PLACES.mire.x, PLACES.mire.z) < 46, shore = y > -0.55 && y < 0.55 && (mire || dist2(x, z, PLACES.lake.x, PLACES.lake.z) < 40);
+      if ((y < 0.35 && !(shore && roll < 0.4)) || y > 26 || slopeAt(x, z) > 0.8 || bare(x, z, roll)) continue;
       const f = forestDensity(x, z), camp = dist2(x, z, PLACES.camp.x, PLACES.camp.z) < 21;
       if (camp && roll > 0.2) continue;
-      const kind: SmallKind = f > 0.35 && roll < 0.1 ? 'fern' : f > 0.3 && roll < 0.118 ? 'mushroom' : roll > 0.955 && z > -50 ? 'flower' : roll > 0.9 ? 'tuft' : 'grass';
+      const old = dist2(x, z, PLACES.heartwood.x, PLACES.heartwood.z), kind: SmallKind = shore && roll < 0.4 ? 'reed' : mire && roll > 0.4 && roll < 0.414 ? 'mushroom' : old < 24 && roll < 0.05 ? 'mushroom' : f > 0.35 && roll < 0.1 ? 'fern' : f > 0.3 && roll < 0.118 ? 'mushroom' : roll > 0.955 && z > -50 ? 'flower' : roll > 0.9 ? 'tuft' : 'grass';
       const s = kind === 'grass' ? 0.75 + s0 * 0.75 : 0.7 + s0 * 0.8, i = Math.floor((x + WORLD_HALF) / size), j = Math.floor((z + WORLD_HALF) / size), id = `${kind}:${i}:${j}`;
       let b = bins.get(id); if (!b) bins.set(id, (b = { g: geos[kind], m: [], c: [], x: (i + 0.5) * size - WORLD_HALF, z: (j + 0.5) * size - WORLD_HALF, far: kind === 'mushroom' ? 0.8 : 0.42 }));
       b.m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.03, z), q.setFromAxisAngle(up, rot), new THREE.Vector3(s, s, s)));
       const dry = clamp((-z - 30) / 40, 0, 1);
-      b.c.push(kind === 'flower' ? flowers[Math.floor(rng() * 5)] : kind === 'grass' || kind === 'tuft' ? new THREE.Color(0.9 + s0 * 0.25 + dry * 0.2, 1 - dry * 0.12, 0.85 - dry * 0.05) : new THREE.Color(1, 1, 1));
+      b.c.push(kind === 'flower' ? flowers[Math.floor(rng() * 5)] : kind === 'grass' || kind === 'tuft' ? old < 24 ? new THREE.Color(1.5 + s0 * 0.3, 0.92, 0.5) : mire ? new THREE.Color(0.72 + s0 * 0.2, 0.78, 0.5) : new THREE.Color(0.9 + s0 * 0.25 + dry * 0.2, 1 - dry * 0.12, 0.85 - dry * 0.05) : new THREE.Color(1, 1, 1));
     }
     for (const b of bins.values()) this.under.push(this.addChunk(b, this.group, false));
   }

@@ -3,6 +3,7 @@ import { BAG_SIZE, ITEMS, SLOTS } from '../data/items';
 import { CLASSES, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
 import { QUESTS, type QuestId } from '../data/quests';
 import { WARDS } from '../data/enemies';
+import { MEMORIES, PLACE_BY_ID, WAYSTONE_BY_ID, type PlaceId } from '../data/places';
 import { SPOT_IDS } from '../data/spots';
 import { TALENTS, TALENT_TIERS } from '../data/talents';
 import { heightAt } from '../world/terrain';
@@ -19,7 +20,7 @@ export function createCharacter(id: string, name: string, cls: ClassId, appearan
   const save: CharacterSave = {
     version: 1, id, name, race, cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, spells: CLASS_ABILITIES[cls].filter((a) => a.unlock <= 1).map((a) => a.id), ranks: {},
     bag, equipment: { ...def.starting.equipment }, quests: { q1: { status: 'active', progress: QUESTS.q1.objectives.map(() => 0) } },
-    chests: {}, crates: [], wards: [], found: [], talents: {}, path: newPath(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
+    chests: {}, crates: [], wards: [], places: ['village'], stones: ['village'], memories: [], found: [], talents: {}, path: newPath(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
   };
   const s = computeStats(save);
   save.hp = s.maxHp; save.mp = s.maxMp;
@@ -79,6 +80,8 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
     pos: { x: num(r.pos?.x, -190, 190, base.pos.x), y: num(r.pos?.y, -10, 90, base.pos.y), z: num(r.pos?.z, -190, 190, base.pos.z), yaw: num(r.pos?.yaw, -10, 10, 0) },
     playedSeconds: num(r.playedSeconds, 0, 1e9, 0), updatedAt: num(r.updatedAt, 0, 1e15, Date.now()),
   };
+  const known = (list: unknown, of: object): PlaceId[] => [...new Set<PlaceId>(['village', ...(Array.isArray(list) ? list.filter((v) => typeof v === 'string' && Object.hasOwn(of, v)) : [])])];
+  out.places = known(r.places, PLACE_BY_ID); out.stones = known(r.stones, WAYSTONE_BY_ID); out.memories = Array.isArray(r.memories) ? MEMORIES.map((m) => m.id).filter((id) => r.memories!.includes(id)) : [];
   out.path = sanitizePath(r.path, out);
   const s = computeStats(out);
   out.hp = num(r.hp, 0, s.maxHp, s.maxHp); out.mp = num(r.mp, 0, s.maxMp, s.maxMp);

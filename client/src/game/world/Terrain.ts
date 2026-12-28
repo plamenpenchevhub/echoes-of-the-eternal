@@ -1,6 +1,6 @@
 import { applyLighting, lighting } from '../render/materials';
 import * as THREE from 'three';
-import { CELL, clamp, dist2, distToPath, fbm, forestDensity, GRID, heightAt, heightGrid, isCarved, noise2, PLACES, slopeAt, smoothstep, WORLD_HALF } from '@echoes/shared';
+import { CELL, clamp, dist2, distToPath, fbm, forestDensity, GRID, heightAt, heightGrid, isCarved, noise2, PLACES, slopeAt, smoothstep, WATER_LEVEL, WORLD_HALF } from '@echoes/shared';
 import { cryptCap } from '../physics/Physics';
 
 type RGB = [number, number, number];
@@ -8,6 +8,7 @@ const hex = (h: string): RGB => { const n = parseInt(h.slice(1), 16); return [n 
 const C = {
   grass: hex('#5a7f42'), grassLight: hex('#7b9850'), grassDark: hex('#3d6b3a'), forest: hex('#3f5a35'), moss: hex('#4f7a4a'), dead: hex('#6a6650'), ash: hex('#544a4a'),
   path: hex('#a08a70'), pathDark: hex('#75614f'), cobble: hex('#8e8791'), rock: hex('#76718a'), rockDark: hex('#4e4b63'), snow: hex('#dfe6f5'), sand: hex('#b9a473'), mud: hex('#4b4a3a'), crypt: hex('#4a4b5c'),
+  bog: hex('#3b3f2b'), slime: hex('#5d6b34'), soil: hex('#6b5138'), straw: hex('#a08c50'), flag: hex('#7f7a8a'), burnt: hex('#35303f'), star: hex('#6d5b96'), chalk: hex('#a49a80'), gold: hex('#c4852f'), rust: hex('#96502c'), dust: hex('#8a7a5e'),
 };
 
 /** Paints the whole region into one texture: grass, roads, cobbles, rock and snow. Also feeds the minimap. */
@@ -31,6 +32,16 @@ export function paintGround(size: number): { data: Uint8Array; size: number } {
     blend(C.forest, f * 0.75); blend(C.moss, f * smoothstep(0.2, 0.7, mid) * 0.6);
     const gd = dist2(x, z, PLACES.graveyard.x, PLACES.graveyard.z), cd = dist2(x, z, PLACES.camp.x, PLACES.camp.z), ld = dist2(x, z, PLACES.lake.x, PLACES.lake.z), vd = dist2(x, z, PLACES.village.x, PLACES.village.z), rd = dist2(x, z, PLACES.ruins.x, PLACES.ruins.z);
     blend(C.dead, (1 - smoothstep(22, 44, gd + mid * 5)) * 0.85); blend(C.ash, (1 - smoothstep(10, 24, cd + mid * 4)) * 0.85);
+    const by = (p: { x: number; z: number }) => dist2(x, z, p.x, p.z);
+    const mi = by(PLACES.mire); if (mi < 52) { const k = 1 - smoothstep(32, 48, mi + mid * 5); blend(C.slime, k * 0.8); blend(C.bog, k * (1 - smoothstep(0.2, 1.3, h + mid * 0.5))); }
+    const fa = by(PLACES.farm); if (fa < 34) { const k = 1 - smoothstep(18, 30, fa + mid * 5); blend(C.dead, k * 0.7); blend(C.straw, k * smoothstep(-0.1, 0.5, big + mid * 0.6) * 0.7); blend(C.soil, (1 - smoothstep(7, 11, dist2(x, z, -50, -67) + mid * 3)) * 0.8); }
+    const ho = by(PLACES.keep); if (ho < 34) blend(C.dust, (1 - smoothstep(15, 27, ho + mid * 5)) * 0.8);
+    const ch = by(PLACES.choir); if (ch < 32) { blend(C.dead, (1 - smoothstep(18, 28, ch + mid * 4)) * 0.6); if (Math.abs(x - PLACES.choir.x) < 9.5 + mid && Math.abs(z - PLACES.choir.z) < 15 + mid) blend(C.flag, 0.9); }
+    const bo = dist2(x, z, PLACES.boneyard.x, PLACES.boneyard.z - 6); if (bo < 36) blend(C.chalk, (1 - smoothstep(15, 29, bo + mid * 6)) * 0.75);
+    const he = by(PLACES.heartwood); if (he < 32) { const k = 1 - smoothstep(13, 27, he + mid * 6); blend(C.gold, k * (0.55 + fine * 0.45)); blend(C.rust, k * smoothstep(0, 0.5, mid - fine * 0.5) * 0.7); }
+    const st = by(PLACES.starfall); if (st < 32) { const k = 1 - smoothstep(9, 24, st + mid * 5); blend(C.burnt, k * 0.92); blend(C.star, k * smoothstep(0.35, 0.6, noise2(x * 0.8, z * 0.8) + (1 - st / 20) * 0.3) * 0.75); }
+    const ga = by(PLACES.gate); if (ga < 24 && z > 146) blend(C.flag, (1 - smoothstep(10, 15, Math.abs(x) + mid * 2)) * 0.85);
+    if (by(PLACES.falls) < 24) { blend(C.moss, 0.6); blend(C.rockDark, (1 - smoothstep(0.1, 0.7, h + mid * 0.3)) * 0.8); }
     if (ld < 60) { blend(C.sand, (1 - smoothstep(0.6, 1.9, h + mid * 0.3)) * 0.9); blend(C.mud, 1 - smoothstep(-0.8, 0.2, h)); }
     blend(C.path, 1 - smoothstep(1.7, 2.6, pd)); blend(C.pathDark, (1 - smoothstep(0.7, 1.8, Math.abs(Math.abs(pd) - 1))) * (pd < 2.4 ? 0.3 : 0));
     // Cobbled square and ruin floor
@@ -116,8 +127,9 @@ export function buildTerrain(ground: { data: Uint8Array; size: number }) {
   return group;
 }
 
+/** Still water: the mere, the black water of the mire, and the pool under the falls. */
+const WATERS = [{ ...PLACES.lake, r: 48, y: WATER_LEVEL }, { ...PLACES.mire, r: 43, y: WATER_LEVEL + 0.02 }, { x: PLACES.falls.x, z: PLACES.falls.z - 1, r: 17, y: WATER_LEVEL }];
 export function buildWater() {
-  const geo = new THREE.CircleGeometry(48, 48).rotateX(-Math.PI / 2);
   const u = { uTime: { value: 0 }, deep: { value: new THREE.Color('#1d5468') }, shallow: { value: new THREE.Color('#4fa3a5') }, sky: { value: new THREE.Color('#ffffff') }, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) };
   const mat = new THREE.ShaderMaterial({
     transparent: true, fog: true, uniforms: u,
@@ -134,15 +146,16 @@ export function buildWater() {
         float a = n(p*0.7 + uTime*0.35) + n(p*0.9 - uTime*0.28 + 7.0), b = n(p*2.6 + uTime*0.6);
         #endif
         vec3 v = normalize(cameraPosition - vW); float fr = pow(1.0 - max(v.y, 0.0), 3.0);
-        vec3 c = mix(shallow, deep, 0.55 + 0.2 * sin(a * 3.0)); c = mix(c, sky, fr * 0.65);
-        float line = smoothstep(0.035, 0.0, abs(a - 1.0)) * smoothstep(0.5, 0.85, b); c += sky * line * 0.28;
-        gl_FragColor = vec4(c, 0.8 + fr * 0.15);
+        float bog = 1.0 - smoothstep(48.0, 54.0, distance(p, vec2(${PLACES.mire.x.toFixed(1)}, ${PLACES.mire.z.toFixed(1)})));
+        vec3 c = mix(shallow, deep, 0.55 + 0.2 * sin(a * 3.0)); c = mix(c, mix(vec3(0.05, 0.085, 0.055), vec3(0.1, 0.15, 0.06), smoothstep(0.9, 1.3, a)), bog); c = mix(c, sky, fr * mix(0.65, 0.42, bog));
+        float line = smoothstep(0.035, 0.0, abs(a - 1.0)) * smoothstep(0.5, 0.85, b); c += sky * line * mix(0.28, 0.06, bog);
+        gl_FragColor = vec4(c, 0.8 + max(fr * 0.15, bog * 0.12));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
-  const m = new THREE.Mesh(geo, mat); m.position.set(PLACES.lake.x, 0.1, PLACES.lake.z); m.renderOrder = 1;
-  return { mesh: m, setPlain(on: boolean) { mat.defines = on ? { PLAIN: '' } : {}; mat.needsUpdate = true; }, update(t: number, sky: THREE.Color) { u.uTime.value = t; u.sky.value.copy(sky); } };
+  const all = new THREE.Group(); for (const w of WATERS) { const m = new THREE.Mesh(new THREE.CircleGeometry(w.r, 48).rotateX(-Math.PI / 2), mat); m.position.set(w.x, w.y, w.z); m.renderOrder = 1; all.add(m); }
+  return { mesh: all, setPlain(on: boolean) { mat.defines = on ? { PLAIN: '' } : {}; mat.needsUpdate = true; }, update(t: number, sky: THREE.Color) { u.uTime.value = t; u.sky.value.copy(sky); } };
 }
 

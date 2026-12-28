@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, smoothstep } from '@echoes/shared';
+import { clamp, lerp, placeAt, smoothstep, type PlaceId } from '@echoes/shared';
 import { liteLight } from './Lite';
 import { shared } from './materials';
 
@@ -16,6 +16,12 @@ const KEYS: Key[] = [
   { t: 0.8, top: '#191a4a', mid: '#5b3f86', low: '#a9537e', sun: '#b7a2ff', power: 1.0, ambSky: '#8885c4', ambGround: '#463a58', amb: 1.9 },
   { t: 1.0, top: '#0b0f2e', mid: '#1f2658', low: '#3b3a74', sun: '#9db4ff', power: 1.15, ambSky: '#7885c4', ambGround: '#3c3858', amb: 1.9 },
 ];
+
+/** The air of a place: the colour of its haze, how strong it is, and how much of the usual view is left. */
+const AIR: Partial<Record<PlaceId, [string, number, number]>> = {
+  mire: ['#55643f', 0.72, 0.5], graveyard: ['#58707c', 0.4, 0.78], camp: ['#96604a', 0.35, 0.85], farm: ['#b89c62', 0.34, 0.86], choir: ['#6f6aa8', 0.36, 0.82], boneyard: ['#b0a488', 0.34, 0.8],
+  heartwood: ['#e0a452', 0.42, 0.84], falls: ['#b4d2da', 0.4, 0.8], starfall: ['#6a54a4', 0.5, 0.8], keep: ['#8a7f8c', 0.25, 0.92], gate: ['#8a86a4', 0.3, 0.88],
+};
 
 const mix = (out: THREE.Color, a: string, b: string, t: number, tmp: THREE.Color) => out.set(a).lerp(tmp.set(b), t);
 
@@ -37,6 +43,7 @@ export class Sky {
   day = 0.6;
   private tmp = new THREE.Color();
   private inside = 0; private mat: THREE.ShaderMaterial; private plain = false;
+  private air = { color: new THREE.Color('#8899aa'), k: 0, view: 1 };
   private lightDir = new THREE.Vector3(0, 1, 0);
   private u = { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3() }, night: { value: 0 }, uTime: shared.uTime, noise: { value: skyNoise() }, sunCol: { value: new THREE.Color() } };
 
@@ -122,8 +129,11 @@ export class Sky {
     mix(this.ambient.color, a.ambSky, b.ambSky, t, T).lerp(T.set('#8d93b4'), this.inside);
     mix(this.ambient.groundColor, a.ambGround, b.ambGround, t, T).lerp(T.set('#4a3a52'), this.inside);
     this.ambient.intensity = lerp(lerp(a.amb, b.amb, t), this.plain ? 3.8 : 1.6, this.inside);
-    this.fog.color.copy(this.u.low.value).lerp(this.u.mid.value, 0.62).lerp(T.set('#0c1a24'), this.inside);
-    this.fog.near = lerp(far * 0.16, 14, this.inside); this.fog.far = lerp(far * 0.95, 62, this.inside);
+    const here = inCrypt ? null : placeAt(focus.x, focus.z), [hue, k, view] = (here && AIR[here.id]) ?? ['', 0, 1], ease = 1 - Math.exp(-dt * 0.8), o = this.air;
+    if (hue) o.color.lerp(T.set(hue), o.k < 0.02 ? 1 : ease); o.k = lerp(o.k, k, ease); o.view = lerp(o.view, view, ease);
+    T.copy(o.color).multiplyScalar(lerp(1, 0.32, night)); this.u.low.value.lerp(T, o.k); this.u.mid.value.lerp(T, o.k * 0.45);
+    this.fog.color.copy(this.u.low.value).lerp(this.u.mid.value, 0.62 * (1 - o.k)).lerp(T.set('#0c1a24'), this.inside);
+    this.fog.near = lerp(far * 0.16 * o.view, 14, this.inside); this.fog.far = lerp(far * 0.95 * o.view, 62, this.inside);
 
     liteLight.sky.value.copy(this.ambient.color).multiplyScalar(this.ambient.intensity); liteLight.ground.value.copy(this.ambient.groundColor).multiplyScalar(this.ambient.intensity); liteLight.sun.value.copy(this.sun.color).multiplyScalar(this.sun.intensity); liteLight.dir.value.copy(this.lightDir);
 

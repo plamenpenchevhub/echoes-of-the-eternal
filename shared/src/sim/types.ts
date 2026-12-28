@@ -12,6 +12,7 @@ import type { EchoSource } from '../data/echoes';
 import type { PowerId } from '../data/powers';
 import type { HitExtra, RuneId } from '../data/runes';
 import type { PathSave } from './pathSave';
+import type { PlaceId } from '../data/places';
 
 /* ---------- Persistent data ---------- */
 export interface Appearance { skin: number; hair: number; hairStyle: number; /** Characters made before this choice existed have none, and are male. */ female?: boolean }
@@ -32,6 +33,8 @@ export interface CharacterSave {
   crates: number[];
   /** Wardstones rekindled for the current quest. */
   wards: number[];
+  /** Places found, waystones touched, and memories seen. */
+  places: PlaceId[]; stones: PlaceId[]; memories: string[];
   /** Story spots found for quests in progress. */
   found: SpotId[];
   talents: Partial<Record<TalentTier, TalentId>>;
@@ -52,7 +55,8 @@ export type Command =
   | { c: 'target'; id: number | null }
   | { c: 'attack'; on: boolean }
   | { c: 'ability'; id: AbilityId; target: number | null }
-  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'spot'; id: string }
+  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot'; id: string }
+  | { c: 'travel'; to: PlaceId }
   | { c: 'loot'; source: string; index: number | 'all' }
   | { c: 'accept'; quest: QuestId }
   | { c: 'turnin'; quest: QuestId; choice?: 0 | 1 }
@@ -136,6 +140,9 @@ export type SimEvent =
   | { e: 'story'; title: string; text: string }
   | { e: 'oath'; god: GodId }
   | { e: 'temptation'; curse: CurseId }
+  | { e: 'place'; id: PlaceId }
+  | { e: 'stone'; id: PlaceId; first: boolean }
+  | { e: 'memory'; id: string }
   | { e: 'telegraph'; id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; time: number }
   | { e: 'telegraphEnd'; id: number; hit: boolean }
   | { e: 'impact'; x: number; z: number; r: number; school: School }

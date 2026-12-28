@@ -49,6 +49,8 @@ export function accept(sim: GameSim, p: Player, id: QuestId) {
   p.save.found = p.save.found.filter((s) => SPOT_QUEST[s] !== id);
   p.dirty = true;
   sim.emit({ e: 'quest', kind: 'accepted', id, text: q.name }, p.save.id);
+  // Places found earlier count.
+  for (const o of q.objectives) if (o.type === 'visit' && p.save.places.includes(o.place)) advance(sim, p, (v) => v === o);
 }
 
 export function turnIn(sim: GameSim, p: Player, id: QuestId, answer?: unknown) {

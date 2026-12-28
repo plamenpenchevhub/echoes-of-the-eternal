@@ -1,4 +1,4 @@
-import { CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, knows, MASTERY_RANK, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
+import { CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, MEMORIES, PLACE_BY_ID, knows, MASTERY_RANK, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
 import { useState } from 'react';
 import { audio } from '../game/audio/Audio';
 import { bridge, useGame, type PathTab } from '../stores/game';
@@ -69,12 +69,17 @@ export function PathWindow() {
 }
 
 /** Moments that stop the player and ask something: a fallen enemy, or a curse. */
-export function Scene() { const scene = useGame((s) => s.scene); return !scene ? null : scene.kind === 'fate' ? <FateScene key={scene.id} id={scene.id} /> : <CurseScene key={scene.id} id={scene.id} />; }
+export function Scene() { const scene = useGame((s) => s.scene); return !scene ? null : scene.kind === 'fate' ? <FateScene key={scene.id} id={scene.id} /> : scene.kind === 'memory' ? <MemoryScene key={scene.id} id={scene.id} /> : <CurseScene key={scene.id} id={scene.id} />; }
 const leave = () => { audio.ui('close'); useGame.setState({ scene: null }); };
 function FateScene({ id }: { id: FateId }) {
   const f = FATES[id], [done, set] = useState<Verdict | null>(null), choose = (v: Verdict) => { audio.ui('complete'); bridge.send({ c: 'fate', id, verdict: v }); set(v); };
   const side = (v: Verdict) => <button className={`verdict ${v}`} onClick={() => choose(v)}><b>{f[v].action}</b><span className="gift">{f[v].gift}</span><span>{f[v].text}</span></button>;
   return <div className="modal scene"><div className="panel" role="dialog" aria-label={f.name}><h2>{f.name}</h2>{done ? <><blockquote>{f[done].after}</blockquote><p className="gained"><b>{f[done].gift}</b><br />{f[done].text}</p><button className="btn gold" autoFocus onClick={leave}>Go on</button></> : <><blockquote>{f.scene}</blockquote><div className="verdicts">{side('mercy')}{side('power')}</div><p className="dim">You decide once, for good. <button className="link" onClick={leave}>Decide later</button></p></>}</div></div>;
+}
+/** A memory plays out in front of the player. The count says how much of the old world they have pieced together. */
+function MemoryScene({ id }: { id: string }) {
+  const m = MEMORIES.find((v) => v.id === id)!, n = useGame((s) => s.self?.save.memories.length ?? 0);
+  return <div className="modal scene memory"><div className="panel" role="dialog" aria-label={m.title}><p className="dim">{PLACE_BY_ID[m.place].name}</p><h2>{m.title}</h2><blockquote>{m.text}</blockquote><p className="dim">Memory {n} of {MEMORIES.length}</p><button className="btn gold" autoFocus onClick={leave}>Let it go</button></div></div>;
 }
 function CurseScene({ id }: { id: CurseId }) {
   const c = CURSES[id]; return <div className="modal scene"><div className="panel" role="dialog" aria-label={c.name}><h2>{c.name}</h2><blockquote>{c.story}</blockquote><Bargain id={id} depth={1} /><p className="dim">Ysolde can lift it for {CURE_COST} gold if you regret it.</p><div className="row-btns"><button className="btn danger" onClick={() => { audio.ui('complete'); bridge.send({ c: 'curse', id }); useGame.setState({ scene: null }); }}>{id === 'blood' ? 'Drink' : 'Lay your hand on it'}</button><button className="btn" autoFocus onClick={leave}>Walk away</button></div></div></div>;

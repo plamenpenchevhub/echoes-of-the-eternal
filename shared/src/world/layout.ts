@@ -1,6 +1,9 @@
 import { clamp, dist2, fbm, makeRng, TAU } from '../math';
+import { FAR_CHESTS, MEMORIES } from '../data/places';
 import { CURSES } from '../data/curses';
+import { SPOTS } from '../data/spots';
 import { OATH_STONES, RING } from '../data/gods';
+import { buildLandmarks, clearing, landmarkColliders, type LandmarkKind } from './landmarks';
 import { CRYPT_FLOOR, CRYPT_ROOMS, distToPath, heightAt, isCarved, PLACES, slopeAt, WORLD_HALF, naturalHeight } from './terrain';
 
 /** Static collision shapes. y0/y1 are absolute heights. */
@@ -8,15 +11,15 @@ export type Collider =
   | { k: 'box'; x: number; z: number; hx: number; hz: number; rot: number; y0: number; y1: number }
   | { k: 'cyl'; x: number; z: number; r: number; y0: number; y1: number };
 
-export type BuildingKind = 'inn' | 'smithy' | 'chapel' | 'house' | 'elder' | 'stall' | 'well' | 'statue' | 'gate' | 'wall' | 'tent' | 'palisade' | 'campfire' | 'cryptgate' | 'column' | 'arch' | 'grave' | 'mausoleum' | 'shrine' | 'cart' | 'lamp' | 'crates' | 'watchtower' | 'bridge';
+export type BuildingKind = 'inn' | 'smithy' | 'chapel' | 'house' | 'elder' | 'stall' | 'well' | 'statue' | 'gate' | 'wall' | 'tent' | 'palisade' | 'campfire' | 'cryptgate' | 'column' | 'arch' | 'grave' | 'mausoleum' | 'shrine' | 'cart' | 'lamp' | 'crates' | 'watchtower' | 'bridge' | LandmarkKind;
 export interface Structure { kind: BuildingKind; x: number; z: number; rot: number; seed: number; w: number; d: number; h: number; y: number }
 
 export type TreeKind = 'pine' | 'oak' | 'dead' | 'birch';
 export interface TreeSpawn { kind: TreeKind; x: number; y: number; z: number; s: number; rot: number }
 export interface RockSpawn { x: number; y: number; z: number; s: number; rot: number }
 
-const S = (kind: BuildingKind, x: number, z: number, rotDeg = 0, w = 1, d = 1, h = 1): Structure =>
-  ({ kind, x, z, rot: (rotDeg * Math.PI) / 180, seed: Math.abs(Math.round(x * 31 + z * 17)), w, d, h, y: heightAt(x, z) });
+const S = (kind: BuildingKind, x: number, z: number, rotDeg = 0, w = 1, d = 1, h = 1, y = heightAt(x, z)): Structure =>
+  ({ kind, x, z, rot: (rotDeg * Math.PI) / 180, seed: Math.abs(Math.round(x * 31 + z * 17)), w, d, h, y });
 
 /** Local +z is the front of every building. */
 function buildStructures(): Structure[] {
@@ -82,6 +85,9 @@ function buildStructures(): Structure[] {
     if (rng() < 0.22 || dist2(x, z, -20, -92) < 5.5 || dist2(x, z, 20, -90) < 5.5 || dist2(x, z, 9, -56) < 4) continue;
     out.push(S('grave', x, z, (rng() - 0.5) * 26, 0.55, 0.22, 0.9 + rng() * 0.7));
   }
+  // Harrow Keep is still lived in, after a fashion.
+  out.push(S('campfire', -141, -44, 0, 1.2, 1.2, 1), S('tent', -147, -42, 70, 4, 4, 3.2), S('crates', -150, -47, 20, 1.4, 1.2, 1.4), S('cart', -44, -78, 130, 1.5, 2.6, 1.4));
+  out.push(...buildLandmarks(S, [...WOLF_DENS, ...SECRET_SPOTS]));
   return out;
 }
 
@@ -113,6 +119,7 @@ function structureColliders(list: Structure[]): Collider[] {
         const k = SOLID[s.kind];
         if (k === 'cyl') out.push({ k: 'cyl', x: s.x, z: s.z, r: s.w / 2 + (s.kind === 'lamp' ? 0.1 : 0), y0: s.y - 1, y1: s.y + s.h });
         else if (k === 'box') part(s, 0, 0, s.w / 2, s.d / 2, s.h);
+        else landmarkColliders(s, part, out);
       }
     }
   }
@@ -155,10 +162,13 @@ export function forestDensity(x: number, z: number): number {
   d *= clamp((dist2(x, z, PLACES.graveyard.x, PLACES.graveyard.z) - 27) / 6, 0, 1);
   d *= clamp((dist2(x, z, PLACES.ruins.x, PLACES.ruins.z) - 15) / 6, 0, 1);
   d *= clamp((dist2(x, z, PLACES.lake.x, PLACES.lake.z) - 33) / 6, 0, 1);
-  return d;
+  return d * clearing(x, z);
 }
 
-function buildNature() {
+/** Room that a tree or rock has to leave around scenery. */
+function crowded(x: number, z: number, near: Structure[], margin: number) { return near.some((s) => dist2(x, z, s.x, s.z) < Math.max(s.w, s.d) / 2 + margin); }
+
+function buildNature(structures: Structure[]) {
   const rng = makeRng(4242);
   const trees: TreeSpawn[] = [], rocks: RockSpawn[] = [];
   for (let n = 0; n < 9000 && trees.length < 950; n++) {
@@ -167,29 +177,32 @@ function buildNature() {
     if (roll > forestDensity(x, z) || distToPath(x, z) < 4.2 || isCarved(x, z) || slopeAt(x, z) > 0.95) continue;
     if (z < -104 && Math.abs(x) < 40) { if (naturalHeight(x, z) > 60) continue; }
     if (trees.some((t) => Math.abs(t.x - x) < 3.4 && Math.abs(t.z - z) < 3.4)) continue;
-    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4) || dist2(x, z, RING.x, RING.z) < 13) continue;
+    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4) || dist2(x, z, RING.x, RING.z) < 13 || crowded(x, z, structures, 1.6)) continue;
     const gloom = clamp((-z - 20) / 60, 0, 1); // the woods die as you approach the crypt
     const high = heightAt(x, z) > 17;
-    const kind: TreeKind = pick < gloom * 0.6 ? 'dead' : high || pick < 0.55 ? 'pine' : pick < 0.86 ? 'oak' : 'birch';
+    if (heightAt(x, z) < -0.2) continue;
+    const swamp = dist2(x, z, PLACES.mire.x, PLACES.mire.z) < 40, golden = dist2(x, z, PLACES.heartwood.x, PLACES.heartwood.z) < 34;
+    const kind: TreeKind = swamp ? 'dead' : golden ? (pick < 0.7 ? 'birch' : 'oak') : pick < gloom * 0.6 ? 'dead' : high || pick < 0.55 ? 'pine' : pick < 0.86 ? 'oak' : 'birch';
     trees.push({ kind, x, y: heightAt(x, z) - 0.15, z, s, rot });
   }
   for (let n = 0; n < 2600 && rocks.length < 190; n++) {
     const x = (rng() * 2 - 1) * (WORLD_HALF - 8), z = (rng() * 2 - 1) * (WORLD_HALF - 8), s = 0.5 + Math.pow(rng(), 2) * 2.4, rot = rng() * TAU;
     if (distToPath(x, z) < 3 + s || isCarved(x, z) || dist2(x, z, 0, 50) < 49 || dist2(x, z, -100, 0) < 22 || dist2(x, z, 0, -80) < 30 || dist2(x, z, 105, -60) < 15) continue;
-    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4) || dist2(x, z, RING.x, RING.z) < 13) continue;
+    if (WOLF_DENS.some((w) => dist2(x, z, w.x, w.z) < 5) || SECRET_SPOTS.some((w) => dist2(x, z, w.x, w.z) < 4) || dist2(x, z, RING.x, RING.z) < 13 || clearing(x, z) < 0.4 || crowded(x, z, structures, 1 + s)) continue;
     rocks.push({ x, y: heightAt(x, z), z, s, rot });
   }
   return { trees, rocks };
 }
 
 export const WOLF_DENS = [{ x: 58, z: 14 }, { x: 74, z: 36 }, { x: 50, z: -8 }, { x: -56, z: 34 }, { x: -72, z: 50 }, { x: 34, z: 112 }];
-export const SECRET_SPOTS = [{ x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }];
+export const SECRET_SPOTS = [{ x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }, ...MEMORIES.map((m) => ({ x: m.x, z: m.z })), ...FAR_CHESTS, ...Object.values(SPOTS).map((s) => ({ x: s.x, z: s.z }))];
+
 
 let cached: WorldLayout | null = null;
 export function worldLayout(): WorldLayout {
   if (cached) return cached;
   const structures = buildStructures();
-  const { trees, rocks } = buildNature();
+  const { trees, rocks } = buildNature(structures);
   const colliders = structureColliders(structures);
   for (const t of trees) colliders.push({ k: 'cyl', x: t.x, z: t.z, r: 0.42 * t.s, y0: t.y - 1, y1: t.y + 5 * t.s });
   for (const r of rocks) if (r.s > 0.8) colliders.push({ k: 'cyl', x: r.x, z: r.z, r: r.s * 0.85, y0: r.y - 1, y1: r.y + r.s * 0.8 });
