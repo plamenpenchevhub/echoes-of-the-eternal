@@ -1,10 +1,11 @@
-import { CHAMPIONS, ENEMIES, NPCS, QUEST_LIST, questMarkers, RING, WORLD_HALF } from '@echoes/shared';
-import { useEffect, useRef } from 'react';
+import { CHAMPIONS, ENEMIES, MEMORIES, NPCS, PLACE_BY_ID, PLACE_LIST, QUEST_LIST, questMarkers, WAYSTONES, WORLD_HALF, type PlaceId } from '@echoes/shared';
+import { useEffect, useRef, useState } from 'react';
+import { audio } from '../game/audio/Audio';
 import { npcMarker } from '../game/world/Props';
 import { bridge, useGame } from '../stores/game';
 import { useSettings } from '../stores/settings';
 import { useFrame } from './hooks';
-import { tip } from './Tooltip';
+import { hideTip, tip } from './Tooltip';
 
 /** Draws the region around the player. `span` is metres from edge to edge. */
 function drawMap(c: HTMLCanvasElement, span: number, follow: boolean) {
@@ -16,6 +17,7 @@ function drawMap(c: HTMLCanvasElement, span: number, follow: boolean) {
   if (follow) for (const e of enemies) if (e.state !== 'dead' && e.type !== 'dummy') dot(e.x, e.z, ENEMIES[e.type].boss ? 5 : e.champion ? 4.4 : 3, e.champion ? CHAMPIONS[e.champion].tint : '#ff5442');
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${Math.round(N / (follow ? 10 : 34))}px "Alegreya Sans", sans-serif`;
   for (const n of NPCS) { const m = npcMarker(n.id, self), [a, b] = at(n.x, n.z); if (m === 'offer' || m === 'ready') { g.lineWidth = N / 60; g.strokeStyle = '#1a1020'; const t = m === 'offer' ? '!' : '?'; g.strokeText(t, a, b); g.fillStyle = '#ffd04a'; g.fillText(t, a, b); } else dot(n.x, n.z, 2.4, '#9be07a'); }
+  if (follow && self) for (const w of WAYSTONES) if (self.save.stones.includes(w.id)) { const [a, b] = at(w.x, w.z), q = N / 34; g.beginPath(); g.moveTo(a, b - q * 1.4); g.lineTo(a + q, b); g.lineTo(a, b + q * 1.4); g.lineTo(a - q, b); g.closePath(); g.fillStyle = '#7fe4ff'; g.strokeStyle = '#120c18'; g.lineWidth = N / 160; g.fill(); g.stroke(); }
   for (const p of players) if (Math.hypot(p.x - x, p.z - z) > 0.8) dot(p.x, p.z, 3.4, '#5ac8ff');
   // Arrows on the rim point to quest places outside the small map
   if (follow) for (const m of targets) { const dx = m.x - x, dz = m.z - z, d = Math.hypot(dx, dz); if (d * k < N * 0.47 + m.r * k * 0.5) continue; const s = N * 0.055; g.save(); g.translate(N / 2 + (dx / d) * N * 0.43, N / 2 + (dz / d) * N * 0.43); g.rotate(Math.atan2(dz, dx)); g.beginPath(); g.moveTo(s, 0); g.lineTo(-s * 0.8, -s * 0.9); g.lineTo(-s * 0.3, 0); g.lineTo(-s * 0.8, s * 0.9); g.closePath(); g.fillStyle = '#ffd04a'; g.strokeStyle = '#1a1020'; g.lineWidth = N / 70; g.stroke(); g.fill(); g.restore(); }
@@ -31,4 +33,23 @@ export function MiniMap() {
   const ref = useRef<HTMLCanvasElement>(null), n = useRef(0); useFrame(() => { if (ref.current && n.current++ % 5 === 0) drawMap(ref.current, 110, true); });
   return <div className="minimap"><button className="map-ring" onClick={() => useGame.getState().toggle('map')} aria-label="Open map" {...tip(<><h4>Map</h4><p>Gold marks show quests, red dots show enemies.</p><p className="note">Click or press M to open the region map</p></>)}><canvas ref={ref} width={220} height={220} /><span className="north">N</span></button><MapFacts /></div>;
 }
-export function WorldMap() { const ref = useRef<HTMLCanvasElement>(null); useEffect(() => { const d = () => ref.current && drawMap(ref.current, 372, false); d(); const t = setInterval(d, 200); return () => clearInterval(t); }, []); const labels: [string, number, number][] = [['Hollowmere', 0, 24], ['Gloamwood', 62, -8], ['Ashfang Camp', -100, -26], ['Field of Quiet Stones', 0, -52], ['Crypt of the Forgotten', 0, -132], ['Ruins of Vael', 105, -84], ['Mirrormere', 95, 122], ['The Grimspine', -120, 150], ['Ring of Oaths', RING.x, RING.z]]; return <div className="world-map"><canvas ref={ref} width={900} height={900} />{labels.map(([t, x, z]) => <span key={t} style={{ left: `${50 + (x / 372) * 100}%`, top: `${50 + (z / 372) * 100}%` }}>{t}</span>)}</div>; }
+/** Names that are not places to find. */
+const REGIONS: [string, number, number][] = [['Gloamwood', 58, 14], ['Crypt of the Forgotten', 0, -150]];
+const SPAN = 372, spot = (x: number, z: number) => ({ left: `${50 + (x / SPAN) * 100}%`, top: `${50 + (z / SPAN) * 100}%` });
+/** The region map. Places nobody has been to are question marks, and at a waystone the others can be clicked. */
+export function WorldMap() {
+  const ref = useRef<HTMLCanvasElement>(null), save = useGame((s) => s.self?.save), here = useGame((s) => s.atStone), [open, read] = useState<string | null>(null);
+  useEffect(() => { const d = () => ref.current && drawMap(ref.current, SPAN, false); d(); const t = setInterval(d, 200); return () => clearInterval(t); }, []);
+  if (!save) return null; const travel = !!here && save.stones.includes(here), memory = MEMORIES.find((m) => m.id === open);
+  const go = (id: PlaceId) => { audio.stone(); hideTip(); bridge.send({ c: 'travel', to: id }); useGame.getState().toggle('map', false); };
+  return <div className="map-layout"><div className="world-map"><canvas ref={ref} width={900} height={900} />
+    {REGIONS.map(([t, x, z]) => <span key={t} className="region" style={spot(x, z)}>{t}</span>)}
+    {PLACE_LIST.map((p) => { const known = save.places.includes(p.id), at = known ? p.label ?? p : p; return <span key={p.id} className={known ? '' : 'unknown'} style={spot(at.x, at.z)}>{known ? p.name : '?'}</span>; })}
+    {WAYSTONES.filter((w) => save.stones.includes(w.id)).map((w) => <button key={w.id} className="waystone" disabled={!travel || w.id === here} style={spot(w.x, w.z)} onClick={() => go(w.id)} aria-label={`Travel to ${PLACE_BY_ID[w.id].name}`} {...tip(<><h4>{PLACE_BY_ID[w.id].name}</h4><p>{w.id === here ? 'You are here.' : travel ? 'Click to travel.' : 'Stand at any waystone you have woken to travel here.'}</p></>)} />)}
+  </div><aside className="found">
+    <p className={travel ? 'lead' : 'sub'}>{travel ? 'The stone is listening. Choose another one on the map.' : 'Question marks are places you have not been to.'}</p>
+    <dl><dt>Places</dt><dd>{save.places.length} of {PLACE_LIST.length}</dd><dt>Waystones</dt><dd>{save.stones.length} of {WAYSTONES.length}</dd><dt>Memories</dt><dd>{save.memories.length} of {MEMORIES.length}</dd></dl>
+    <ul>{MEMORIES.filter((m) => save.memories.includes(m.id)).map((m) => <li key={m.id}><button aria-expanded={open === m.id} onClick={() => { audio.ui('click'); read(open === m.id ? null : m.id); }}>{m.title}<small>{PLACE_BY_ID[m.place].name}</small></button>{memory?.id === m.id ? <blockquote>{m.text}</blockquote> : null}</li>)}</ul>
+    {save.memories.length ? null : <p className="sub">Pale figures stand where something happened once. Listen to them, and what they remember is kept here.</p>}
+  </aside></div>;
+}

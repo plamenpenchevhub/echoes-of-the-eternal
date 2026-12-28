@@ -4,7 +4,7 @@ type Env = { a?: number; d: number; v: number };
 /** Every sound is synthesised at run time with the Web Audio API. There are no audio files. */
 export class AudioEngine {
   private ctx: AudioContext | null = null; private master!: GainNode; private sfx!: GainNode; private music!: GainNode; private amb!: GainNode; private noise!: AudioBuffer; private verb!: ConvolverNode;
-  private vol = { master: 0.7, sfx: 0.8, music: 0.5 }; private nextNote = 0; private step = 0; private mood: 'calm' | 'crypt' | 'fight' = 'calm'; private windFilter: BiquadFilterNode | null = null;
+  private vol = { master: 0.7, sfx: 0.8, music: 0.5 }; private nextNote = 0; private step = 0; private mood: 'calm' | 'crypt' | 'fight' = 'calm'; private windFilter: BiquadFilterNode | null = null; private water: GainNode | null = null; private wet = 0;
   private listener = { x: 0, z: 0 }; private world = false;
 
   /** The wind belongs to the world, so menus fade it out. */
@@ -20,10 +20,13 @@ export class AudioEngine {
     this.verb = c.createConvolver(); const ir = c.createBuffer(2, c.sampleRate * 2.6, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const b = ir.getChannelData(ch); for (let i = 0; i < b.length; i++) b[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / b.length, 2.8); } this.verb.buffer = ir;
     const wet = c.createGain(); wet.gain.value = 0.5; this.verb.connect(wet); wet.connect(this.master);
     const wind = c.createBufferSource(); wind.buffer = this.noise; wind.loop = true; this.windFilter = c.createBiquadFilter(); this.windFilter.type = 'bandpass'; this.windFilter.frequency.value = 320; this.windFilter.Q.value = 0.8; const wg = c.createGain(); wg.gain.value = 0.05; wind.connect(this.windFilter).connect(wg).connect(this.amb); wind.start();
+    const fall = c.createBufferSource(); fall.buffer = this.noise; fall.loop = true; fall.playbackRate.value = 0.7; const ff = c.createBiquadFilter(); ff.type = 'lowpass'; ff.frequency.value = 1500; this.water = c.createGain(); this.water.gain.value = this.wet * 0.34; fall.connect(ff).connect(this.water).connect(this.amb); fall.start();
     this.nextNote = c.currentTime + 0.5; this.applyVolume();
   }
   setVolume(master: number, sfx: number, music: number) { this.vol = { master, sfx, music }; this.applyVolume(); }
   private applyVolume() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.vol.master, t, 0.05); this.sfx.gain.setTargetAtTime(this.vol.sfx, t, 0.05); this.music.gain.setTargetAtTime(this.vol.music * 0.5, t, 0.05); this.amb.gain.setTargetAtTime(this.world ? this.vol.sfx : 0, t, 0.4); }
+  /** How loud the nearest water is, from 0 to 1. */
+  setWater(v: number) { if (Math.abs(v - this.wet) < 0.01 && v !== 0) return; this.wet = v; if (this.ctx && this.water) this.water.gain.setTargetAtTime(v * 0.34, this.ctx.currentTime, 0.4); }
   setListener(x: number, z: number) { this.listener = { x, z }; }
   setMood(m: 'calm' | 'crypt' | 'fight') { this.mood = m; }
   suspend(on: boolean) { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
@@ -43,6 +46,12 @@ export class AudioEngine {
   boss() { const o = this.out(undefined, 0.9); if (o) { this.tone(o, 'sawtooth', 58, 34, { a: 0.2, d: 2, v: 0.4 }); this.tone(o, 'square', 87, 41, { a: 0.3, d: 1.7, v: 0.13 }); this.hiss(o, 'lowpass', 400, 80, 1, { a: 0.2, d: 1.6, v: 0.5 }); } }
   boom(at: { x: number; z: number }) { const o = this.out(at, 0.5); if (o) { this.tone(o, 'sine', 120, 32, { d: 0.5, v: 0.8 }); this.hiss(o, 'lowpass', 1100, 90, 1, { d: 0.45, v: 0.6 }); } }
   footstep(surface: 'soft' | 'stone', v = 1) { const o = this.out(undefined, surface === 'stone' ? 0.12 : 0); if (o) this.hiss(o, 'bandpass', surface === 'stone' ? 1400 : 560, surface === 'stone' ? 700 : 260, 1.1, { d: 0.075, v: 0.14 * v }); }
+  wings(at: { x: number; z: number }) { const o = this.out(at); if (!o) return; for (let i = 0; i < 9; i++) this.hiss(o, 'bandpass', 700 + Math.random() * 500, 380, 1.4, { a: 0.02, d: 0.09, v: 0.26 }, i * 0.075 + Math.random() * 0.03); for (const t of [0.1, 0.55]) this.tone(o, 'sawtooth', 620, 430, { a: 0.02, d: 0.2, v: 0.05 }, t); }
+  splash(at: { x: number; z: number }) { const o = this.out(at, 0.2); if (o) { this.hiss(o, 'bandpass', 900, 380, 1, { d: 0.3, v: 0.3 }); this.tone(o, 'sine', 320, 720, { d: 0.12, v: 0.08 }, 0.08); } }
+  /** Somebody else's day, heard from a long way off. */
+  memory() { const o = this.out(undefined, 0.9); if (!o) return; [587, 698, 880, 1175].forEach((f, i) => { this.tone(o, 'sine', f, f * 0.995, { a: 0.3, d: 2.4, v: 0.07 }, i * 0.32); this.tone(o, 'triangle', f / 2, f / 2, { a: 0.4, d: 2, v: 0.03 }, i * 0.32); }); this.hiss(o, 'bandpass', 500, 1500, 3, { a: 0.8, d: 2.6, v: 0.1 }); }
+  place() { const o = this.out(undefined, 0.8); if (o) [[196, 0], [294, 0.16], [392, 0.34], [440, 0.7]].forEach(([f, t]) => this.tone(o, 'triangle', f, f, { a: 0.08, d: 1.8, v: 0.1 }, t)); }
+  stone() { const o = this.out(undefined, 0.8); if (o) { this.tone(o, 'sine', 110, 220, { a: 0.2, d: 1.4, v: 0.2 }); [659, 988, 1319].forEach((f, i) => this.tone(o, 'sine', f, f, { a: 0.05, d: 1.2, v: 0.07 }, 0.2 + i * 0.14)); } }
   jump() { const o = this.out(); if (o) this.hiss(o, 'bandpass', 420, 900, 1, { a: 0.03, d: 0.14, v: 0.2 }); }
   dodge() { const o = this.out(); if (o) this.hiss(o, 'bandpass', 500, 2100, 1.2, { a: 0.08, d: 0.32, v: 0.4 }); }
   /** Echo powers, miracles and curses: a low swell with a colour for each kind of damage. */

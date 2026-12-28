@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, SEAL, WARDS, type SelfState } from '@echoes/shared';
+import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, WAYSTONES, WARDS, type SelfState } from '@echoes/shared';
 import type { Hint } from '../../stores/game';
 import type { EntityViews } from '../enemies/EntityViews';
 import type { Props } from '../world/Props';
@@ -22,6 +22,8 @@ function* candidates(views: EntityViews, props: Props, self: SelfState | null): 
   if (self?.save.quests.q7?.status === 'active') for (let i = 0; i < WARDS.length; i++) if (!self.save.wards.includes(i)) yield { pick: { kind: 'ward', id: String(i), label: `Rekindle the ${WARDS[i].name}` }, x: WARDS[i].x, y: 0, z: WARDS[i].z, h: 3, r: 1.1 };
   const q8 = self?.save.quests.q8, again = q8?.status === 'done'; if ((again || (q8?.status === 'active' && q8.progress[1] < 1)) && ![...views.enemies.values()].some((v) => v.snap.type === 'king')) yield { pick: { kind: 'seal', id: '0', label: again ? 'Call the Hollow King back' : 'Break the seal' }, x: SEAL.x, y: 0, z: SEAL.z, h: 1.6, r: 1.4 };
   for (const o of OATH_STONES) yield { pick: { kind: 'oath', id: o.god, label: `Stone of ${GODS[o.god].name}` }, x: o.x, y: 0, z: o.z, h: 3, r: 0.8 };
+  for (const w of WAYSTONES) yield { pick: { kind: 'stone', id: w.id, label: self?.save.stones.includes(w.id) ? 'Travel by waystone' : `Wake the waystone of ${PLACE_BY_ID[w.id].name}` }, x: w.x, y: 0, z: w.z, h: 3, r: 0.9 };
+  for (const m of MEMORIES) yield { pick: { kind: 'memory', id: m.id, label: self?.save.memories.includes(m.id) ? `Remember: ${m.title}` : 'Listen to the memory' }, x: m.x, y: heightAt(m.x, m.z) + (m.up ?? 0), z: m.z, h: 1.8, r: 0.9 };
   if (!self?.save.path.curse) for (const c of Object.values(CURSES)) yield { pick: { kind: 'curse', id: c.id, label: c.label }, x: c.x, y: heightAt(c.x, c.z), z: c.z, h: 1.8, r: 0.9 };
 }
 
@@ -36,7 +38,7 @@ export function pickAt(cam: THREE.Camera, nx: number, ny: number, views: EntityV
 /** The closest thing E would act on. */
 export function nearest(pos: THREE.Vector3, views: EntityViews, props: Props, self: SelfState | null): Hint | null {
   let best: Hint | null = null, near = INTERACT_RANGE;
-  for (const c of candidates(views, props, self)) { if (c.pick.kind === 'enemy') continue; const d = dist2(pos.x, pos.z, c.x, c.z) - (c.pick.kind === 'corpse' ? 0.5 : 0); if (d < near) { near = d; best = c.pick; } }
+  for (const c of candidates(views, props, self)) { if (c.pick.kind === 'enemy') continue; const d = dist2(pos.x, pos.z, c.x, c.z) - (c.pick.kind === 'corpse' ? 0.5 : 0); if (c.pick.kind === 'memory' && Math.abs(c.y - pos.y) > 3) continue; if (d < near) { near = d; best = c.pick; } }
   return best;
 }
 export function cycleTarget(pos: THREE.Vector3, yaw: number, views: EntityViews, current: number | null): number | null {
