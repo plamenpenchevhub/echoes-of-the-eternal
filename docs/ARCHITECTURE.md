@@ -27,6 +27,7 @@ transport it has, so solo and online play share all of their code.
 | Character controller, camera, rigs, animation | `client/src/game/characters`, `client/src/game/physics` (Rapier) |
 | Combat rules / effects and targeting | `shared/src/sim/combat.ts` / `client/src/game/combat` |
 | 3D models / adding or changing one | `client/src/game/render/models.ts`, `GeoBuilder.model()` / `scripts/bake-models.mjs` (world, wolf), `scripts/bake-heroes.mjs` (people, clothes, weapons) |
+| Proportions of bodies and faces, per people / painting skin and faces | `client/src/game/characters/heroic.ts` (bends body, clothes, hair and armour together), `wolfHead.ts` / `scripts/paint-people.py` (needs numpy and Pillow; run it again after `bake-heroes.mjs`) |
 | Painted surfaces and leaves: painting them / using them in the world | `scripts/paint-textures.py` (needs numpy, scipy and Pillow) / `client/src/game/render/surfaces.ts`. `GeoBuilder` picks a surface from colour and size, or takes `surface` |
 | Trees, bushes, boulders, grass and ivy | `client/src/game/render/Foliage.ts`, placed by `client/src/game/world/Vegetation.ts`. The Lowest preset keeps the simple models through `userData.lite` |
 | Deep spells: omens, answers, places / their lessons | `shared/src/sim/deep.ts` / `shared/src/data/lessons.ts` |

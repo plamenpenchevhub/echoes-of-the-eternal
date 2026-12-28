@@ -27,8 +27,10 @@ export interface PartOpts {
 }
 /** A ready-made model inside a merged mesh. The Lowest preset draws its light version instead. */
 export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number; /** Wind at the top, and where bottom and top are. */ sway: number; low: number; tall: number }
+/** Moves a corner that hangs on a bone. Corners of the bone `detailed` also turn with the bend, which faces need. */
+export type Warp = ((p: THREE.Vector3, bone: number) => void) & { detailed: number };
 /** Where one part starts and ends in a merged mesh. */
-export interface Part { from: number; to: number; smooth: boolean }
+export interface Part { from: number; to: number; smooth: boolean; /** For a block with worn edges: which of its eight corners each point belongs to. */ corners?: number[] }
 type BoneDef = { name: string; parent: string | null; at: [number, number, number] };
 type V3 = [number, number, number];
 const tmpC = new THREE.Color();
@@ -48,6 +50,8 @@ export class GeoBuilder {
   private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = []; private extra: { at: number; uv?: ArrayLike<number>; skin?: Uint8Array }[] = [];
   /** The bones this body was made for, if it is a character. */
   bones?: BoneDef[];
+  /** Bends the finished body. The corners before `bent` have been through it already. */
+  warp?: Warp; private bent = 0;
   defaults: PartOpts = {};
 
   private rand() { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -63,7 +67,7 @@ export class GeoBuilder {
   add(g: THREE.BufferGeometry, color: string | number, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], opts: PartOpts = {}) {
     const o = { ...this.defaults, ...opts }, first = this.pos.length / 3;
     const src = g.index ? g.toNonIndexed() : g;
-    const at = src.getAttribute('position'), sn = o.smooth ? src.getAttribute('normal') : null; if (!o.fine) this.parts.push({ from: first, to: first + at.count, smooth: !!sn });
+    const at = src.getAttribute('position'), sn = o.smooth ? src.getAttribute('normal') : null; if (!o.fine) this.parts.push({ from: first, to: first + at.count, smooth: !!sn, corners: g.userData.worn ? Array.from({ length: at.count }, (_, i) => (at.getX(i) > 0 ? 1 : 0) + (at.getY(i) > 0 ? 2 : 0) + (at.getZ(i) > 0 ? 4 : 0)) : undefined });
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), new THREE.Vector3(1, 1, 1)).premultiply(this.stack[this.stack.length - 1]);
     src.computeBoundingBox(); const nm = new THREE.Matrix3().getNormalMatrix(m);
     const { min, max } = src.boundingBox!, h = max.y - min.y || 1;
@@ -211,6 +215,7 @@ export class GeoBuilder {
       const at = b.pos.length / 3; if (skinned) b.extra.push({ at, uv: Array.prototype.slice.call(src.uv, from * 2, to * 2) as number[] });
       for (let i = from; i < to; i++) { b.idx.push(b.pos.length / 3); for (let k = 0; k < 3; k++) { b.pos.push(src.position[i * 3 + k]); b.nor.push(src.normal[i * 3 + k]); b.col.push(src.color[i * 3 + k]); } b.glow.push(src.glow[i]); b.bone.push(skinned ? src.skinIndex[i * 4] : 0); b.sway.push(src.sway?.[i] ?? 0); b.place.push(0, 0, 0); b.face.push(0, 1, 0, 0); }
     }
+    b.bent = b.pos.length / 3; b.warp = g.userData.warp;
     for (const { mesh: m, matrix, colors, bone, sway, low, tall } of g.userData.models as Placed[]) {
       const base = b.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(matrix); if (m.uv) b.extra.push({ at: base, uv: m.uv, skin: bone === undefined ? m.skin : undefined });
       for (let i = 0; i < m.count; i++) { v.fromArray(m.pos, i * 3); const up = (v.y - low) / tall; v.applyMatrix4(matrix); n.fromArray(m.nor, i * 3).applyMatrix3(nm).normalize(); const c = colors[m.pal[i]], k = c.glow > 0 ? 1 : m.shade[i]; b.pos.push(v.x, v.y, v.z); b.nor.push(n.x, n.y, n.z); b.col.push(c.color.r * k, c.color.g * k, c.color.b * k); b.glow.push(c.glow); b.bone.push(bone ?? m.bone[i]); b.sway.push(sway * up * up); b.place.push(0, 0, 0); b.face.push(0, 1, 0, 0); }
@@ -219,21 +224,36 @@ export class GeoBuilder {
     return b.build(skinned);
   }
 
+  /** The four bones of every corner and how much each one pulls. */
+  private weights() {
+    const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4); for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }
+    for (const e of this.extra) if (e.skin) for (let i = 0; i < e.skin.length / 8; i++) for (let k = 0; k < 4; k++) { idx[(e.at + i) * 4 + k] = e.skin[i * 8 + k]; w[(e.at + i) * 4 + k] = e.skin[i * 8 + 4 + k] / 255; }
+    return { idx, w };
+  }
+  private bend(idx: Uint16Array, w: Float32Array) {
+    const warp = this.warp!, P = new THREE.Vector3(), at = (x: number, y: number, z: number, i: number, out: THREE.Vector3) => { out.set(0, 0, 0); let sum = 0; for (let k = 0; k < 4; k++) { const f = w[i * 4 + k]; if (f > 0) { P.set(x, y, z); warp(P, idx[i * 4 + k]); out.addScaledVector(P, f); sum += f; } } return out.multiplyScalar(1 / (sum || 1)); };
+    const X = [0, 1, 2].map(() => new THREE.Vector3()), J = new THREE.Matrix3(), n = new THREE.Vector3(), o = new THREE.Vector3(), E = 0.002;
+    for (let i = this.bent; i < this.pos.length / 3; i++) {
+      const [x, y, z] = [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]]; at(x, y, z, i, o);
+      if (idx[i * 4] === warp.detailed) { at(x + E, y, z, i, X[0]).sub(o); at(x, y + E, z, i, X[1]).sub(o); at(x, y, z + E, i, X[2]).sub(o); J.set(X[0].x, X[1].x, X[2].x, X[0].y, X[1].y, X[2].y, X[0].z, X[1].z, X[2].z); if (Math.abs(J.determinant()) > 1e-12) { n.fromArray(this.nor, i * 3).applyMatrix3(J.invert().transpose()).normalize(); if (n.lengthSq() > 0.5) { this.nor[i * 3] = n.x; this.nor[i * 3 + 1] = n.y; this.nor[i * 3 + 2] = n.z; } } }
+      this.pos[i * 3] = o.x; this.pos[i * 3 + 1] = o.y; this.pos[i * 3 + 2] = o.z;
+    }
+    this.bent = this.pos.length / 3;
+  }
+
   build(skinned = false): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
+    const g = new THREE.BufferGeometry(); const bones = skinned ? this.weights() : null; if (bones && this.warp) this.bend(bones.idx, bones.w);
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('glow', new THREE.Float32BufferAttribute(this.glow, 1));
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
-    g.userData.parts = this.parts; g.userData.models = this.models;
-    if (skinned) {
-      const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4);
-      for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }
-      const uv = new Float32Array(n * 2); for (const e of this.extra) { if (e.uv) uv.set(e.uv, e.at * 2); if (e.skin) for (let i = 0; i < e.skin.length / 8; i++) for (let k = 0; k < 4; k++) { idx[(e.at + i) * 4 + k] = e.skin[i * 8 + k]; w[(e.at + i) * 4 + k] = e.skin[i * 8 + 4 + k] / 255; } }
+    g.userData.parts = this.parts; g.userData.models = this.models; g.userData.warp = this.warp;
+    if (bones) {
+      const uv = new Float32Array(this.bone.length * 2); for (const e of this.extra) if (e.uv) uv.set(e.uv, e.at * 2);
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(bones.idx, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(bones.w, 4));
     } else {
       g.setAttribute('place', new THREE.Float32BufferAttribute(this.place, 3)); g.setAttribute('face', new THREE.BufferAttribute(new Int8Array(this.face.map((v, i) => (i % 4 === 3 ? v : Math.round(v * 127)))), 4));
       if (this.sway.some((v) => v > 0)) g.setAttribute('sway', new THREE.Float32BufferAttribute(this.sway, 1));
@@ -263,7 +283,7 @@ function chiselled(w: number, d: number, tw: number, td: number, h: number) {
     quad(X(s, -1, -1), X(s, -1, 1), X(s, 1, 1), X(s, 1, -1)); quad(Y(-1, s, -1), Y(-1, s, 1), Y(1, s, 1), Y(1, s, -1)); quad(Z(-1, -1, s), Z(1, -1, s), Z(1, 1, s), Z(-1, 1, s));
     for (const t of [-1, 1]) { quad(X(s, t, -1), X(s, t, 1), Y(s, t, 1), Y(s, t, -1)); quad(X(s, -1, t), X(s, 1, t), Z(s, 1, t), Z(s, -1, t)); quad(Y(-1, s, t), Y(1, s, t), Z(1, s, t), Z(-1, s, t)); for (const u of [-1, 1]) tri(X(s, t, u), Y(s, t, u), Z(s, t, u)); }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.userData.worn = true; return g;
 }
 
 /** A stone with a dozen chipped faces that run into each other softly. */

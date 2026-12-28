@@ -16,7 +16,7 @@ No assets were bought, ripped, or taken from another game.
 | KayKit Forest Nature Pack | https://kaylousberg.itch.io/kaykit-forest | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Trees, bushes, rocks, grass tufts |
 | KayKit Dungeon Pack | https://kaylousberg.itch.io/kaykit-dungeon-pack | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Chests, barrels, crates, banners, kegs |
 | KayKit Halloween Bits 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Graves, crypt buildings, arches, pillars, lamps, coffins, candles, bones, and the skulls and ribs of the undead |
-| Wolf | https://poly.pizza/u/Quaternius | Quaternius (https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Forest Wolves, and the heads and tails of the Vargr |
+| Wolf | https://poly.pizza/u/Quaternius | Quaternius (https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Forest Wolves, and the tails of the Vargr |
 | Grenze Gotisch (600) | https://github.com/Omnibus-Type/Grenze-Gotisch, npm `@fontsource/grenze-gotisch` | The Grenze Gotisch Project Authors (Omnibus-Type) | SIL Open Font License 1.1 | Keep the copyright notice and licence with the font files. Do not sell the font by itself. | Titles, names, headings |
 | Alegreya (400 italic) | https://github.com/huertatipografica/Alegreya, npm `@fontsource/alegreya` | The Alegreya Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 | Same as above | Quest and dialogue text |
 | Alegreya Sans (400, 700) | https://github.com/huertatipografica/Alegreya-Sans, npm `@fontsource/alegreya-sans` | The Alegreya Sans Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 | Same as above | Interface text |
@@ -26,6 +26,8 @@ The models were downloaded from the npm packages `@nice2dev/assets-3d-games` 1.1
 The three packs of people, clothes and weapons were downloaded from https://github.com/Dallolz/moorfall-assets, whose LICENSE.md records CC0 1.0 for all of them.
 `scripts/bake-models.mjs` slims them down, changes proportions and colours, and stores them together in `client/src/assets/models.json`.
 `scripts/bake-heroes.mjs` does the same for people, clothes and weapons (`heroes.json`), and gathers their paintings in one picture (`heroes.webp`), with the colours taken out so the game can dye every part.
+
+`scripts/paint-people.py` then paints over that picture: deeper shading on skin, and brows, lips, blush and shadows on the faces. The game loads the result, `heroes-painted.webp`. The changes are original work on CC0 files.
 No other textures from these packs are included.
 
 The full font licence texts are installed at `node_modules/@fontsource/<font>/LICENSE`.
@@ -39,6 +41,7 @@ Source is this repository, and no attribution is needed. The code is under the M
 | Painted surfaces (stone, rock, planks, plaster, shingles, bark, cloth, metal, grass, earth, cobbles, fallen leaves) and cut-out leaves, needles, grass, flowers and ivy | `scripts/paint-textures.py` paints `client/src/assets/surfaces.webp` and `leaves.webp` | Everything in the world |
 | Trees, bushes and boulders of the Low to High presets | `client/src/game/render/Foliage.ts` | The world |
 | Robes, capes, armour plates, shoulder armour, crowns, metal, fur and cloth patterns | `scripts/bake-heroes.mjs`, `client/src/game/characters/humanoid.ts` | Clothes and armour |
+| Body and face proportions, wolf head of the Vargr | `client/src/game/characters/heroic.ts`, `client/src/game/characters/wolfHead.ts` | Characters |
 | Animation, recolouring and the way models are put together | `client/src/game/characters`, `client/src/game/render` | Player, villagers, enemies |
 | Statue, market stalls, palisade, watchtowers, campfires, crypt gate, crypt halls, ferns, flowers, training dummy | `client/src/game/world`, `client/src/game/characters` | The world |
 | Landmarks and small scenery (windmill, keep, broken church, bones, great oak, fallen star, statues, shut gate, waystones, signposts), waterfall, memory figures, deer, rabbits, crows | `client/src/game/world/Landmarks.ts`, `Wilds.ts`, `Wildlife.ts` | The world |

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Part, Placed } from './GeoBuilder';
+import type { Part, Placed, Warp } from './GeoBuilder';
 import { heroPainting } from './models';
 import { shared } from './materials';
 
@@ -23,9 +23,9 @@ export class LiteBuffer {
     const c = (v: number) => Math.min(255, Math.round(Math.sqrt(Math.max(0, v)) * 255)); this.pos.push(x, y, z); this.col.push(c(r), c(g), c(b), Math.min(255, Math.round((Math.max(0, glow) / GLOW) * 255))); this.bone.push(bone); if (n) this.nor.push(Math.round(n.x * 127), Math.round(n.y * 127), Math.round(n.z * 127), 0); else this.nor.push(0, 0, 0, 0); return this.pos.length / 3 - 1;
   }
   /** Copies the light version of a ready-made model in. */
-  model({ mesh: g, matrix, colors, bone }: Placed) {
-    const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(matrix), base = this.pos.length / 3;
-    for (let i = 0; i < g.count; i++) { v.fromArray(g.pos, i * 3).applyMatrix4(matrix); n.fromArray(g.nor, i * 3); if (n.lengthSq() > 0) n.applyMatrix3(nm).normalize(); const c = colors[g.pal[i]], b = c.glow > 0 ? 1 : g.shade[i]; this.push(v.x, v.y, v.z, c.color.r * b, c.color.g * b, c.color.b * b, c.glow, bone ?? g.bone[i], n, g.uv, bone === undefined ? g.skin : undefined, i); }
+  model({ mesh: g, matrix, colors, bone }: Placed, warp?: Warp) {
+    const p = new THREE.Vector3(), o = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(matrix), base = this.pos.length / 3;
+    for (let i = 0; i < g.count; i++) { v.fromArray(g.pos, i * 3).applyMatrix4(matrix); if (warp) { if (bone === undefined && g.skin) { p.copy(v); v.set(0, 0, 0); for (let k = 0; k < 4; k++) { const f = g.skin[i * 8 + 4 + k] / 255; if (f > 0) { o.copy(p); warp(o, g.skin[i * 8 + k]); v.addScaledVector(o, f); } } } else warp(v, bone ?? g.bone[i]); } n.fromArray(g.nor, i * 3); if (n.lengthSq() > 0) n.applyMatrix3(nm).normalize(); const c = colors[g.pal[i]], b = c.glow > 0 ? 1 : g.shade[i]; this.push(v.x, v.y, v.z, c.color.r * b, c.color.g * b, c.color.b * b, c.glow, bone ?? g.bone[i], n, g.uv, bone === undefined ? g.skin : undefined, i); }
     for (const i of g.idx) this.idx.push(base + i);
   }
   /** Copies a lite geometry in, moved and tinted. */
@@ -36,13 +36,15 @@ export class LiteBuffer {
   }
   /** Simplifies part `k` of a geometry made by `GeoBuilder`. `lift` brightens big dark walls whose lighter bricks are left out. */
   part(g: THREE.BufferGeometry, k: number, min: number, lift = 1) {
-    const { from, to, smooth } = (g.userData.parts as Part[])[k], dir = g.attributes.normal.array, p = g.attributes.position.array, c = g.attributes.color.array, w = g.attributes.glow.array, bone = g.attributes.skinIndex ? g.attributes.skinIndex.getX(from) : 0;
+    const { from, to, smooth, corners } = (g.userData.parts as Part[])[k], dir = g.attributes.normal.array, p = g.attributes.position.array, c = g.attributes.color.array, w = g.attributes.glow.array, bone = g.attributes.skinIndex ? g.attributes.skinIndex.getX(from) : 0;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = from * 3; i < to * 3; i++) { const a = i % 3; if (p[i] < lo[a]) lo[a] = p[i]; if (p[i] > hi[a]) hi[a] = p[i]; }
     const size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]); if (size < (w[from] > 0 ? min * 0.4 : min)) return;
     const weld = (key: (i: number) => string) => { const of = new Map<string, number>(), at: number[] = [], sum: number[][] = []; for (let i = from; i < to; i++) { const q = key(i); let n = of.get(q); if (n === undefined) { n = sum.length; of.set(q, n); sum.push([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); } at.push(n); const s = sum[n]; s[0] += p[i * 3]; s[1] += p[i * 3 + 1]; s[2] += p[i * 3 + 2]; s[3] += c[i * 3]; s[4] += c[i * 3 + 1]; s[5] += c[i * 3 + 2]; s[6] += w[i]; s[7]++; s[8] += dir[i * 3]; s[9] += dir[i * 3 + 1]; s[10] += dir[i * 3 + 2]; } return { at, sum }; };
     let r = weld((i) => `${Math.round(p[i * 3] * 500)},${Math.round(p[i * 3 + 1] * 500)},${Math.round(p[i * 3 + 2] * 500)}`);
+    // A block with worn edges has three corners where a plain one has one
+    if (corners) r = weld((i) => `${corners[i - from]}`);
     // Round shapes snap to a coarse grid inside their own box. Large parts, such as roofs and rings on the ground, stay as they are.
-    if (r.sum.length > 16 && size < 3.4) { const s = (i: number, a: number) => Math.round(((p[i * 3 + a] - lo[a]) / (hi[a] - lo[a] || 1)) * 2); r = weld((i) => `${s(i, 0)},${s(i, 1)},${s(i, 2)}`); }
+    if (!corners && r.sum.length > 16 && size < 3.4) { const s = (i: number, a: number) => Math.round(((p[i * 3 + a] - lo[a]) / (hi[a] - lo[a] || 1)) * 2); r = weld((i) => `${s(i, 0)},${s(i, 1)},${s(i, 2)}`); }
     const up = lift > 1 && size > 4 && w[from] === 0 && r.sum[0][4] / r.sum[0][7] < 0.035 ? lift : 1;
     const base = r.sum.map((s) => this.push(s[0] / s[7], s[1] / s[7], s[2] / s[7], (s[3] / s[7]) * up, (s[4] / s[7]) * up, (s[5] / s[7]) * up, s[6] / s[7], bone, smooth ? new THREE.Vector3(s[8], s[9], s[10]).normalize() : undefined));
     const seen = new Set<string>(); for (let i = 0; i < r.at.length; i += 3) { const [a, b, d] = [r.at[i], r.at[i + 1], r.at[i + 2]]; if (a === b || b === d || a === d) continue; const key = `${a},${b},${d}`; if (seen.has(key)) continue; seen.add(key); this.idx.push(base[a], base[b], base[d]); }
@@ -53,7 +55,7 @@ export class LiteBuffer {
   }
 }
 
-export function liteModel(g: THREE.BufferGeometry, min: number) { const b = new LiteBuffer(); for (let k = 0; k < g.userData.parts.length; k++) b.part(g, k, min); for (const m of g.userData.models as Placed[]) if (m.size >= min) b.model(m); return b; }
+export function liteModel(g: THREE.BufferGeometry, min: number) { const b = new LiteBuffer(); for (let k = 0; k < g.userData.parts.length; k++) b.part(g, k, min); for (const m of g.userData.models as Placed[]) if (m.size >= min) b.model(m, g.userData.warp); return b; }
 
 /** Splits big merged geometries into map squares, so that whole squares can be skipped. */
 export class LiteCells {

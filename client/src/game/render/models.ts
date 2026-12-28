@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import raw from '../../assets/models.json?raw';
 import heroes from '../../assets/heroes.json?raw';
-import painting from '../../assets/heroes.webp';
+import painting from '../../assets/heroes-painted.webp';
 
 /**
  * The free models from KayKit and Quaternius, slimmed down by scripts/bake-models.mjs and scripts/bake-heroes.mjs.
@@ -43,6 +43,9 @@ export function model(name: string): Model {
   for (const s of swatches) if (s.region) { const same = swatches.filter((o) => o.region === s.region), mean = same.reduce((a, o) => a + lum(o.color), 0) / same.length; s.tone = Math.min(1.5, Math.max(0.6, lum(s.color) / (mean || 1))); }
   cache.set(name, (m = { min: f.min, size: f.size, swatches, full: mesh(f.full), lite: mesh(f.lite) })); return m;
 }
+
+/** Adds a model that is made in code, the first time somebody asks for it. */
+export function register(name: string, make: () => Model) { if (!cache.has(name)) cache.set(name, make()); }
 
 /** Works out the final colour of every swatch. */
 export function mix(m: Model, paint: Paint) {
