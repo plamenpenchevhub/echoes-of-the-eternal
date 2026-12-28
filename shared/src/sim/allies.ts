@@ -3,6 +3,7 @@ import { angleDiff, dist2 } from '../math';
 import { resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { burst, damageEnemy } from './combat';
+import { onlyWithMe } from './finds';
 import { socketed } from './path';
 import type { Ally, Enemy, Player } from './types';
 import type { GameSim } from './GameSim';
@@ -41,8 +42,12 @@ export function stepAllies(sim: GameSim, dt: number) {
       a.x = at.x; a.z = at.z; a.y = heightAt(a.x, a.z); a.yaw += angleDiff(a.yaw, yaw) * Math.min(1, dt * 12);
     }
     if (!e || dist2(a.x, a.z, e.x, e.z) > sim.def(e).radius + REACH + 0.5) continue;
-    a.yaw = Math.atan2(e.x - a.x, e.z - a.z); if (sim.time < a.next) continue;
-    a.next = sim.time + a.every; a.strikes++; damageEnemy(sim, p, e, a.amount * (0.92 + sim.rng() * 0.16), false, a.school, 'proc');
-    if (a.kind === 'wraith' && socketed(p, 'cold_company')) sim.ai.slow(e, 0.35, 2); if (a.kind === 'wolf' && socketed(p, 'licked_wounds')) sim.mend(p, p.stats.maxHp * 0.015);
+    a.yaw = Math.atan2(e.x - a.x, e.z - a.z); if (sim.time < a.next || (a.ability === 'spirit_companion' && onlyWithMe(p))) continue;
+    a.next = sim.time + a.every; bite(sim, p, a, e);
   }
+}
+/** One bite, or one touch. */
+export function bite(sim: GameSim, p: Player, a: Ally, e: Enemy, k = 1) {
+  a.strikes++; damageEnemy(sim, p, e, a.amount * k * (0.92 + sim.rng() * 0.16), false, a.school, 'proc');
+  if (a.kind === 'wraith' && socketed(p, 'cold_company')) sim.ai.slow(e, 0.35, 2); if (a.kind === 'wolf' && socketed(p, 'licked_wounds')) sim.mend(p, p.stats.maxHp * 0.015);
 }

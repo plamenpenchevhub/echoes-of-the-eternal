@@ -65,15 +65,15 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 - **Races.** Human, Highborn Elf, Vampyre (Upir), Werekin (Vargr), Nephilim and Ashborn. Each has its own attributes, a passive, two abilities (keys 8 and 9), an heirloom, a first quest and its own look, and can be male or female.
 - **Classes.** Templar, Arcanist, Nightblade, Bloodweaver, Warden and Soulbinder, and the two elder callings, Ranger and Reaver. Each has its own passive and ultimate, and most have a resource of their own: Resolve, Mana, Focus, Blood Essence, Spirit or Soul Fragments. Any race can be any class.
 - **Progression.** Five abilities for the elder four classes and four for the newer ones. You start with two, and a teacher in the village gives you the others as you follow your class's story. Every class gets its ultimate (Y) from a quest at level 5. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
-- **Deep spells (T, H, N).** Three more for the Templar, Arcanist, Ranger and Reaver, taught by the class teacher after "The Forgotten Dead", once you know all five abilities. They are weak when pressed at random and strong when planned, and one used well is ready again 40% sooner. They come in three kinds:
-  - **Omens.** Set up three conditions on one enemy, then spend them all. The lamps on the button show which hold. Judgment, The Final Sentence, The Forty-First Arrow and The Red Reckoning.
-  - **Answers.** Cast in the last 0.9 seconds before a marked attack lands, or an arrow. Answering Shield, Mirror Page, Fox-Step and Open Guard.
-  - **Places.** Where and when you use them decides everything. Road of Light, Falling Star, Briar Line and Shared Debt.
+- **Deep spells (T, H, N).** Three more for every class, taught by the class teacher after "The Forgotten Dead", once you know all your class abilities. They are weak when pressed at random and strong when planned, and one used well is ready again 40% sooner. They come in three kinds:
+  - **Omens.** Set up three conditions on one enemy, then spend them all. The lamps on the button show which hold. Judgment, The Final Sentence, The Forty-First Arrow, The Red Reckoning, Quiet Work, Boiling Point, The Closing Hedge and True Name.
+  - **Answers.** Cast in the last 0.9 seconds before a marked attack lands, or an arrow. Answering Shield, Mirror Page, Fox-Step, Open Guard, The Other Side, The Red Cup, Standing Stone and Stand In.
+  - **Places.** Where and when you use them decides everything. Road of Light, Falling Star, Briar Line, Shared Debt, Two Places at Once, An Even Trade, Hold This Ground and The Quiet Field.
 - **The Restless Deep.** A dungeon that is never the same twice, from level 3. A stone door stands west of the crypt road, marked on the map.
   - **Runs.** Rooms, enemies, goals and the order of four bosses are drawn anew each time, on four kinds of floor. Every door shows what waits behind it. After each boss you climb out with everything or go deeper. If you fall, you keep half, and all cinders.
   - **Bargains and blessings.** Twelve bargains trade a danger for a reward, such as enemies that burst when they die for twice the runes. Eighteen blessings make you stronger. Both last for one run. Cinders buy lasting help for later runs.
   - **Enemies that break habits.** The Barrow Warden has a shield you must get behind. The Grave Singer heals the others until you stop her. The Listener blocks a spell it has just heard and strikes back.
-- **Rare finds.** Twenty things that each change a rule instead of raising a number: three for each of the elder four classes and eight for anyone. A staff whose fireballs wait until you set them off, a shield that makes the next spell free but stops your healing, boots that leave a copy of you behind.
+- **Rare finds.** Thirty-two things that each change a rule instead of raising a number: three for each class and eight for anyone. A staff whose fireballs wait until you set them off, a shield that makes the next spell free but stops your healing, boots that leave a copy of you behind.
   - **Homes.** Each one belongs to a certain boss, a rare visitor or a hidden place. Every try without luck raises the next chance. From floor 2 of the Restless Deep, any boss may carry any find that is not hidden.
   - **The book (P, Rare finds).** It shows what you have, what it does and what it asks for, and gives a hint for each one you have not found. Villagers and memories know more about some of them.
   - **Wearing and melting.** Two at once, never changed during a fight. They keep pace with your level. Hakon melts spare copies of any find to strengthen another, up to four strengths.
@@ -88,7 +88,7 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 - **Enemies.** Forest Wolf, Corrupted Bandit, Skeleton Warrior, Undead Archer, three named champions, and two bosses with phases. Attacks are telegraphed on the ground and can be dodged.
 - **Story.** One search in three chapters: who walked nine people out of the village at night, and what the king wants with them. Beside it runs the Echo thread, four quests that lead from strange fish to the Sundering, and one short story for each race. After most chapter-one quests, Ilka at the north gate also pays a repeatable bounty.
 - **Lore.** Eight documents in `docs` hold the world, its history, races, classes, powers, regions, story and balance. Start with [WORLD_LORE.md](docs/WORLD_LORE.md). Each says what is in the game and what is only proposed.
-- **Callings.** Each class has its own story with one teacher. The Templar, Arcanist, Ranger and Reaver have five parts: the first three each teach an ability, the fourth gives a skill point, and the fifth asks a question whose answer decides which rune you get. The newer classes have three parts. The parts open as the main story goes on.
+- **Callings.** Each class has its own story with one teacher. Each has five parts, and the last asks a question whose answer decides which rune you get. For the Nightblade, Bloodweaver, Warden and Soulbinder the last part is also a duel, with an opponent who fights in a way of their own. The parts open as the main story goes on.
 - **Spellbook (C, Spells).** Every ability has a story in three pages, opened at ranks 1, 3 and 5. Rank 5 also gives its true name. The pages change no numbers.
 - **Items.** Ten equipment slots, four rarities, loot, chests, two shops, potions. Worn gear shows on your character.
 - **Online.** Shared enemies and world, chat, other players with their appearance and gear, accounts, and characters stored in SQLite.
@@ -137,11 +137,15 @@ All seven planned phases are in place.
 - The painted look, in Chromium with a software renderer: thirteen places by day or night on High, some also on Medium, Low and Lowest, a room of the Restless Deep, and the single-file build from the title screen into the world. No console errors. High draws up to about 1.2 million triangles a frame, where it was 0.9 million, and took about three times as long to draw without a graphics card. Speed on a real graphics card was not measured.
 - Bodies and faces were checked in Chromium by eye: every people as man and woman, villagers and humanoid enemies, standing, running, casting and striking, and in the world on every quality level. Speed on a real graphics card was not measured.
 - Moves were checked in Chromium frame by frame for heroes, enemies and wolves, and in the running game on every quality level with real key presses. Planted feet drift less than 0.5 m/s at every speed tried, and 0.04 m/s for the hero at a jog.
-- `npm test` also covers rare finds: a check for what each of the twenty does and asks for, their homes and hints, bad luck, the limit of two, melting, clues, hidden places, visitors and old saves. In Chromium, on Lowest and High: the book, wearing, melting at Hakon, a rumour, a hidden place, a find from a visitor, waiting embers, the copy left by a dodge and a character saved before finds existed. Scenes were set up by a script. No console errors.
+- `npm test` also covers rare finds: a check for what each of the thirty-two does and asks for, their homes and hints, bad luck, the limit of two, melting, clues, hidden places, visitors and old saves. In Chromium, on Lowest and High: the book, wearing, melting at Hakon, a rumour, a hidden place, a find from a visitor, waiting embers, the copy left by a dodge and a character saved before finds existed. Scenes were set up by a script. No console errors.
+
+- The four newer classes' deep spells, duels and stories are covered by `npm test`. In Chromium, for each of the four: the duel begun at its place, its marked attacks, all three deep spells pressed with their keys, and a tooltip. Scenes were set up by a script. No console errors.
 
 **Not tested**
 
-- Looking for rare finds by hand over many hours, so the chances are a first guess. In a browser, only a few of the twenty were worn; the others were checked by the tests.
+- The four duels by hand. Their strength was set with automatic players.
+
+- Looking for rare finds by hand over many hours, so the chances are a first guess. In a browser, only a few of the thirty-two were worn; the others were checked by the tests.
 - A run through the Restless Deep by hand, and one on screen while online. Its difficulty was set with automatic players.
 
 - Walking the whole new map by hand from start to finish.

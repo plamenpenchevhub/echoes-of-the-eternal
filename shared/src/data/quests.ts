@@ -6,7 +6,7 @@ import type { PowerId } from './powers';
 import { ULTIMATES, type AbilityId, type DeepId } from './abilities';
 import type { RuneId } from './runes';
 import type { CharacterSave } from '../sim/types';
-import { SPOTS, type SpotId } from './spots';
+import { DUELS, SPOTS, type SpotId } from './spots';
 import { CALLING_QUESTS, type CallingId } from './callings';
 import { ECHO_QUESTS, KIN_QUESTS, type EchoQuestId, type KinQuestId } from './sundering';
 import { LESSON_QUESTS, type LessonId } from './lessons';
@@ -221,3 +221,5 @@ export const QUEST_LIST = Object.values(QUESTS).sort((a, b) => a.order - b.order
 
 /** Which quest a spot belongs to. */
 export const SPOT_QUEST = Object.fromEntries(QUEST_LIST.flatMap((q) => q.objectives.flatMap((o) => (o.type === 'find' ? o.spots.map((id) => [id, q.id]) : [])))) as Record<SpotId, QuestId>;
+/** Somebody still has to be faced at this place, so it can be touched again. */
+export function foeWaits(save: Pick<CharacterSave, 'quests'>, id: SpotId) { const q = SPOT_QUEST[id], st = save.quests[q]; return !!DUELS[id] && st?.status === 'active' && QUESTS[q].objectives.some((o, i) => o.type === 'champion' && st.progress[i] < o.count); }

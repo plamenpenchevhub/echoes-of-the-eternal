@@ -19,6 +19,8 @@ const CAST: Partial<Record<AbilityId, Effect[]>> = {
   swift_shot: ['bow'], venom_arrow: ['bow', 'nature'], winds_grace: ['dodge', 'heal'], rain_of_arrows: ['arrows'], forty_first_arrow: ['bow', 'arcane'], fox_step: ['dodge'], wild_hunt: ['howl', 'nature_great'],
   cleave: ['heavy', 'blade'], rend: ['blade', 'blood'], blood_howl: ['warcry'], crimson_feast: ['blade', 'blood'], whirlwind: ['whirl'], red_reckoning: ['heavy', 'blood'], open_guard: ['ward'], shared_debt: ['chains', 'blood'], final_account: ['heavy', 'blood_great'],
   shadow_strike: ['blade', 'shadow'], umbral_daggers: ['blade', 'vanish'], crippling_cut: ['blade'], veil_of_shadows: ['vanish'], deaths_embrace: ['blade', 'shadow_great'], crimson_chains: ['chains', 'blood'],
+  quiet_work: ['blade', 'whisper'], other_side: ['vanish'], two_places: ['vanish', 'blade'], boiling_point: ['blood_great'], red_cup: ['ward', 'blood'], even_trade: ['chains', 'blood_great'],
+  closing_hedge: ['heavy', 'nature_great'], standing_stone: ['ward', 'nature'], hold_ground: ['heavy', 'nature_great'], true_name: ['whisper', 'shadow_great'], stand_in: ['ward', 'whisper'], quiet_field: ['whisper', 'shadow_great'],
   wild_cleave: ['heavy', 'blade'], natures_embrace: ['heal', 'nature'], spirit_companion: ['summon', 'nature'], wraithcall: ['summon', 'whisper'], spirit_ward: ['ward'], soul_chains: ['chains', 'shadow'],
 };
 

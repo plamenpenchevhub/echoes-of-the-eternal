@@ -4,12 +4,13 @@ import type { QuestDef } from './quests';
 import { CALLINGS } from './spellbook';
 import { NPC_BY_ID } from './npcs';
 
-export type LessonId = `${'t' | 'a' | 'r' | 'v'}${6 | 7 | 8}`;
+export type LessonId = `${Letter}${6 | 7 | 8}`;
+type Letter = 't' | 'a' | 'r' | 'v' | 'n' | 'c' | 'w' | 's';
 type Lesson = Pick<QuestDef, 'name' | 'offer' | 'progress' | 'complete' | 'summary'> & { lends: DeepId; label: string; count: number };
 /** When each lesson opens, beside the one before it. */
 const WHEN = ['q4', 'q5', 'q6'] as const, LEVEL = [4, 5, 6], XP = [60, 90, 120], GOLD = [15, 25, 40];
 /** A lesson lends its spell at once, and ends when the spell has been used well, not merely used. */
-const lessons = (letter: 't' | 'a' | 'r' | 'v', cls: ClassId, list: Lesson[]): [LessonId, QuestDef][] => list.map(({ label, count, ...s }, i) => {
+const lessons = (letter: Letter, cls: ClassId, list: Lesson[]): [LessonId, QuestDef][] => list.map(({ label, count, ...s }, i) => {
   const id = `${letter}${i + 6}` as LessonId, giver = CALLINGS[cls].teacher, n = NPC_BY_ID[giver], none: [string, number][] = [];
   return [id, { ...s, id, cls, order: 60 + i, chapter: 'deep', giver, turnIn: giver, level: LEVEL[i], requires: i ? [WHEN[i], `${letter}${i + 5}` as LessonId] : [WHEN[0]], objectives: [{ type: 'well', ability: s.lends, label, count }], rewards: { xp: XP[i], gold: GOLD[i], points: 1, items: everyClass(none) }, marker: { x: n.x, z: n.z, r: 6 } }];
 });
@@ -82,5 +83,73 @@ export const LESSON_QUESTS = Object.fromEntries([
       summary: 'Bind three enemies or more with Shared Debt, or kill one of the enemies you have bound.',
       progress: 'Wait until they bunch up. Then find the weakest, or the softest, and let the others watch.',
       complete: 'One falls and they all fall down. I always hoped that it only worked on us because we were fond of each other. Never mind. Close the book, you have read it all. It is a good book. It has you in it now.' },
+  ]),
+  ...lessons('n', 'nightblade', [
+    { name: 'Walk Round It', lends: 'quiet_work', label: 'Use Quiet Work with two or three omens', count: 2,
+      offer: 'I watched you fight. It was very good. It was also very loud, and you were standing in front of him the whole time. Who stands in front? Fishmongers stand in front! Listen. Fen had three questions, and she never drew a knife until she had two of them. Is it lame? Has it lost sight of me? Am I behind it? Then one cut. One. And then home for supper.',
+      summary: 'Use Quiet Work on an enemy with two omens or more: from behind it, with your Crippling Cut in it, or just out of the Veil of Shadows.',
+      progress: 'Cut the leg, step into the Veil, walk round, and there you are, with all three. The straw men by the north gate will not turn to look at you. Real ones will. That is the difference between practice and the other thing.',
+      complete: 'I did not hear it. I was listening, and I did not hear it, and the straw man looked quite surprised. She would have said that you were slow. She said it to everybody. She said it to me, and I was running at the time.' },
+    { name: 'Good Manners', lends: 'other_side', label: 'Step through heavy attacks with The Other Side', count: 2,
+      offer: 'You know the gaps, the thin places? There is a small one that travels. It sits just in front of a big blow, because everything in the world is trying to get out of the way of it. I am not joking. Fen found it by being hit. You stand there until he has quite made up his mind, and then you go through the door that he has opened for you, and come out in his pocket.',
+      summary: 'Use The Other Side just before a heavy attack lands, the kind that marks the ground in red. Skeletons, bandits, archers, champions and bosses have one. Wolves do not.',
+      progress: 'Not too early! If you go early there is no door, and you have only closed your eyes. Wait until you would like to scream. Then count one more.',
+      complete: 'Behind him! And he was looking for you under the cart! You know what one can do from behind somebody who is looking under a cart. I taught you that last week.' },
+    { name: 'Two of You', lends: 'two_places', label: 'Change places with your shadow, and cut on both sides', count: 2,
+      offer: 'Last one, and then I am only a man with trout. We needed somebody to be seen in the square while the same person was in the cellar. So Fen took off her shadow, and hung it on the pump. It waved at people. The trick is not to be in two places. The trick is to choose two places worth being in, before you start.',
+      summary: 'Leave your shadow, and change places with it from 5 metres or more, so that enemies are cut at both ends, or three at once.',
+      progress: 'Drop it in the middle of some of them. Then run to the others. They follow you, they always do, so think where they will be and not where they are.',
+      complete: 'I saw you twice. I waved at the wrong one. Well. You have three things now that I never managed, and I was in the Thin Hand for eleven years, and what I have to show for it is a stall. It is a good stall. Take a trout. Take two, one for each of you.' },
+  ]),
+  ...lessons('c', 'bloodweaver', [
+    { name: 'Everything In Its Order', lends: 'boiling_point', label: 'Use Boiling Point with two or three omens', count: 2,
+      offer: 'You cook like my husband. Everything into the pot at once, and then you stand there looking hungry. No! First the thread, so that it draws. It has to draw for a while, it is not there for decoration. Then the chain, so that it holds still. A drop of your own for the salt. And then, not before, you turn up the fire.',
+      summary: 'Use Boiling Point on an enemy with two omens or more: your Siphon Life on it, rooted by Crimson Chains, or with Blood Pact on you.',
+      progress: 'What the thread has not yet drawn comes out all at once. So do not wait until it has run dry, and do not throw the chain first, it does not hold for long. Practise on the straw men. Not in my kitchen.',
+      complete: 'There! Did you smell that? That is a thing done in the right order. My great-aunt used to say that anybody can follow a recipe, but it takes a cook to know when. Sit. You have earned the end piece.' },
+    { name: 'Hold Out Your Cup', lends: 'red_cup', label: 'Fill The Red Cup from heavy attacks', count: 2,
+      offer: 'We had a guest here who liked to throw things. Plates, chairs. So one evening Marta stood in front of him with an empty jug. He threw, and she caught it, whatever it was, and it was soup. I do not know how. She put it in front of him and he ate it, and he cried. When they give you something big, dear, do not duck. Have a cup ready.',
+      summary: 'Hold out The Red Cup just before a heavy attack lands, the kind that marks the ground in red. Skeletons, bandits, archers, champions and bosses have one. Wolves do not.',
+      progress: 'When the red on the ground is almost full. And then do not stand there admiring it, it goes cold. Drink it, or throw it back with your next bolt.',
+      complete: 'And what did you do with it? No, do not tell me. I only ask that you *asked* yourself. That is the difference between us and the family. They never once wondered whether somebody else was thirstier.' },
+    { name: 'The Other Side of the Counter', lends: 'even_trade', label: 'Make An Even Trade while much nearer death than your enemy', count: 2,
+      offer: 'I do not like this one. I will teach it to you because you would find it yourself, and hurt yourself, and bleed on my floor. You can sell your wounds. But nobody buys a scratch. You have to be a good deal worse off than they are, and then you have to put your hand out, and smile, when everything in you wants to run away. Eat something first. Then go and get hurt.',
+      summary: 'Use An Even Trade while your share of health is at least 40 percent lower than your enemy\'s.',
+      progress: 'If you are the healthy one, then you are the one who pays. Blood Pact will bring you down when they are too slow about it. The straw men are always in perfect health, they are very good to practise on.',
+      complete: 'You are as white as a tablecloth. Did it work? Of course it worked. Marta did it once, one time only, for a child, and she never told us what she had paid. Now you know it, and I would like you to promise me that you will hate doing it. Good. Eat.' },
+  ]),
+  ...lessons('w', 'warden', [
+    { name: 'The Last Stitch', lends: 'closing_hedge', label: 'Use The Closing Hedge with two or three omens', count: 2,
+      offer: 'When you mend a hedge, you do not pull the thread tight until all the stitches are in. Otherwise it only tears. Mother was very strict about that. One stitch for the feet. One is the friend who came with you. And one is, oh dear, that somebody has just hurt you, because then it wants to close, it will hardly wait for you to ask. When you have two of them, pull.',
+      summary: 'Use The Closing Hedge on an enemy with two omens or more: rooted by Thornbind, with your wolf beside it, or within 3 seconds of being struck.',
+      progress: 'Call your friend first, for he has some way to walk. Then the thorns. Then pull, before they let go. The straw men outside the gate cannot be rooted, they have no feet, so there you will need the other two.',
+      complete: 'It shut on all of them! I heard it from here, like a coat being buttoned. And your friend is not tired at all, look at him. They stay longer when something has been finished properly. So do I.' },
+    { name: 'Not a Fence', lends: 'standing_stone', label: 'Take heavy attacks with Standing Stone', count: 2,
+      offer: 'I used to be so afraid of being in the way. Mother laughed. She said that being in the way is the whole of the work. A fence falls down, because it argues. A stone does not argue. It lets the push go through, down, where there is such a lot of room for it. And then, she said, you wait politely, and the ground gives it back.',
+      summary: 'Use Standing Stone just before a heavy attack lands, the kind that marks the ground in red. Skeletons, bandits, archers, champions and bosses have one. Wolves do not.',
+      progress: 'It is over in less than a second, so do not begin until the red on the ground is nearly full. And let the others come close first, if you can bear it. It comes up under all of them.',
+      complete: 'You did not even lean. They have roots round their ankles now, all of them, and you know what comes after that. You see? One thing holds the next. It is only sewing.' },
+    { name: 'As Long As You Can', lends: 'hold_ground', label: 'Hold This Ground for three rings or more, and strike with them', count: 2,
+      offer: 'This is what they did, I think. Not the fighting. This. You put something in the ground and you stand beside it, and you do not go away. Every moment that you stay, it is worth a little more. And everything will try to make you move. It will not even be angry. It will only be so much easier to step aside. ...I always stepped aside. I should so like to see somebody not do it.',
+      summary: 'Drive in your spear, stay beside it until it has three rings or more, and let them go with an enemy close by.',
+      progress: 'Six seconds, for three. Ten, for all five. If the ground turns red under you, then do not walk. You have a stone for that, and thorns, and somebody with teeth.',
+      complete: 'I counted. I was holding on to the gate, and I counted every ring. That is everything that Mother left me, and it is yours, and it was never a spell at all. It is only that you did not go. Would you like some tea? I have been told that one may sit down afterwards.' },
+  ]),
+  ...lessons('s', 'soulbinder', [
+    { name: 'Do Your Reading', lends: 'true_name', label: 'Use True Name with two or three omens', count: 2,
+      offer: 'You are shouting at them, dear. All those lances. Would you come, if somebody shouted at you like that? A name has to be prepared. Let two come forward who knew the person. Make it stand still for a moment. And keep some breath back for yourself, five good breaths, because you will want to say it properly. The young always spend everything on the introduction.',
+      summary: 'Use True Name on an enemy with two omens or more: slowed by Soul Chains, two of your dead beside it, or with 5 Soul Fragments or more in hand.',
+      progress: 'Call your friends early, since they cost a good deal and you have time to earn it back. Then the chains. Count what you have left. The straw men by the gate have no names, but they are too polite to say so.',
+      complete: 'And it got up and stood beside you. Of course it did. Do you know how long that poor thing had been waiting for somebody to say it? I shall write it down. How do you spell... never mind. I shall ask it myself.' },
+    { name: 'A Volunteer', lends: 'stand_in', label: 'Let someone Stand In for you at heavy attacks', count: 2,
+      offer: 'I have a small question about pride. When something dreadful is about to land on you, and there is a gentleman beside you who has been dead for two hundred years and has nothing on that afternoon, do you ask him? No. You all think that it would be a bother. It is not a bother! He was a gatekeeper! Ask him.',
+      summary: 'Use Stand In just before a heavy attack lands, the kind that marks the ground in red. Skeletons, bandits, archers, champions and bosses have one. Wolves do not.',
+      progress: 'Ask at the last moment, or he will have wandered off again. It works if nobody is there, for they will find somebody. But it means more from a friend, and the more of them have come, the harder it comes back.',
+      complete: 'He is telling everyone. He has not had such a good day since the gate. And you have two fragments that you did not have before. That is what a favour is, you see. Both sides think that they got the better of it.' },
+    { name: 'Evensong', lends: 'quiet_field', label: 'Close The Quiet Field round two enemies, or one in a small one', count: 2,
+      offer: 'Every evening I walk round my field. I used to think that I did it because I was tidy. But one evening I had the gout, and I only went round half, and in the night nobody slept, not on either side of the grass. It is the going *round* that does it. Three candles will do. Put them where the trouble is going to be. And then close the shape, and say good evening.',
+      summary: 'Set three candles so that two enemies or more stand between them, or one within a shape no more than 20 metres round.',
+      progress: 'They will be walking after you, so do not go round them. Let them walk into the middle while you see to the corners. Four metres apart at the least, and the smaller it is, the better it holds.',
+      complete: 'Did you hear it go quiet? Forty years I have been doing that, with a bad hip, and I never once thought to put a wolf in it. That was the last thing on my list, dear. I have crossed it out. I must say that it is a very odd feeling. Sit with me for a moment.' },
   ]),
 ]) as Record<LessonId, QuestDef>;

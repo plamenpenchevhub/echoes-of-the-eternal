@@ -4,8 +4,8 @@ import { angleDiff, dist2 } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, hasTalent, targetProblem } from './combat';
-import { castDeep, inscribe } from './deep';
-import { abandoned, biteBack, errands, feastK, heat, kindle, lingers, lodge, nail, oneGround, sicken, smoulder, spellFree, spellSpent, swallow } from './finds';
+import { castDeep, halfway, inscribe } from './deep';
+import { abandoned, biteBack, errands, feastK, heat, kindle, lingers, lodge, nail, oneGround, sicken, takeRoot, smoulder, spellFree, spellSpent, swallow } from './finds';
 import { begin, healOver, on, shield, socketed } from './path';
 import { castCraft } from './craft';
 import { resourceOf } from '../data/resources';
@@ -20,9 +20,9 @@ export const GCD = 0.5;
 /** True when a rune changes the look of an ability's ground so much that its own effect no longer fits. */
 export function reshaped(id: AbilityId, rune: RuneId | null) { const r = rune ? RUNES[rune] : null; return !!r && (!!r.form && !['throw', 'leap', 'hook', 'ride'].includes(r.form.f) || (!!r.set?.school && r.set.school !== ABILITIES[id].school)); }
 /** The second press of a spell that is pressed twice was paid for with the first. */
-const costOf = (sim: GameSim, p: Player, a: Tuned) => (p.deep.post?.id === a.id ? 0 : devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : spellFree(sim, p) ? 0 : a.mana);
+const costOf = (sim: GameSim, p: Player, a: Tuned) => (halfway(p, a.id) ? 0 : devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : spellFree(sim, p) ? 0 : a.mana);
 /** Takes the price of a spell: mana, or health for those who pay that way. It never kills. */
-export function pay(sim: GameSim, p: Player, a: Tuned, cost: number) { p.save.mp -= cost; if (a.blood && !spellFree(sim, p) && p.deep.post?.id !== a.id && !(devotion(p.save, 'hecate') && p.casts % 3 === 2)) p.save.hp = Math.max(1, p.save.hp - a.blood); }
+export function pay(sim: GameSim, p: Player, a: Tuned, cost: number) { p.save.mp -= cost; if (a.blood && !spellFree(sim, p) && !halfway(p, a.id) && !(devotion(p.save, 'hecate') && p.casts % 3 === 2)) p.save.hp = Math.max(1, p.save.hp - a.blood); }
 
 /** Player asks to use an ability. Checks everything, then casts or starts the cast bar. */
 export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: number | null) {
@@ -253,7 +253,7 @@ export function stepGrounds(sim: GameSim) {
       const drop = () => { p.traps = p.traps.filter((o) => o !== trap); sim.emit({ e: 'zoneEnd', id: trap.zone }); }; if (t > trap.until) { drop(); continue; }
       if (t < trap.armedAt || ![...enemiesWithin(sim, trap.x, trap.y, trap.z, 1.5)].some((e) => e.type !== 'dummy')) continue; drop();
       const a = tune(p.save, trap.id); sim.emit({ e: 'impact', x: trap.x, z: trap.z, r: trap.r, school: a.school });
-      for (const e of [...enemiesWithin(sim, trap.x, trap.y, trap.z, trap.r)]) { strike(sim, p, e, a); if (trap.id === 'bramble_snare') root(sim, p, e, a.duration); if (trap.id === 'thornbind') root(sim, p, e, a.power); }
+      for (const e of [...enemiesWithin(sim, trap.x, trap.y, trap.z, trap.r)]) { strike(sim, p, e, a); if (trap.id === 'bramble_snare') root(sim, p, e, a.duration); if (trap.id === 'thornbind' && !takeRoot(sim, p, e)) root(sim, p, e, a.power); }
     }
   }
   const due = sim.blasts.filter((b) => b.at <= t); if (!due.length) return; sim.blasts = sim.blasts.filter((b) => b.at > t);

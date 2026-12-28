@@ -26,7 +26,7 @@ export class Zones {
   start(e: Ev<'zone'>) {
     const { fx } = this, color = SCHOOL_COLOR[e.school], c = new THREE.Color(color), feet = e.follow ? fx.locate(e.source, 0) : null, y = feet?.y ?? heightAt(e.x, e.z); let x = e.x, z = e.z;
     if (e.look === 'mark') { fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 0); return; }
-    if (e.look === 'lantern' || e.look === 'stake') { this.post(e, y); return; }
+    if (e.look === 'lantern' || e.look === 'stake' || e.look === 'shadow' || e.look === 'spear' || e.look === 'candle') { this.post(e, y); return; }
     const wall = e.shape === 'wall', ax = Math.sin(e.yaw + Math.PI / 2), az = Math.cos(e.yaw + Math.PI / 2);
     const decal = wall ? fx.decal('line', x - ax * e.r, z - az * e.r, e.r * 2, e.yaw + Math.PI / 2, 1.2, y, color, e.time, 0) : fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 1);
     const end = decal.end; decal.end = () => { end(); /* A spell that lasts longer than planned is drawn again under the same number. */ if (this.live.get(e.id) === decal) this.live.delete(e.id); }; this.live.set(e.id, decal); if (wall && e.school === 'nature') this.hedge(x, z, ax, az, e.r, e.time); if (wall && e.school === 'fire') this.flames(x, z, ax, az, e.r, e.time);
@@ -71,13 +71,16 @@ export class Zones {
     this.fx.add(life, (k, dt) => { t += dt; const p = this.fx.locate(id, 0.7); im.visible = !!p; if (!p) return; for (let i = 0; i < 14; i++) { const a = t * (2.4 + (i % 4) * 0.5) + i * 1.7, r = 0.8 + (i % 5) * 0.35 + (k < 0.08 ? (0.08 - k) * 60 : 0); o.position.set(p.x + Math.sin(a) * r, p.y + 0.3 + Math.sin(t * 3 + i) * 0.6, p.z + Math.cos(a) * r); o.rotation.set(Math.sin(t * 5 + i) * 0.4, a + Math.PI / 2, Math.sin(t * 16 + i) * 0.7); o.scale.setScalar(Math.min(1, (1 - k) * 12)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } im.instanceMatrix.needsUpdate = true; }, () => { this.fx.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
   }
   dash(e: Ev<'dash'>) { const n = 26, y0 = heightAt(e.fx, e.fz); for (let i = 0; i < n; i++) { const u = i / n; this.fx.particles.emit(e.fx + (e.x - e.fx) * u, y0 + (e.y - y0) * u + 0.5 + hash(), e.fz + (e.z - e.fz) * u, 0, 0.5, 0, 0.9, 0.85, 0.75, 0.55, 0.3 + u * 0.35); } this.fx.shockwave(e.x, e.y, e.z, 2.4, '#ffe9c0', 0.35); }
-  /** A lantern or a stake, waiting for the second half of the spell. */
+  /** A lantern, a stake, a shadow, a spear or a candle, waiting for the second half of the spell. */
   private post(e: Ev<'zone'>, y: number) {
-    const lamp = e.look === 'lantern', color = SCHOOL_COLOR[e.school], c = new THREE.Color(color), b = new GeoBuilder();
-    if (lamp) { b.cyl(0.05, 0.07, 1.5, '#4a3a2a', [0, 0.75, 0]); b.box(0.36, 0.06, 0.36, '#3a2c20', [0, 1.45, 0]); b.ball(0.19, '#ffe08a', [0, 1.68, 0], [1, 1.25, 1], { glow: 2 }, 0); b.cone(0.27, 0.2, '#3a2c20', [0, 2, 0]); }
+    const lamp = e.look === 'lantern' || e.look === 'candle', top = e.look === 'candle' ? 0.95 : e.look === 'shadow' ? 1 : 1.7, color = SCHOOL_COLOR[e.school], c = new THREE.Color(color), b = new GeoBuilder();
+    if (e.look === 'candle') { b.cyl(0.16, 0.2, 0.08, '#4a4438', [0, 0.04, 0]); b.cyl(0.08, 0.1, 0.72, '#f0ead6', [0, 0.42, 0]); b.ball(0.09, '#a8ffe8', [0, 0.92, 0], [0.8, 1.9, 0.8], { glow: 2.2 }, 0); }
+    else if (e.look === 'shadow') { const d = '#171026'; b.ball(0.17, d, [0, 1.62, 0], [1, 1.15, 1], { glow: 0.1 }, 1); b.cone(0.36, 1.5, d, [0, 0.76, 0], undefined, { glow: 0.1 }, 9); for (const s of [-1, 1]) { b.cyl(0.05, 0.04, 0.6, d, [s * 0.3, 1.05, 0.1], [0.3, 0, s * 0.35]); b.ball(0.028, '#5fe8d0', [s * 0.065, 1.65, 0.15], [1, 1, 1], { glow: 2.4 }, 0); } }
+    else if (e.look === 'spear') { b.cyl(0.035, 0.035, 1.9, '#7a5a34', [0, 0.95, 0], [0.08, 0, 0.05]); b.cone(0.09, 0.42, '#e8f6c8', [0.1, 2.08, 0.15], [0.08, 0, 0.05], { glow: 0.7 }, 4); b.ball(0.12, '#8ee06a', [0.08, 1.75, 0.12], [1, 0.5, 1], { glow: 0.5 }, 0); for (let i = 0; i < 7; i++) b.cone(0.05, 0.34, '#5c7c3a', [Math.sin(i * 0.9) * 0.22, 0.1, Math.cos(i * 0.9) * 0.22], [Math.cos(i * 0.9) * 0.7, 0, -Math.sin(i * 0.9) * 0.7]); }
+    else if (lamp) { b.cyl(0.05, 0.07, 1.5, '#4a3a2a', [0, 0.75, 0]); b.box(0.36, 0.06, 0.36, '#3a2c20', [0, 1.45, 0]); b.ball(0.19, '#ffe08a', [0, 1.68, 0], [1, 1.25, 1], { glow: 2 }, 0); b.cone(0.27, 0.2, '#3a2c20', [0, 2, 0]); }
     else { b.cyl(0.05, 0.09, 1.3, '#6b4a30', [0, 0.6, 0], [0.12, 0, 0.08]); for (let i = 0; i < 6; i++) b.cone(0.05, 0.3, '#5c7c3a', [Math.sin(i * 2) * 0.12, 0.3 + i * 0.16, Math.cos(i * 2) * 0.12], [Math.cos(i * 2) * 1.2, 0, -Math.sin(i * 2) * 1.2]); b.ball(0.1, '#ff6a7a', [0, 1.3, 0], [1, 1, 1], { glow: 0.8 }, 0); }
-    const g = b.build(), m = new THREE.Mesh(g, worldMaterial); m.position.set(e.x, y, e.z); this.fx.group.add(m); this.fx.shockwave(e.x, y, e.z, 1.6, color, 0.4);
-    const t = this.fx.add(e.time, (k, dt) => { m.scale.setScalar(Math.min(1, (k * e.time) / 0.2)); if (lamp && hash() < 24 * dt * this.fx.particles.density) this.fx.particles.emit(e.x + (hash() - 0.5) * 0.5, y + 1.7, e.z + (hash() - 0.5) * 0.5, 0, 0.9, 0, c.r, c.g, c.b, 0.2, 0.9); }, () => { this.fx.group.remove(m); g.dispose(); if (this.live.get(e.id) === t) this.live.delete(e.id); }); this.live.set(e.id, t);
+    const g = b.build(), m = new THREE.Mesh(g, worldMaterial); m.position.set(e.x, y, e.z); if (e.look === 'shadow') m.rotation.y = hash() * TAU; this.fx.group.add(m); this.fx.shockwave(e.x, y, e.z, 1.6, color, 0.4);
+    const t = this.fx.add(e.time, (k, dt) => { m.scale.setScalar(Math.min(1, (k * e.time) / 0.2)); if ((lamp || e.look === 'shadow') && hash() < (lamp ? 24 : 40) * dt * this.fx.particles.density) this.fx.particles.emit(e.x + (hash() - 0.5) * 0.5, y + top * (lamp ? 1 : hash() * 1.6), e.z + (hash() - 0.5) * 0.5, 0, 0.9, 0, c.r, c.g, c.b, 0.2, 0.9); }, () => { this.fx.group.remove(m); g.dispose(); if (this.live.get(e.id) === t) this.live.delete(e.id); }); this.live.set(e.id, t);
   }
   /** What a deep spell looks like as it is cast. How it went is shown by its outcome. */
   deepCast(e: Ev<'ability'>, a: AbilityDef) {
@@ -86,6 +89,11 @@ export class Zones {
     if (e.id === 'verdict' && t) { fx.column(e.target!, '#ffd76a', '#ffffff', 0.7); this.scales(t); }
     else if (e.id === 'final_sentence' && t) { fx.column(e.target!, '#c08bff', '#8fe3ff', 0.6); fx.decal('circle', t.x, t.z, 2.4, 0, 0, fx.locate(e.target!, 0)?.y ?? t.y, color, 0.8, 1); }
     else if (e.id === 'red_reckoning' && t) { for (const [s, tilt] of [[1.7, 0.9], [1.7, -0.9]]) fx.slash(t, Math.atan2(t.x - p.x, t.z - p.z), '#ff3a4a', s, tilt); fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 30, color: '#ff3a4a', color2: '#7a1020', speed: 6, size: 0.26, life: 0.55, gravity: 10 }); }
+    else if (e.id === 'quiet_work' && t) { fx.slash(t, Math.atan2(t.x - p.x, t.z - p.z), '#5fe8d0', 1.9, 0.15); fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 26, color: '#a48ae8', color2: '#0c0818', speed: 4, size: 0.3, life: 0.6 }); }
+    else if (e.id === 'boiling_point' && t) { const y = fx.locate(e.target!, 0)?.y ?? t.y; fx.decal('circle', t.x, t.z, 2, 0, 0, y, '#ff4a3a', 0.7, 1); fx.particles.burst({ x: t.x, y: y + 0.3, z: t.z, n: 70, color: '#ff4a4a', color2: '#ffd0c0', speed: 3, up: 7, size: 0.34, life: 0.8, gravity: 6 }); }
+    else if (e.id === 'even_trade' && t) { for (const v of [p, t]) fx.shockwave(v.x, v.y, v.z, 2.2, '#ff3a4e', 0.45); fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 40, color: '#ff3a4e', color2: '#ffffff', speed: 6, size: 0.26, life: 0.5 }); }
+    else if (e.id === 'closing_hedge' && t) { const yaw = Math.atan2(t.x - p.x, t.z - p.z); for (const s of [0.8, -0.8]) fx.slash(t, yaw, '#b8f07a', 1.8, s); fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 44, color: '#8ee06a', color2: '#5a4a2a', speed: 6, size: 0.3, life: 0.6, gravity: 12 }); }
+    else if (e.id === 'true_name' && t) { fx.column(e.target!, '#7dffe0', '#ffffff', 0.8); fx.decal('circle', t.x, t.z, 2.2, 0, 0, fx.locate(e.target!, 0)?.y ?? t.y, color, 0.9, 1); }
     else if (e.id === 'falling_star') fx.column(e.source, '#ff7a2e', '#ffe0a0', 0.5);
   }
   /** Two bright bars that tilt and settle over a judged enemy. */

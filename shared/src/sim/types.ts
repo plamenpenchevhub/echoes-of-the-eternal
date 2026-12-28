@@ -142,6 +142,8 @@ export interface SelfState {
 export interface Boon { id: string; name: string; text: string; color: string; n?: number }
 
 /* ---------- Events ---------- */
+/** What a deep spell leaves standing until its second half. */
+export type PostLook = 'lantern' | 'stake' | 'shadow' | 'spear' | 'candle';
 export type BoltKind = 'arcane_bolt' | 'fireball' | 'wand' | 'shot' | 'swift_shot' | 'venom_arrow' | 'hammer' | 'axe' | 'skull' | 'torch' | 'bone' | 'dagger' | 'spear' | 'sanguine_bolt' | 'soul_lance';
 export type SimEvent =
   | { e: 'damage'; target: string | number; source: string | number; amount: number; crit: boolean; school: School; absorbed: number }
@@ -160,7 +162,7 @@ export type SimEvent =
   | { e: 'power'; source: string; id: PowerId; target: number | null; x: number; z: number }
   | { e: 'projectile'; kind: BoltKind | 'arrow'; source: string | number; target: number | null; from: [number, number, number]; to: [number, number, number]; time: number; school?: School }
   /** Ground that a player has made dangerous. `follow` keeps it on its owner. */
-  | { e: 'zone'; id: number; source: string; follow: boolean; shape: 'circle' | 'wall'; x: number; z: number; r: number; yaw: number; time: number; school: School; look: 'field' | 'cloud' | 'trap' | 'mark' | 'lantern' | 'stake' }
+  | { e: 'zone'; id: number; source: string; follow: boolean; shape: 'circle' | 'wall'; x: number; z: number; r: number; yaw: number; time: number; school: School; look: 'field' | 'cloud' | 'trap' | 'mark' | PostLook }
   | { e: 'zoneEnd'; id: number }
   /** Lightning, chains and ricochets between two points. */
   | { e: 'arc'; from: [number, number, number]; to: [number, number, number]; school: School }
@@ -246,7 +248,7 @@ export interface Ground {
   /** Kept burning past its time, and how much hotter it has become. */ kept?: true; heat?: number;
 }
 /** Fights for its owner until its time is up. Enemies pay it no attention. */
-export interface Ally extends AllySnap { ability: AbilityId; school: School; /** Where in the ring around its owner it belongs. */ turn: number; amount: number; every: number; next: number; until: number }
+export interface Ally extends AllySnap { ability: AbilityId; school: School; /** Where in the ring around its owner it belongs. */ turn: number; amount: number; every: number; next: number; until: number; /** When it next has to be fed. */ meal?: number }
 export interface Trap { id: AbilityId; zone: number; x: number; y: number; z: number; r: number; armedAt: number; until: number }
 /** An area that erupts once, after a delay. */
 export interface Blast { owner: string; id: AbilityId | PowerId; x: number; y: number; z: number; r: number; at: number; amount: number; school: School; stun: number; hit?: HitExtra }
@@ -293,6 +295,14 @@ export interface FindState {
   bold: { id: AbilityId; cast: number } | null;
   /** When borrowed time runs out, or 0. */
   brink: number;
+  /** What a wager cost, until it is won back. */
+  staked: number;
+  /** Chains that hold while their owner stands in one place. */
+  leash: { x: number; z: number; ids: number[]; since: number } | null;
+  /** Thorns that remember what was done to an enemy. */
+  thorns: { enemy: number; sum: number; until: number }[];
+  /** What a ward has taken so far. */
+  taken: number;
 }
 /** What a player's deep spells have left in the world. */
 export interface DeepState {
@@ -305,6 +315,14 @@ export interface DeepState {
   stars: { x: number; y: number; z: number; at: number }[];
   lines: { zone: number; x: number; y: number; z: number; tx: number; tz: number; until: number; caught: Set<number>; /** Enemies that stood on it when it was tied. */ under: Set<number> }[];
   bond: { ids: number[]; until: number } | null;
+  /** A heavy attack, kept in a cup until it is drunk or thrown. */
+  cup: { heal: number; harm: number; until: number } | null;
+  /** Rings that have grown around a planted spear, and when the next one comes. */
+  rings: { n: number; next: number } | null;
+  /** Candles of a field that is not closed yet. */
+  candles: { zone: number; x: number; y: number; z: number; until: number }[];
+  /** When something last hurt the player. */
+  hurtAt: number;
 }
 /** An attack that is winding up. It lands on whoever stands in the shape when the time runs out. */
 export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; /** Half the angle of a cone, or half the width of a line. */ arc: number; /** Hollow middle of a ring. */ inner?: number; /** Lands even when its source has died. */ grim?: true; at: number; damage: number; school: School; visible: boolean }

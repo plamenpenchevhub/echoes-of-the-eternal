@@ -61,6 +61,9 @@ Range is in metres, times in seconds. "Self" spells need no target. Gains are wr
 | Umbral Daggers | 2 | 1 | 30 | 6 | instant | 18 | 8 + 0.55 x + 50% weapon with each | - |
 | Crippling Cut | 3 | 2 | 25 | 9 | instant | 3.6 | 9 + 0.55 x + 60% weapon, plus 13 + 0.85 x | 6 |
 | Veil of Shadows | 4 | 3 | 25 | 20 | instant | self | - | 2.5 |
+| Quiet Work | T | 4 | 30 | 14 | instant | 4 | 32 + 1.9 x + 120% weapon | - |
+| The Other Side | H | 5 | 20 | 13 | instant | self | 16 + 0.9 x + 60% weapon | 1.6 |
+| Two Places at Once | N | 6 | 30 | 20 | instant | self / 4 | 30 + 1.8 x + 100% weapon | 12 |
 | Death's Embrace | Y | 5 | 40 | 70 | instant | 18 | 78 + 4.4 x + 200% weapon | - |
 
 ### Bloodweaver (Blood Essence)
@@ -71,6 +74,9 @@ Range is in metres, times in seconds. "Self" spells need no target. Gains are wr
 | Siphon Life | 2 | 1 | 26 | 8 | instant | 24 | 6 + 0.4 x + 40% weapon, plus 18 + 1.25 x | 6 |
 | Crimson Chains | 3 | 2 | 30 | 14 | instant | 26 / 8 | 11 + 0.65 x + 40% weapon | 2.5 |
 | Blood Pact | 4 | 3 | +45 | 16 | instant | self | - | 8 |
+| Boiling Point | T | 4 | 34 | 15 | instant | 24 | 30 + 1.75 x + 80% weapon | - |
+| The Red Cup | H | 5 | 14 | 14 | instant | self | 16 + 0.95 x + 40% weapon | 8 |
+| An Even Trade | N | 6 | 36 | 22 | instant | 20 | 30 + 1.7 x + 60% weapon | - |
 | Crimson Dominion | Y | 5 | 50 | 75 | instant | self / 8 | 9 + 0.52 x + 20% weapon each time | 8 |
 
 ### Warden (Spirit)
@@ -81,6 +87,9 @@ Range is in metres, times in seconds. "Self" spells need no target. Gains are wr
 | Thornbind | 2 | 1 | 30 | 12 | instant | self / 5.5 | 7 + 0.4 x, plus 12 + 0.75 x | 6 |
 | Nature's Embrace | 3 | 2 | 35 | 15 | instant | self / 12 | 36 + 1.75 x (heals) | 8 |
 | Spirit Companion | 4 | 3 | 40 | 28 | instant | self | 6 + 0.42 x + 30% weapon with each bite | 20 |
+| The Closing Hedge | T | 4 | 32 | 15 | instant | 5 / 3 | 30 + 1.75 x + 100% weapon | - |
+| Standing Stone | H | 5 | 14 | 14 | instant | self / 7 | 15 + 0.85 x + 50% weapon | 2.5 |
+| Hold This Ground | N | 6 | 30 | 24 | instant | self / 4 to 9 | 26 + 1.5 x + 80% weapon | 14 |
 | Wrath of the Ancients | Y | 5 | 50 | 75 | instant | self / 6 | 14 + 0.8 x + 40% weapon each time | 12 |
 
 ### Soulbinder (Soul Fragments)
@@ -91,6 +100,9 @@ Range is in metres, times in seconds. "Self" spells need no target. Gains are wr
 | Wraithcall | 2 | 1 | 2 | 6 | instant | self | 5 + 0.33 x + 30% weapon with each touch | 15 |
 | Spirit Ward | 3 | 2 | 2 | 18 | instant | self / 12 | 28 + 1.75 x (absorbs) | 10 |
 | Soul Chains | 4 | 3 | 3 | 14 | instant | 26 / 9 | 8 + 0.45 x + 40% weapon, plus 15 + 1 x | 6 |
+| True Name | T | 4 | 1 | 15 | instant | 24 | 32 + 1.85 x + 90% weapon | 15 |
+| Stand In | H | 5 | 1 | 13 | instant | self | 16 + 0.9 x + 50% weapon | - |
+| The Quiet Field | N | 6 | 3 | 24 | instant | self / 16 | 32 + 1.9 x + 80% weapon | 3 |
 | Army of the Forgotten | Y | 5 | 5 | 75 | 0.6 | self | 6 + 0.33 x + 30% weapon with each touch | 12 |
 
 ### Ranger (Mana)
@@ -142,20 +154,28 @@ They cost nothing. An amount scales with the character's own power.
 
 ## Measured (28 December 2026)
 
-**Whole story, played by a test program.** Three runs for each class, with changing races, from the first quest to level 10. The program plays simply and does not use deep spells, so read this as a floor.
+**Whole story, played by a test program.** Changing races, from the first quest to the end of the third chapter, with every part of the class story. The program plays simply and does not use deep spells, so read this as a floor.
 
-| Class | Game time, seconds | Deaths in three runs |
+| Class | Game time, seconds | Deaths |
 | --- | --- | --- |
-| Templar | 1071 to 1086 | 0 |
-| Arcanist | 964 to 979 | 0 |
-| Nightblade | 970 to 993 | 0 |
-| Bloodweaver | 977 to 995 | 0 |
-| Warden | 1039 to 1061 | 0 |
-| Soulbinder | 1053 to 1070 | 0 |
-| Ranger | 1042 to 1065 | 0 |
-| Reaver | 976 to 1089 | 2 |
+| Templar | 1035 to 1038 | 0 |
+| Arcanist | 925 to 930 | 0 |
+| Nightblade | 1064 to 1087 | 0 |
+| Bloodweaver | 1020 to 1031 | 0 |
+| Warden | 1106 to 1124 | 0 |
+| Soulbinder | 1164 to 1171 | 0 |
+| Ranger | 1012 to 1039 | 0 |
+| Reaver | 949 to 962 | 0 |
 
-The slowest run took 13% longer than the fastest.
+The four newer classes take longer because their stories now end in a duel and have more to walk to.
+
+**Omen spells, planned against mashed.** Damage with all three omens divided by damage with none, in a test fight:
+
+| Templar | Arcanist | Nightblade | Bloodweaver | Warden | Soulbinder | Ranger | Reaver |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 12.6 | 14.6 | 25.7 | 29.4 | 21.9 | 13.3 | 18.5 | 16.1 |
+
+**The four duels**, at level 9, with a test player who uses no deep spells and no potions. A player who walks out of every marked attack wins in 36 to 43 seconds and loses between 42% and 110% of their health on the way, counting what they heal back. A player who stands still dies in 15 to 35 seconds. The Bloodweaver is the exception: standing still, they outlast the Steward by healing.
 
 **Damage each second on a training dummy**, over 90 seconds, in suitable gear, against one target that does not hit back:
 
@@ -187,5 +207,6 @@ Each race is worth a few percent, and in a different situation, so none is the r
 ## Watch list (Proposed)
 
 - Soulbinder has the highest damage on one target at level 8. Its ultimate was already trimmed. Look at Wraithcall next.
+- A Bloodweaver can win their duel without dodging. No real player has fought any of the four duels yet.
 - Nightblade has not been measured with a skilled player who dodges on purpose.
 - Group play with Warden and Soulbinder healing has not been measured.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALTAR, CALLING_LETTER, canUse, kinQuest, RACE_IDS, taughtBy, ULTIMATES, CHESTS, CHAMPIONS, CLASS_ABILITIES, CLASSES, CRATES, createCharacter, dist2, GameSim, heightAt, ITEMS, knows, lineBlocked, NPC_BY_ID, QUESTS, resolveCircle, sanitizeSave, SEAL, SPOTS, SPOT_IDS, type SpotId, talentsFor, TALENT_TIERS, WARDS, type ClassId, type Enemy, type EnemyType, type QuestId, type RaceId, type SimEvent } from '../shared/src/index';
+import { ALTAR, CALLING_LETTER, canUse, kinQuest, RACE_IDS, taughtBy, ULTIMATES, CHESTS, CHAMPIONS, CLASS_ABILITIES, CLASSES, CRATES, createCharacter, dist2, DUELS, GameSim, heightAt, ITEMS, knows, lineBlocked, NPC_BY_ID, QUESTS, resolveCircle, sanitizeSave, SEAL, SPOTS, SPOT_IDS, type SpotId, talentsFor, TALENT_TIERS, WARDS, type ClassId, type Enemy, type EnemyType, type QuestId, type RaceId, type SimEvent } from '../shared/src/index';
 
 /** Plays the whole storyline through the same commands a browser client sends. */
 class Bot {
@@ -114,7 +114,7 @@ for (const [i, cls] of (Object.keys(CLASSES) as ClassId[]).entries()) for (const
     for (let i = 0; i < 80; i++) { b.sim.handle(b.id, { c: 'ability', id: CLASS_ABILITIES[cls][0].id, target: dummy.id }); b.tick(); }
     b.route([4, 36]); b.talk('maren'); b.turnin('q1'); b.accept('q2'); mark('q1');
     // The class story runs beside the main one. Ysolde's chapel and the gate need a way round the statue.
-    const letter = CALLING_LETTER[cls], five = `${letter}5` in QUESTS, step = (n: number) => `${letter}${n}` as QuestId, teacher = QUESTS[step(1)].giver;
+    const letter = CALLING_LETTER[cls], five = 'tarv'.includes(letter), step = (n: number) => `${letter}${n}` as QuestId, teacher = QUESTS[step(1)].giver;
     const ways: Record<string, [number, number][]> = { ysolde: [[6, 38], [8, 52], [-7, 66]], maren: [[6, 40]], guard1: [[0, 30], [0, 16]], hakon: [[6, 38], [13, 45]], anwen: [[5, 40], [9, 41]], milo: [[4, 40], [-6, 42]], dobrava: [[4, 40], [-9, 44]] }, toTeacher = () => b.route(...ways[teacher]), fromTeacher = () => b.route(...[...ways[teacher]].reverse(), [5, 38]);
     const spots = (n: number) => { const o = QUESTS[step(n)].objectives.find((v) => v.type === 'find'); return o?.type === 'find' ? o.spots : []; };
     const learn = (n: number) => { toTeacher(); b.accept(step(n)); fromTeacher(); }, finish = (n: number) => { toTeacher(); b.turnin(step(n)); fromTeacher(); };
@@ -160,10 +160,26 @@ for (const [i, cls] of (Object.keys(CLASSES) as ClassId[]).entries()) for (const
       learn(3); const at: Record<string, [number, number][]> = { nightblade: [[5, -14], [-5, -38], [0, -56], [0, -104], [0, -122], [0, -127]], bloodweaver: [[5, -14], [-5, -38], [0, -56], [0, -76]], soulbinder: [[5, -14], [-5, -38], [0, -56], [0, -76]], warden: [[30, 0], [66, -4], [104, -4]] };
       trip(at[cls], () => { const o = QUESTS[step(3)].objectives[0]; if (o.type === 'kill') b.kill(o.enemy, o.count); b.route(at[cls][at[cls].length - 1]); b.find(...spots(3)); }); finish(3); mark('lesson3');
     }
-    // Chapter two
     const out: [number, number][] = [[6, 38], [0, 30], [0, 8], [0, 0]], home = [...out].reverse(), champion = (id: keyof typeof CHAMPIONS, type: EnemyType) => b.kill(type, 1, (e) => e.champion === id);
+    /** The fourth and fifth part of a younger story: something to look for, and somebody to face. */
+    const fourth = () => {
+      learn(4); b.practise(step(4)); b.route([6, 33]); const [one, two, three] = spots(4);
+      if (cls === 'nightblade') { trip([[30, 0]], () => b.find(one)); trip([[5, -14], [-5, -38], [12, -46]], () => b.find(two)); }
+      else if (cls === 'bloodweaver') { b.route([6, 38], [12, 43]); b.find(one); b.route([12, 45], [8, 52]); b.find(two); b.route([7, 66], [-4, 72]); b.find(three); b.route([-4, 72], [7, 64], [8, 52], [6, 40]); }
+      else if (cls === 'warden') trip([[30, 0]], () => { b.kill('wolf', 4); b.route([30, 0]); b.find(two); b.route([66, -4], [104, -4]); b.find(one); b.route([104, -4], [66, -4]); });
+      else trip([[5, -14], [-5, -38]], () => { b.find(one); b.route([-5, -50], [0, -56], [0, -76]); b.find(two); b.route([0, -76], [0, -98]); b.find(three); b.route([0, -98], [0, -56], [-5, -40]); });
+      finish(4); mark('lesson4');
+    }, fifth = () => {
+      learn(5); const [spot] = spots(5), o = QUESTS[step(5)].objectives.find((v) => v.type === 'champion'), way: Record<string, [number, number][]> = { nightblade: [[-22, 10]], bloodweaver: [[-22, 10]], warden: [[30, 0]], soulbinder: [[5, -14], [-5, -38], [12, -46]] }; assert.ok(o?.type === 'champion');
+      trip(way[cls], () => {
+        const alive = () => [...b.sim.enemies.values()].some((e) => e.champion === o.champion && e.state !== 'dead'); b.goto(SPOTS[spot].x, SPOTS[spot].z, 3); while (b.p.save.hp < b.p.stats.maxHp * 0.95) b.tick(); b.find(spot); assert.ok(alive(), 'somebody was waiting there');
+        for (let tries = 0; tries < 6 && b.p.save.quests[step(5)]!.status !== 'ready'; tries++) { if (!alive()) { b.route(...out, ...way[cls]); b.goto(SPOTS[spot].x, SPOTS[spot].z, 3); while (b.p.save.hp < b.p.stats.maxHp * 0.95) b.tick(); b.sim.handle(b.id, { c: 'interact', kind: 'spot', id: spot }); } b.kill(DUELS[spot]!.type, 1, (e) => e.champion === o.champion, () => !alive()); }
+        b.route(...way[cls]);
+      }); finish(5); mark('duel');
+    };
+    // Chapter two
     b.accept('q6'); b.route(...out, [30, 0], [66, -4], [110, -4]); champion('greymaw', 'wolf'); b.route([110, -4], [66, -4], [30, 0], [5, -14], [-5, -38], [0, -56], [28, -66], [40, -110]); champion('choirmaster', 'skeleton');
-    b.route([40, -110], [28, -66], [0, -56], [-5, -38], [-50, -40], [-100, -45]); champion('varrik', 'bandit'); b.route([-100, -45], [-50, -40], [-24, 5], ...home, [5, 38]); b.turnin('q6'); mark('q6');
+    b.route([40, -110], [28, -66], [0, -56], [-5, -38], [-50, -40], [-100, -45]); champion('varrik', 'bandit'); b.route([-100, -45], [-50, -40], [-24, 5], ...home, [5, 38]); b.turnin('q6'); mark('q6'); if (!five) fourth();
     b.route([6, 38], [8, 52], [-7, 66]); b.accept('q7'); b.route([-7, 66], [8, 52], ...out);
     const ward = (i: number) => {
       for (let tries = 0; tries < 4 && !b.p.save.wards.includes(i); tries++) {
@@ -176,7 +192,7 @@ for (const [i, cls] of (Object.keys(CLASSES) as ClassId[]).entries()) for (const
     };
     b.route([5, -14], [30, -20]); ward(1); b.route([30, -20], [5, -14], [0, 4], [-24, 10], [-52, 2]); ward(0); b.route([-52, 2], [-24, 10], ...home, [6, 38], [-8, 50], [-14, 50], [-44, 54], [-66, 66]); ward(2);
     b.route([-66, 66], [-44, 54], [-14, 50], [-8, 60], [-7, 70]); b.turnin('q7'); mark('q7');
-    b.route([-7, 66], [8, 52], [6, 42]); b.accept('m4'); trip([[5, -14]], () => { b.find('m4_ribbon', 'm4_page', 'm4_lantern'); b.route([53, -31], [28, -19]); }); b.turnin('m4'); b.accept('q8'); b.route(...out, [5, -14], [34, -20], [64, -34], [88, -46], [100, -56]);
+    b.route([-7, 66], [8, 52], [6, 42]); if (!five) fifth(); b.accept('m4'); trip([[5, -14]], () => { b.find('m4_ribbon', 'm4_page', 'm4_lantern'); b.route([53, -31], [28, -19]); }); b.turnin('m4'); b.accept('q8'); b.route(...out, [5, -14], [34, -20], [64, -34], [88, -46], [100, -56]);
     for (let tries = 0; tries < 5 && b.p.save.quests.q8?.status === 'active'; tries++) {
       b.goto(SEAL.x, SEAL.z, 3); while (b.p.save.hp < b.p.stats.maxHp * 0.95) b.tick();
       b.sim.handle(b.id, { c: 'interact', kind: 'seal', id: '0' }); b.kill('king', 1);

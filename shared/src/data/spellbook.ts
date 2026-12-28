@@ -220,6 +220,54 @@ export const SPELLBOOK: Record<AbilityId, SpellStory> = {
     'A name is a rope. You throw one end.',
     'You do not know their names, any of these poor furious things. It works all the same. Somebody knew them once.',
     'You are tied to EVERYONE WHO EVER SAID IT. It is the heaviest thing in the world, and it is the only thing that has ever pulled anyone out.'] },
+  quiet_work: { trueName: 'You Were Never Here', pages: [
+    'One cut. If it needs two, it was not quiet.',
+    'You spend most of it walking. Round the light, round the noise, round whichever way it is looking.',
+    'Milo says that Fen once robbed a man who was looking straight at her, and he thanked her for the company. YOU WERE NEVER HERE. You say it before you begin, and then you only have to make it true.'] },
+  other_side: { trueName: 'After You', pages: [
+    'There is a gap in front of every blow. It is exactly as wide as you are.',
+    'You step in on one side of it and out on the other, and in between there is a very quiet room. You do not look round.',
+    'It is a matter of manners, really. The blow wishes to be where you are, and so you say AFTER YOU, and let it go through first.'] },
+  two_places: { trueName: 'Neither Of Them', pages: [
+    'Take off your shadow and leave it standing. It knows what to do. It has watched you for years.',
+    'For a moment there are two of you, and each of them is quite sure about the other.',
+    'Whoever sewed up the world was in a hurry, and there are places where one side of the seam lies over the other. They ask which of the two is you. NEITHER OF THEM. That is why it works.'] },
+  boiling_point: { trueName: 'Take It Off The Fire', pages: [
+    'Everything has a heat at which it stops being polite.',
+    'A thread to draw it out, a chain to hold it still, and a little of your own to show that you mean it. Then you turn up the flame.',
+    'Marta wrote this one on the inside of a cupboard, where the family would not look. The recipe is one line long. TAKE IT OFF THE FIRE, it says, or do not, and stand well back.'] },
+  red_cup: { trueName: 'For Whoever Needs It', pages: [
+    'An empty cup, held out to somebody who means you harm. They never know what to do.',
+    'It fills. You can feel the weight of what they wanted for you, and it is only a drink now.',
+    'There are two hands on the cup, on the oldest crest of the house, before they filed one of them off. FOR WHOEVER NEEDS IT. Drink it or give it back. But never, ever leave it on the table.'] },
+  even_trade: { trueName: 'What It Costs', pages: [
+    'You put your wounds on the counter. It puts down its own. Somebody has a poor memory for prices.',
+    'It has to be worse for you than for them, or the whole thing runs the wrong way. You found that out yourself. Nobody could have told you.',
+    'The houses say that everything can be bought. The coachman knew better, and left his hat on the box. You say WHAT IT COSTS, out loud, and then you are the one who has to pay it. It is astonishing how few people will bid against you.'] },
+  closing_hedge: { trueName: 'Mind Your Fingers', pages: [
+    'A hedge does not attack anybody. It only grows, and does not see why it should stop.',
+    'Roots for the feet, teeth for the heels, and you in the gap, being hit. It hates it when somebody hits you.',
+    "Anwen's mother sewed the last gap by the gate in one winter, with the wolves on the other side. She used to sing to it. MIND YOUR FINGERS, it goes. That is the whole song."] },
+  standing_stone: { trueName: 'You First', pages: [
+    'You are a stone. It is very restful. Something large is about to discover it.',
+    'The blow goes in at the shoulder and down through the boots. The ground thinks about it. Then it comes up somewhere else.',
+    'There are stones in the Gloamwood that nobody put there. Children run round them, and wolves go the long way. YOU FIRST, they say, to anything that wants them to move. Nothing has ever gone first.'] },
+  hold_ground: { trueName: 'Here', pages: [
+    'Put the spear in. Stand next to it. That is all of it, and it is the hardest one in the book.',
+    'With every breath you stay, there is a little more of you there. You begin to feel the edges of the hill.',
+    'There are two footprints in the rock in the east, worn by a great many boots. Nobody carved a word over them. They thought that anyone who stood there would know it. HERE.'] },
+  true_name: { trueName: 'I Know Who You Were', pages: [
+    'Somewhere under all that noise it is a person, or was one, and somebody used to call it in for supper.',
+    'You have to get close. Not with your feet. Two who knew it have to stand beside it, and it has to stop pulling for a moment, and listen.',
+    'Ysolde has a face for this, when somebody shouts at her across a grave. She looks at them as if they had just come in out of the rain. I KNOW WHO YOU WERE. They nearly always sit down.'] },
+  stand_in: { trueName: 'Let Me', pages: [
+    'You look round for help, and somebody already has their hand on your arm, moving you to one side.',
+    'It costs them nothing, they say. It costs them a little. You have learned to tell.',
+    'Piet held a gate with no other name than that, and he has been waiting ever since for somebody to need a gate held. LET ME, he says. He is so pleased. You make sure to thank him by name.'] },
+  quiet_field: { trueName: 'Good Evening', pages: [
+    'Three candles. Inside them, nobody is in a hurry any more.',
+    'They stop. They look about them, like people who have walked into a room and forgotten why.',
+    'For four hundred years the stones have faced the crypt, and somebody has gone round at dusk and said GOOD EVENING to each. It is not a spell, Ysolde says. It is a habit. That is why it holds.'] },
   rift_step: { trueName: 'See Over', pages: [
     'Turn the page. You were on this side of it. Now you are on the other.',
     "For an instant there is a margin, and you are in it, and it is full of other people's notes.",
@@ -247,7 +295,7 @@ export const SPELLBOOK: Record<AbilityId, SpellStory> = {
   deaths_embrace: { trueName: 'There You Are', pages: [
     'You do not go to them. They have a shadow, and you were in it.',
     'They always turn round. They always look almost relieved.',
-    'It is what Fen will say when somebody finally takes her hand in the dark. THERE YOU ARE. Death says it too. It is only a matter of who gets there first.'] },
+    'It is what Fen says when somebody finally takes her hand in the dark. THERE YOU ARE. Death says it too. It is only a matter of who gets there first.'] },
   crimson_dominion: { trueName: 'Nobody Leaves The Table', pages: [
     'For as long as you can hold it, every heart in the room is beating to your time.',
     'You can hear who had breakfast. You can hear who is sorry.',

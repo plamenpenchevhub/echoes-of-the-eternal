@@ -94,6 +94,8 @@ export function powerSlots(s: CharacterSave): (PowerDef | null)[] {
   return [echo(0), echo(1), patron && devotion(s, patron) >= 2 ? POWERS[GODS[patron].miracle] : null, s.path.curse ? POWERS[CURSES[s.path.curse.id].power] : null, ...RACES[s.race].abilities.map((id) => POWERS[id])];
 }
 
+/** As long as it takes, in seconds, and how many come to a lamp. */
+export const FOR_GOOD = 1e6, LAMP_WRAITHS = 5;
 export interface Tuned extends AbilityDef { rune: RuneDef | null; /** Paid in health instead of mana. */ blood: number }
 /** An ability as this character has it: rank, rune, talents and echoes included. */
 export function tune(s: CharacterSave, id: AbilityId): Tuned {
@@ -112,6 +114,9 @@ export function tune(s: CharacterSave, id: AbilityId): Tuned {
     case 'army_of_the_forgotten': if (has('lantern_bearer')) stronger(1.35); break;
     case 'spirit_ward': if (has('kept_promise')) stronger(1.5); break;
   }
+  // What some rare finds ask for, or give.
+  if (id === 'veil_of_shadows' && findPower(s, 'held_breath')) a.cooldown *= 2; if (id === 'crippling_cut' && findPower(s, 'same_place')) a.power = 0; if (id === 'blood_pact') a.power = Math.max(a.power, findPower(s, 'house_wager') / 100); if (id === 'spirit_ward' && findPower(s, 'kept_breath')) a.duration = 4;
+  if (id === 'wraithcall') { const one = findPower(s, 'short_list'), lamp = findPower(s, 'lamp_left_on'); if (one || lamp) { a.duration = FOR_GOOD; a.power = one ? 1 : LAMP_WRAITHS; } }
   a.mana = Math.round(a.mana * (1 - passive(s, 'never_let_go') / 100));
   const red = findPower(s, 'red_index'), hours = findPower(s, 'thief_of_hours');
   if (red) { a.castTime = 0; a.blood = Math.round((a.mana * red) / 100); a.mana = 0; } if (hours) a.cooldown = Math.round(a.cooldown * (10 + hours / 10)) / 10;

@@ -1,3 +1,5 @@
+import type { ChampionId } from './enemies';
+
 /** Small things to find and read. Each belongs to one quest and is only there while that quest runs. */
 export type SpotLook = 'candle' | 'stone' | 'satchel' | 'lantern' | 'blade' | 'ribbon' | 'page';
 export interface SpotDef { x: number; z: number; look: SpotLook; /** Heading of the page. */ name: string; /** What the E key offers. */ act: string; text: string }
@@ -59,6 +61,9 @@ const defs = {
   n3_case: S(-8, -137, 'satchel', 'A case of fine tools', 'Open the case', 'Lock picks, in velvet, for a man with small hands. The tomb beside it was opened from the outside and shut again from the inside. A note: "It was not treasure. Put it back. If I cannot, somebody put it back."'),
 
   /* ---------- Bloodweaver ---------- */
+  n4_east: S(45, 2, 'lantern', 'A gap that was looked into', 'Put your hand in', 'Another thin place, no wider than a coat. The grass around it has been cut short with something very sharp, in a neat square, the way one clears a table. A mark is pressed into the mud. It is not a boot. It is the print of somebody kneeling, for a long time, to listen.'),
+  n4_north: S(22, -52, 'blade', 'A gap that was looked into', 'Put your hand in', 'The same neat square of grass. There are cuts in the bark beside it, in rows of seven. You count them twice. Thirty years, a little over. After the last one somebody has scratched an arrow. It points west.'),
+  n5_gap: S(-42, 13, 'lantern', "Fen's gap", 'Stand in front of it', 'The place with no shadow. Somebody has cleared the grass around it, in a neat square, this very morning. Inside, a breath is being held. You turn round, put your back to the gap, and wait to be seen.'),
   c1_inn: S(-16.4, 40, 'page', 'A recipe on the wall', 'Read the recipe', '"To hold a guest who wishes to leave: one length of his own thread, tied before the soup." It is in chalk, in the hand of someone who wrote a great many menus.'),
   c1_well: S(11, 61.5, 'page', 'A recipe on the well', 'Read the recipe', '"Never draw more than you would lend." Underneath, crossed out and written again: "Never draw more than you would lend."'),
   c1_gate: S(4, 11.5, 'page', 'A recipe on the gate', 'Read the recipe', '"If they come for you, salt the step, bar the door, and remember that they were your guests first. You know what each of them is allergic to."'),
@@ -66,6 +71,10 @@ const defs = {
   c3_grave: S(17, -76, 'stone', 'The grave of a cook', 'Read the stone', '"Here lies Marta, who fed them." On the back, where the family would not look: "and did not let them eat us. Forty years. I counted every cup."'),
 
   /* ---------- Warden ---------- */
+  c4_smithy: S(17.5, 41, 'satchel', 'A silver cup on the ledge', 'Look into the cup', 'Good silver, with a crest. Under the rim is a small engraved scale, like the one on a medicine glass. It is full to the line marked "Hakon". He has been complaining that he feels tired.'),
+  c4_shrine: S(6, 68, 'satchel', 'A silver cup at the shrine', 'Look into the cup', 'It stands among the candles as if it had always been there. The line says "the seamstress". It is only half full. Somebody means to come back for the rest.'),
+  c4_chapel: S(-6, 76, 'page', 'A card under a cup', 'Read the card', '"The House regrets that it could not wait for a reply. The table will be laid on the west road, where our coach was mislaid. One place. The guest will be so good as to bring the recipe, and wash."'),
+  c5_table: S(-42, 13, 'satchel', 'A table for one', 'Sit down', 'White linen, on the open road. One chair, one cup, and a coachman\'s hat, brushed, on the second hook of a stand made for coats. You sit down. Behind you, somebody pushes in your chair.'),
   w1_hedge: S(8, -3, 'ribbon', 'A mended hedge', 'Look at the stitches', 'Somebody has sewn a gap in the hedge shut with green thread. The stitches are Anwen\'s. The hedge has grown over them like skin over a splinter.'),
   w1_birch: S(-9, -1, 'ribbon', 'A bandaged birch', 'Look at the bandage', 'A strip of good linen around a torn branch, tied in a bow. The tree has put out one leaf, on the bow.'),
   w1_nest: S(16, 3, 'satchel', 'A nest in a glove', 'Look inside', 'A lost glove, a wren, four eggs. The glove has been darned since it was lost.'),
@@ -73,11 +82,18 @@ const defs = {
   w3_bone: S(118, -4, 'stone', 'A place to stand', 'Stand in it', 'Two footprints, worn into the rock by a great many different boots, one pair after another, for longer than there have been boots. From here you can see the bones, and the whole wood, and the smoke of the village. You fit.'),
 
   /* ---------- Soulbinder ---------- */
+  w4_prints: S(118, -4, 'stone', 'Prints between the footprints', 'Put your hand in one', 'Between the two worn footprints there are four more, and they are not boots. They are paws, and they are deep. Whoever stood here after the Wardens did not lie down once. You find grey hair in the crack of the rock, and further in, under it, black.'),
+  w4_beds: S(45, 2, 'ribbon', 'A fifth bed', 'Kneel and look', 'The four beds are still here, and the great hollow in the middle. But there is another now, outside the ring, by the wind, where Anwen\'s mother used to lie. It is long, and pressed deep, and still warm. It comes here in the daytime to see whether anybody is back.'),
+  w5_place: S(45, 2, 'ribbon', 'The place by the wind', 'Sit down beside it', 'You sit down where a Warden would have sat, with your back to the ring and your face to the wood. You say good morning. Between the trees something gets up. It has waited so long for somebody to say that, that it has forgotten what it means.'),
   s1_chapel: S(-6, 76, 'candle', 'A name on the chapel wall', 'Say the name', '"Joan Weir." You say it, and a door that is not there opens a very little way, and somebody brisk says: yes? What is it?'),
   s1_shrine: S(6, 68, 'candle', 'A name at the shrine', 'Say the name', '"Piet." He is delighted. He has been standing just behind you all morning, hoping that somebody would ask.'),
   s1_square: S(3, 52.8, 'candle', 'No name at all', 'Say something', 'There is nothing to say. So you say: "I am sorry. We did not know you." The silence that comes back is the friendliest you have ever heard.'),
   s2_stone: S(-8, -58, 'stone', 'A stone with nothing on it', 'Kneel and listen', 'Someone lies here with a blank stone. When you listen, it is like pressing your ear to a door while someone on the other side does the same. After a long time, she tells you. It is a pretty name. She had thought that nobody would ever want it.'),
   s3_book: S(-9, -74, 'page', "The gravekeeper's roll", 'Read the last page', 'A list of everyone in this field, in nine different hands, going back to the founders. After the last entry, in Ysolde\'s writing: "Those I could not find out. Those I got wrong. Those who came after, when I am here too. Somebody go on."'),
+  s4_first: S(-8, -58, 'stone', 'A stone turned face down', 'Feel underneath', 'It has been laid on its face, with care. There are letters under it. You can get two fingers in. They do not make a name. They make a groove, as deep as a knuckle, where a name was.'),
+  s4_second: S(17, -76, 'stone', 'The edge of a stone', 'Feel along the edge', 'The founders are carved on this one, side by side, holding hands. There are nine of them. The last has a hand held out to the side, and in it, if you feel for it, there are the tips of four more fingers.'),
+  s4_third: S(5, -102, 'page', 'A page folded very small', 'Unfold the page', 'It was pushed into a crack where the rain does not come. "We asked him to stand at a door for ever, and he said yes. One of us said: ask him if he knows what for ever is. We have agreed that this was not said."'),
+  s5_wall: S(22, -52, 'candle', 'Outside the wall', 'Read out the empty line', 'They did not bury the tenth among the others. You light a candle on bare ground. You open the roll at the line that has been scratched out, and you read it aloud, exactly as it is written: the silence, and how deep it goes. Something draws breath to answer.'),
 
   /* ---------- The Sundering ---------- */
   e2_stag: S(42, 28, 'ribbon', 'A stag, standing', 'Look at the stag', 'It died on its feet, facing east, and it has not fallen over. There is no wound. Moss has started on its back. All around it the grass is combed flat in one direction, as if everything here had bowed.'),
@@ -95,5 +111,13 @@ const defs = {
   h_ember: S(-3, 63, 'stone', 'A smoking stone', 'Put your hand on it', 'It does not burn you. It has been waiting not to. A voice comes up through your palm, warm, reasonable and very tired: "Little coal. You belong to me. It was agreed, before you were born, by people who loved you." It waits. It really does seem to want an answer.'),
 };
 export type SpotId = keyof typeof defs;
+/** Places where somebody waits, and what they say when they are called. The ground they stand on is in the quest. */
+export const DUELS: Partial<Record<SpotId, { who: ChampionId; type: 'bandit' | 'wolf' | 'skeleton'; calls: string }>> = {
+  n5_gap: { who: 'follower', type: 'bandit', calls: 'You are not her. But you have stood where she stands. You will do.' },
+  c5_table: { who: 'steward', type: 'bandit', calls: 'Good evening. The House will have its own back. Do not get up.' },
+  w5_place: { who: 'watcher', type: 'wolf', calls: 'It does not know you. It only knows that nobody may pass.' },
+  s5_wall: { who: 'unwritten', type: 'skeleton', calls: 'WHO READ THAT? WHO READ THAT ALOUD?' },
+};
+export const DUELISTS = new Set(Object.values(DUELS).map((d) => d.who));
 export const SPOTS: Record<SpotId, SpotDef> = defs;
 export const SPOT_IDS = Object.keys(defs) as SpotId[];

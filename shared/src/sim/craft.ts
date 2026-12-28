@@ -2,6 +2,8 @@ import { hasTalent, burst, damageEnemy, enemiesWithin, launchRaw } from './comba
 import { dash, force, launch, layBlast, layGround, luck, root, spread, strike, stun } from './casting';
 import { begin, healOver, on, shield, socketed } from './path';
 import { alliesOf, dismissAlly, summonAlly } from './allies';
+import { throwCup } from './deep';
+import { biteWith, echoLance, hold, stake, staked, takeRoot } from './finds';
 import { tune, type Tuned } from './pathSave';
 import { dist2 } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
@@ -37,7 +39,7 @@ export function castCraft(sim: GameSim, p: Player, a: Tuned, e: Enemy | undefine
     /* ---------- Nightblade ---------- */
     case 'shadow_strike': { const r = strike(sim, p, e!, a, edge(sim, e!, a)); if (hasTalent(p, 'long_knives')) around(p, r.amount, 3.8); break; }
     case 'umbral_daggers': { const [n, k] = form?.f === 'split' ? [form.n, form.k] : [3, 1]; for (const o of spread(sim, e!, n)) launch(sim, p, o.e, a, kind!, o.k * k); break; }
-    case 'crippling_cut': { const r = form?.f === 'blast' ? form.r : 0; if (r) sim.emit({ e: 'impact', x: e!.x, z: e!.z, r, school: a.school }); for (const o of r ? inside(e!, r) : [e!]) { strike(sim, p, o, a); sim.ai.slow(o, a.power, 5); } break; }
+    case 'crippling_cut': { const r = form?.f === 'blast' ? form.r : 0; if (r) sim.emit({ e: 'impact', x: e!.x, z: e!.z, r, school: a.school }); for (const o of r ? inside(e!, r) : [e!]) { strike(sim, p, o, a); if (a.power) sim.ai.slow(o, a.power, 5); } break; }
     case 'veil_of_shadows':
       begin(sim, p, 'veil', a.duration); begin(sim, p, 'gap', a.duration + 6); if (socketed(p, 'quiet_breath')) healOver(sim, p, 'breath', hearts * 0.18, a.duration);
       if (socketed(p, 'left_behind')) layBlast(sim, p, { id: a.id, x: p.x, z: p.z, r: 6, amount: (8 + p.stats.power * 0.7 + p.stats.weapon * 0.5), school: 'shadow', stun: 0, hit: { slow: { k: 0.5, s: 4 } } }, 0.8);
@@ -48,20 +50,20 @@ export function castCraft(sim: GameSim, p: Player, a: Tuned, e: Enemy | undefine
       break;
     }
     /* ---------- Bloodweaver ---------- */
-    case 'sanguine_bolt': case 'soul_lance': if (form?.f === 'split') for (const o of spread(sim, e!, form.n)) launch(sim, p, o.e, a, kind!, o.k * form.k); else launch(sim, p, e!, a, kind!); break;
+    case 'sanguine_bolt': case 'soul_lance': if (a.id === 'sanguine_bolt') throwCup(sim, p, e!); else echoLance(sim, p, e!, force(p, a) * luck(sim)); if (form?.f === 'split') for (const o of spread(sim, e!, form.n)) launch(sim, p, o.e, a, kind!, o.k * form.k); else launch(sim, p, e!, a, kind!); break;
     case 'siphon_life': {
       const held = form?.f === 'blast' ? inside(e!, form.r).map((o) => ({ o, k: 1 })) : [{ o: e!, k: 1 }, ...(hasTalent(p, 'second_thread') ? near(sim, e!, 8, 1).map((o) => ({ o, k: 0.5 })) : [])];
       for (const { o, k } of held) { thread(sim, p, o, 'blood'); sim.mend(p, strike(sim, p, o, a, k).dealt * a.power); } break;
     }
-    case 'crimson_chains': for (const o of [e!, ...near(sim, e!, a.radius, socketed(p, 'many_links') ? 5 : 2)]) { if (o !== e) thread(sim, e!, o, 'blood'); strike(sim, p, o, a); root(sim, p, o, a.duration); } break;
+    case 'crimson_chains': { const l = [e!, ...near(sim, e!, a.radius, socketed(p, 'many_links') ? 5 : 2)]; hold(sim, p, l.filter((o) => o.type !== 'dummy').map((o) => o.id)); for (const o of l) { if (o !== e) thread(sim, e!, o, 'blood'); strike(sim, p, o, a); root(sim, p, o, a.duration); } break; }
     case 'blood_pact': {
-      const price = Math.min(p.save.hp - 1, p.save.hp * (socketed(p, 'small_print') ? 0.07 : socketed(p, 'signed_twice') ? 0.25 : 0.15)); p.save.hp -= price; gain(); begin(sim, p, 'pact', a.duration);
+      const price = Math.min(p.save.hp - 1, p.save.hp * (stake(p) ?? (socketed(p, 'small_print') ? 0.07 : socketed(p, 'signed_twice') ? 0.25 : 0.15))); p.save.hp -= price; staked(p, price); gain(); begin(sim, p, 'pact', a.duration);
       if (socketed(p, 'red_seal')) shield(sim, p, price * 3, 8); break;
     }
     case 'crimson_dominion': layGround(sim, p, { id: a.id, follow: true, shape: 'circle', x: p.x, y: p.y, z: p.z, r: a.radius, yaw: 0, seconds: a.duration, every: a.interval, amount: force(p, a), school: a.school, crits: true, slow: 0.25, pull: 0, leech: a.power }, 'field'); break;
     /* ---------- Warden ---------- */
-    case 'wild_cleave': { const r = strike(sim, p, e!, a); gain(); around(p, r.amount, a.radius); break; }
-    case 'thornbind': for (const o of inside(p, a.radius)) { strike(sim, p, o, a); root(sim, p, o, a.power); taunt(o, p); } break;
+    case 'wild_cleave': { const r = strike(sim, p, e!, a); gain(); around(p, r.amount, a.radius); biteWith(sim, p, e!); break; }
+    case 'thornbind': for (const o of inside(p, a.radius)) { strike(sim, p, o, a); if (!takeRoot(sim, p, o)) root(sim, p, o, a.power); taunt(o, p); } break;
     case 'natures_embrace': {
       const whole = force(p, a) * luck(sim), rest = socketed(p, 'first_rain') ? 0.5 : 1; if (socketed(p, 'barkskin')) begin(sim, p, 'bark', a.duration); begin(sim, p, 'embrace', a.duration);
       for (const o of friends(sim, p, a.radius)) { if (rest < 1) sim.heal(o, whole * 0.5); healOver(sim, o, 'embrace', whole * rest, a.duration); } break;

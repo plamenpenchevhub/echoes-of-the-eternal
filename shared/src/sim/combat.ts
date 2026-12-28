@@ -8,7 +8,7 @@ import { landBolt, release, stepGrounds } from './casting';
 import { answered, answering, repay, shareDebt } from './deep';
 import { afterHit, afterHurt, bonus, cheatDeath, critChance, dark, guard, immune, on, slipped, socketed, stepPath } from './path';
 import { cursed, fate, mastered, tune } from './pathSave';
-import { borrow, findBonus, findGuard, findSlipped, forgiven, planted, putOff, shielded, stepFinds, toll, barred } from './finds';
+import { borrow, findBonus, findGuard, findSlipped, forgiven, planted, putOff, shielded, stepFinds, toll, barred, findStruck, halved, healTo, warded } from './finds';
 import { findPower } from './findSave';
 import { delveBonus, delveCrit, delveGuard, secondCandle } from './delve';
 import { letThrough } from './delveFoes';
@@ -83,11 +83,11 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   e.tagged.add(p.save.id);
   if (e.type !== 'dummy') p.combatUntil = sim.time + 5;
   sim.emit({ e: 'damage', target: e.id, source: p.save.id, amount, crit, school, absorbed: 0 });
-  if (e.type === 'dummy') { if (e.hp <= 0) e.hp = e.maxHp; shareDebt(sim, p, e, amount, tag); afterHit(sim, p, e, amount, crit, school, tag); return amount; }
+  if (e.type === 'dummy') { if (e.hp <= 0) e.hp = e.maxHp; shareDebt(sim, p, e, amount, tag); afterHit(sim, p, e, amount, crit, school, tag); findStruck(sim, p, e, amount, tag, via); return amount; }
   e.threat.set(p.save.id, (e.threat.get(p.save.id) ?? 0) + amount * CLASSES[p.save.cls].threat);
   shareDebt(sim, p, e, amount, tag); if (crit) delveCrit(sim, p, e, amount, tag);
   sim.ai.provoke(e, p.save.id);
-  afterHit(sim, p, e, amount, crit, school, tag);
+  afterHit(sim, p, e, amount, crit, school, tag); findStruck(sim, p, e, amount, tag, via);
   // What the hit set off may have finished the enemy already.
   if (e.hp <= 0 && (e.state as Enemy['state']) !== 'dead') sim.killEnemy(e, crit ? p.save.id : null);
   return amount;
@@ -112,7 +112,7 @@ export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number
   if (sim.time < p.howlUntil) amount *= 1 - HOWL_GUARD;
   let absorbed = 0;
   if (sim.time < p.absorbUntil && p.absorb > 0) { absorbed = Math.min(p.absorb, amount); p.absorb -= absorbed; amount -= absorbed; p.dirty = true; if (on(sim, p, 'shell') && socketed(p, 'spellthief')) p.save.mp = Math.min(p.stats.maxMp, p.save.mp + absorbed); }
-  amount = Math.round(toll(p, amount));
+  warded(sim, p, absorbed); amount = Math.round(toll(p, halved(sim, p, amount)));
   if (putOff(p, amount)) { p.combatUntil = sim.time + 5; sim.emit({ e: 'damage', target: p.save.id, source: source.id, amount: 0, crit: false, school, absorbed: Math.round(absorbed) }); afterHurt(sim, p, source, amount, raw); if (caught === 'halved') repay(sim, p, source, raw * 2); return; }
   if (amount >= p.save.hp && spared(sim, p)) { p.combatUntil = sim.time + 5; return; }
   p.save.hp = Math.max(0, p.save.hp - amount);
@@ -146,7 +146,7 @@ export function stepCombat(sim: GameSim, dt: number) {
     stepPath(sim, p, dt); stepFinds(sim, p, dt); if (p.dead) continue;
     // Regeneration: slow while fighting, quick after five seconds of peace. In the Deep, wounds stay until something heals them.
     const calm = t > p.combatUntil, closes = calm && !(cursed(p.save, 'blood') && !dark(sim, p)), clear = (mastered(p.save, 'swiftness') ? 1 : 0) + (fate(p.save, 'choirmaster', 'mercy') ? 1 : 0);
-    p.save.hp = Math.min(p.stats.maxHp, p.save.hp + p.stats.maxHp * (p.run || barred(sim, p) ? 0 : closes ? 0.05 : 0.004) * dt);
+    p.save.hp = Math.min(healTo(sim, p), p.save.hp + p.stats.maxHp * (p.run || barred(sim, p) ? 0 : closes ? 0.05 : 0.004) * dt);
     const r = resourceOf(p.save.cls), max = p.stats.maxMp, rest = r.rest * max;
     p.save.mp = !calm ? Math.min(max, p.save.mp + max * (r.fight * (1 + clear) || 0.01 * clear) * dt) : p.save.mp < rest ? Math.min(rest, p.save.mp + max * r.calm * dt) : Math.max(rest, p.save.mp - max * r.calm * dt);
   }

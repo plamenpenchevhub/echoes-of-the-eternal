@@ -21,7 +21,8 @@ import { OATH_STONES } from '../data/gods';
 import { STAIR } from '../data/delve';
 import { delveCommand, delveFelled, delveInteract, end as endRun, hunted, mayStand, runView, settle, stepRun, sworn } from './delve';
 import { LAST_WORDS, shielded } from './delveFoes';
-import { barred, dropFinds, findCommand, newFindState, openHidden, Visitors } from './finds';
+import { callDuel, duelOver } from './duels';
+import { barred, dropFinds, findCommand, healTo, newFindState, openHidden, Visitors } from './finds';
 import { EnemyAI } from './EnemyAI';
 import * as inv from './inventory';
 import { discover, seeMemory, touchStone, travel } from './explore';
@@ -129,6 +130,7 @@ export class GameSim {
     const def = this.def(e), champ = e.champion && CHAMPIONS[e.champion], gold = champ?.gold ?? def.gold, title = enemyName(e);
     this.emit({ e: 'death', target: e.id, name: title });
     if (def.boss) { this.emit({ e: 'boss', name: def.name, text: LAST_WORDS[e.type] ?? (e.type === 'king' ? 'So light... it was always... so light...' : 'At last... the watch... is yours.'), x: e.x, z: e.z }); for (const s of [...this.enemies.values()]) if (s.group === `boss:${e.id}` && s.state !== 'dead') this.killEnemy(s); }
+    duelOver(this, e);
     if (e.group?.startsWith('ward:')) { const ward = this.players.get(e.group.slice(5))?.ward; if (ward) ward.foes = ward.foes.filter((id) => id !== e.id); }
     const runner = hunted(this, e); if (runner) delveFelled(this, runner, e);
     for (const id of e.tagged) {
@@ -188,14 +190,14 @@ export class GameSim {
   private healK(p: Player) { return 1 + rankOf(p.save, 'mending') * 0.02 + (fate(p.save, 'choirmaster', 'mercy') ? 0.1 : 0) + (fate(p.save, 'king', 'mercy') ? 0.25 : 0) + (p.save.race === 'nephilim' ? NEPHILIM_HEAL : 0); }
   /** `anyway` is for what keeps the dying alive, which nothing can forbid. */
   heal(p: Player, amount: number, anyway = false) {
-    if (!anyway && barred(this, p)) return; amount *= this.healK(p); const n = Math.min(amount, p.stats.maxHp - p.save.hp);
+    if (!anyway && barred(this, p)) return; amount *= this.healK(p); const n = Math.min(amount, healTo(this, p) - p.save.hp);
     p.save.hp += n; p.dirty = true; practise(this, p, 'mending', n);
     if (mastered(p.save, 'mending')) shield(this, p, amount * 0.25, 8);
     this.emit({ e: 'heal', target: p.save.id, amount: Math.round(n) });
   }
   /** Healing in drops: draining hits and slow recovery. It shows no number. */
   mend(p: Player, amount: number) {
-    if (p.dead || barred(this, p)) return; const n = Math.min(amount * this.healK(p), p.stats.maxHp - p.save.hp); if (n <= 0) return;
+    if (p.dead || barred(this, p)) return; const n = Math.min(amount * this.healK(p), healTo(this, p) - p.save.hp); if (n <= 0) return;
     p.save.hp += n; practise(this, p, 'mending', n);
   }
   /** The player's health has run out without a blow. */
@@ -368,10 +370,11 @@ export class GameSim {
       // Called back, he returns stronger each time.
       if (depth) { king.depth = depth; king.hp = king.maxHp = Math.round(king.maxHp * (1.2 + depth * 0.3)); king.damage *= 1.1 + depth * 0.12; }
     } else if (kind === 'spot') {
-      const s = Object.hasOwn(SPOTS, id) ? SPOTS[id as SpotId] : null; if (!s || p.save.quests[SPOT_QUEST[id as SpotId]]?.status !== 'active' || p.save.found.includes(id as SpotId) || !close(s.x, s.z)) return;
+      const s = Object.hasOwn(SPOTS, id) ? SPOTS[id as SpotId] : null; if (!s || p.save.quests[SPOT_QUEST[id as SpotId]]?.status !== 'active' || !close(s.x, s.z)) return;
+      if (p.save.found.includes(id as SpotId)) return callDuel(this, p, id as SpotId);
       p.save.found.push(id as SpotId); p.dirty = true;
       this.emit({ e: 'story', title: s.name, text: s.text }, p.save.id);
-      advance(this, p, (o) => o.type === 'find' && o.spots.includes(id as SpotId));
+      advance(this, p, (o) => o.type === 'find' && o.spots.includes(id as SpotId)); callDuel(this, p, id as SpotId);
     } else if (kind === 'oath') {
       const o = OATH_STONES.find((v) => v.god === id); if (o && close(o.x, o.z)) this.emit({ e: 'oath', god: o.god }, p.save.id);
     } else if (kind === 'stone') { touchStone(this, p, id);

@@ -13,8 +13,9 @@ import { insideCrypt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } from './combat';
 import { refreshStats } from './inventory';
 import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf, tune } from './pathSave';
+import { duelHurt } from './duels';
 import { stepCraft, strikeBack } from './craft';
-import { deepBoons, newDeep } from './deep';
+import { deepBoons, newDeep, RING_GUARD } from './deep';
 import { farCrit, findBoons, findDodge, findFelled, findHit, findHurt } from './finds';
 import { blessed, delveDodge, delveRune } from './delve';
 import type { Boon, Command, Enemy, HitTag, Player } from './types';
@@ -125,11 +126,12 @@ export function guard(sim: GameSim, p: Player, src: Enemy): number {
   const s = p.save; let k = 1 - passive(s, 'rattling_guard') / 100;
   if (mastered(s, 'endurance')) k *= 0.92; if (fate(s, 'guardian', 'mercy')) k *= 0.9; if (devotion(s, 'ares') >= 3 && crowd(sim, p) >= 2) k *= 0.85; if (on(sim, p, 'beast')) k *= 0.8; if (sim.time < src.weakUntil) k *= 0.88;
   for (const [key, less] of [['will', 0.8], ['grace', 0.8], ['feral', 0.9], ['mantle', 0.75], ['bark', 0.8], ['wrath', 0.75]] as const) if (on(sim, p, key)) k *= less; if (Object.values(s.talents).includes('old_bark')) k *= 0.88;
+  if (p.deep.rings) k *= 1 - RING_GUARD * p.deep.rings.n;
   return k;
 }
 /** Answers a hit that landed: practice, thorns and last-moment shields. */
 export function afterHurt(sim: GameSim, p: Player, src: Enemy, amount: number, raw: number) {
-  practise(sim, p, 'endurance', amount); findHurt(sim, p, amount);
+  p.deep.hurtAt = sim.time; practise(sim, p, 'endurance', amount); findHurt(sim, p, amount); duelHurt(sim, src, amount);
   p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * (resourceOf(p.save.cls).hurt ?? 0));
   if (p.save.cls === 'warden') strikeBack(sim, p, src, raw * CLASS_TRAITS.thornhide, 'nature'); if (on(sim, p, 'cinders') && src.state !== 'dead') sim.afflict(p, src, 'cinders', 'fire', powerHit(p, 0.7), 3);
   if (devotion(p.save, 'cernunnos') >= 3) damageEnemy(sim, p, src, raw * 0.5, false, 'nature', 'proc');
