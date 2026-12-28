@@ -2,7 +2,8 @@ import { ABILITIES, type AbilityId, type School } from '@echoes/shared';
 import ambienceFile from '../../assets/ambience.mp3';
 import soundsFile from '../../assets/sounds.mp3';
 import { decode, fetchSound } from './files';
-import { Jukebox, type Track } from './music';
+import { Jukebox } from './music';
+import type { Track } from './score';
 import list from './sounds.json';
 
 type Effect = keyof typeof list.effects; type Around = 'day' | 'night' | 'crypt'; type Spot = { x: number; z: number };

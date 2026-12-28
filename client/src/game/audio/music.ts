@@ -6,8 +6,8 @@ import title from '../../assets/music/title.mp3';
 import village from '../../assets/music/village.mp3';
 import wilds from '../../assets/music/wilds.mp3';
 import { decode, fetchSound } from './files';
+import type { Track } from './score';
 
-export type Track = 'title' | 'village' | 'wilds' | 'dark' | 'crypt' | 'fight' | 'boss';
 const FILES: Record<Track, string> = { title, village, wilds, dark, crypt, fight, boss };
 /** Seconds until the next pass starts, while the echo of the last one still fades. In step with scripts/compose-music.py: bars x beats x 60 / tempo. */
 export const LOOPS: Record<Track, number> = { title: (28 * 4 * 60) / 76, village: (48 * 3 * 60) / 104, wilds: (28 * 4 * 60) / 88, dark: (28 * 4 * 60) / 70, crypt: (18 * 4 * 60) / 56, fight: (32 * 4 * 60) / 146, boss: (28 * 4 * 60) / 126 };

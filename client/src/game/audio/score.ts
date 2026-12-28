@@ -1,6 +1,6 @@
 import { dist2, ENEMIES, inDelve, placeAt, type EnemySnap, type PlaceId } from '@echoes/shared';
-import type { Track } from './music';
 
+export type Track = 'title' | 'village' | 'wilds' | 'dark' | 'crypt' | 'fight' | 'boss';
 /** Places where the sad, slow piece plays by day too. */
 const GLOOMY = new Set<PlaceId>(['graveyard', 'mire', 'choir', 'boneyard']);
 /** Seconds the reason for a new piece has to last, so that a single wolf or one step over a border changes nothing. */
