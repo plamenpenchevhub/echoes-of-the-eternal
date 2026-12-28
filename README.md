@@ -48,7 +48,7 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 | Shift | Run | 6, 7 | Health and mana potion |
 | Space | Jump | F | Basic attack |
 | Q | Dodge roll (avoids damage) | Tab | Next enemy |
-| Drag mouse | Turn the camera | E | Interact, take all loot |
+| Drag mouse | Turn the camera | E | Interact, listen, travel, take all loot |
 | Wheel | Zoom | I, C, J, M | Bag, character, journal, map |
 | Left click | Select, talk, open, attack | Enter | Chat |
 | R | Autorun | Esc | Close windows, menu |
@@ -56,7 +56,8 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 
 ## What is in the game
 
-- **World.** Hollowmere with its square, smithy, inn and chapel; the Gloamwood; Ashfang bandit camp; a lake; the ruins of Vael; a graveyard; and the crypt. One seamless map with a day and night cycle, and six hidden chests.
+- **World.** Hollowmere with its square, smithy, inn and chapel; the Gloamwood; Ashfang bandit camp; the lake Mirrormere; the ruins of Vael; a graveyard; and the crypt. Further out: the Withered Farm, the Drowned Mire, Harrow Keep with a tower to climb, the Broken Choir, Greymaw's Boneyard, the Heartwood, the Weeping Falls, Starfall Hollow, the Fallen King and the Shut Gate. One seamless map with a day and night cycle, footpaths, signposts, deer, rabbits and crows, and air and light of its own for each place.
+- **Exploring.** Sixteen places to find, each worth some experience the first time. Fifteen memories, pale figures who relive a moment of the old world; the map keeps them, and every fifth uncovers a rune. Nine waystones that carry you between those you have woken, outside fights. Fifteen hidden chests. The map (M) shows question marks where you have not been.
 - **Races.** Human (more experience), Vargr (wolf-blooded, hits wounded enemies harder) and Upir (pale and undying, heals from the damage it deals). Each can be male or female and has its own model, hairstyles, colours and starting attributes.
 - **Classes.** Templar (sword and shield), Arcanist (spells), Ranger (bow, poison and roots) and Reaver (great axe, bleeding and self-healing). Any race can be any class.
 - **Progression.** Five abilities per class. You start with two, and a teacher in the village gives you the other three as you follow your class's story. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
@@ -111,7 +112,11 @@ All seven planned phases are in place.
 - `npm test` also covers the Path: all 60 runes, every echo, god, curse and choice, growth, old saves, and requests for things a player has not earned, both in the simulation and over a real server.
 - The Path in Chromium: all 60 runes and every power used with all four classes on Lowest to High, swearing an oath, both curses offered, a choice made, carving, curing, calling the king back, and choices kept after saving and reloading. Scenes were set up by a script. No console errors.
 
+- `npm test` also walks from the village to every place, chest, memory and waystone, and checks discoveries, waystone travel and the climb in Harrow Keep. In Chromium: every place in still pictures at High, some at night and on Low and Lowest, plus one discovery, one memory, and waking and travelling by a waystone. Scenes were set up by a script. No console errors.
+
 **Not tested**
+
+- Walking the whole new map by hand from start to finish.
 
 - The balance of the Path over many hours of play. A test compares the damage of every rune in the same short fight, but nobody has played a full character with it yet.
 

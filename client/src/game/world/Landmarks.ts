@@ -17,7 +17,16 @@ function brokenWall(b: GeoBuilder, w: number, h: number, d: number, seed: number
   }
   for (let y = 1.2; y < h * 0.7; y += 1.9) b.box(w * 0.98, 0.14, d + 0.1, C.dark, [0, y, 0]);
   for (let i = 0; i < 4; i++) b.add(GeoBuilder.wobble(new THREE.IcosahedronGeometry(0.3 + rng() * 0.4, 0), 0.12), i % 2 ? color : C.dark, [(rng() - 0.5) * w, 0.1, d / 2 + 0.3 + rng() * 1.4]);
-  b.ball(0.7, C.moss, [w * 0.3, h * 0.72, d * 0.3], [1.3, 0.5, 0.8], undefined, 0);
+}
+/** The pointed end of a roof, standing on a wall. */
+function gable(b: GeoBuilder, w: number, h: number, d: number, color: string, y: number) {
+  const s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]); b.add(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2), color, [0, y, 0], undefined, { shade: 0.75 });
+  const l = Math.hypot(w / 2, h), a = Math.atan2(h, w / 2); for (const x of [-1, 1]) b.box(l, 0.4, d + 0.4, C.dark, [x * w / 4, y + h / 2, 0], [0, 0, -x * a]); b.cone(0.45, 2, C.dark, [0, y + h + 0.9, 0], undefined, undefined, 4);
+}
+/** A root or bough through a line of points, thinner towards its end. */
+function limb(b: GeoBuilder, pts: [number, number, number][], r0: number, r1: number, color: string) {
+  const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), e = new THREE.Euler(), n = pts.length - 1;
+  for (let i = 0; i < n; i++) { const a = new THREE.Vector3(...pts[i]), c = new THREE.Vector3(...pts[i + 1]), l = a.distanceTo(c), ra = r0 + (r1 - r0) * (i / n), rb = r0 + (r1 - r0) * ((i + 1) / n), m = a.clone().add(c).multiplyScalar(0.5); e.setFromQuaternion(q.setFromUnitVectors(up, c.sub(a).normalize())); b.cyl(rb, ra, l * 1.08, color, [m.x, m.y, m.z], [e.x, e.y, e.z], undefined, 7); }
 }
 /** A robed stone figure of any size, facing +z. */
 function robed(b: GeoBuilder, h: number, color: string, eyes?: string) {
@@ -67,10 +76,10 @@ export const LANDMARKS: Record<LandmarkKind, Maker> = {
   },
   rosewall: (b, s) => {
     const c = '#918b9c', R = 3.6, y = 8.4; for (const x of [-1, 1]) { b.box(s.w / 2 - R, s.h - 1, s.d, c, [x * (R + (s.w / 2 - R) / 2), s.h / 2 - 0.9, 0], undefined, { jitter: 0.1, shade: 0.55 }); b.taper(1.8, 2, 1.1, 1.1, s.h + 2, C.dark, [x * s.w * 0.5, s.h / 2, 0]); b.cone(1, 4.4, C.dark, [x * s.w * 0.5, s.h + 3, 0], undefined, undefined, 4); }
-    b.box(R * 2, y - R + 0.4, s.d, c, [0, (y - R) / 2 - 0.2, 0], undefined, { jitter: 0.1, shade: 0.55 }); b.box(R * 2, s.h - y - R + 1.4, s.d, c, [0, (s.h + y + R) / 2 + 0.4, 0]); b.cone(s.w * 0.42, 5, c, [0, s.h + 2.3, 0], [0, Math.PI / 4, 0], undefined, 4);
+    b.box(R * 2, y - R + 0.4, s.d + 0.06, c, [0, (y - R) / 2 - 0.2, 0], undefined, { jitter: 0.1, shade: 0.55 }); b.box(R * 2, s.h - y - R + 1.4, s.d + 0.06, c, [0, (s.h + y + R) / 2 + 0.4, 0]); gable(b, s.w - 1, 5.6, s.d, c, s.h - 1.45);
     // The rose: glass still in some of its petals, and the evening behind it
     b.ring(R, 0.4, C.dark, [0, y, 0.2], undefined, undefined, 20); b.ring(R * 0.34, 0.2, C.dark, [0, y, 0.2], undefined, undefined, 12); b.ball(R * 0.3, '#ffd98a', [0, y, 0.1], [1, 1, 0.15], { glow: 1.1 });
-    for (const [x, k] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) b.box(1.7, 1.7, s.d, c, [x * R * 0.92, y + k * R * 0.92, 0], [0, 0, 0.78]);
+    for (const [x, k] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) b.box(1.7, 1.7, s.d - 0.06, c, [x * R * 0.92, y + k * R * 0.92, 0], [0, 0, 0.78]);
     const glass = ['#7a4fd0', '#c2406a', '#3f7fd0', '#d08a3a']; for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, m = a + TAU / 24; b.box(0.14, R * 0.7, 0.3, C.dark, [Math.sin(a) * R * 0.66, y + Math.cos(a) * R * 0.66, 0.2], [0, 0, -a]); if (i % 5 !== 2) b.ball(0.62, glass[i % 4], [Math.sin(m) * R * 0.68, y + Math.cos(m) * R * 0.68, 0.1], [0.95, 1.6, 0.12], { glow: 0.95 }, 1, [0, 0, -m]); }
     // What is left of the organ
     for (let i = 0; i < 11; i++) { const h = 2.4 + Math.abs(i - 5) * 0.42 - (i === 3 || i === 8 ? 1.3 : 0); b.cyl(0.24, 0.24, h, i % 2 ? '#8f8a78' : '#a59f88', [-3 + i * 0.6, 1.2 + h / 2, s.d / 2 + 0.6], [0, 0, i === 8 ? 0.2 : 0], undefined, 7); } b.box(7.4, 1.5, 1.6, C.timber, [0, 0.6, s.d / 2 + 0.8]); b.box(3, 0.16, 0.6, C.bone, [0, 1.4, s.d / 2 + 1.7]);
@@ -85,8 +94,9 @@ export const LANDMARKS: Record<LandmarkKind, Maker> = {
   bigskull: (b) => { b.model('skull', {}, [0, -0.7, 0], [0.12, 0, 0.05], 7); for (const x of [-1, 1]) { b.cone(0.45, 3.4, C.bone, [x * 1.6, 0.3, 3.4], [2.7, 0, x * 0.2], undefined, 6); for (let i = 0; i < 4; i++) b.cyl(0.42 - i * 0.09, 0.52 - i * 0.09, 1.7, C.boneDark, [x * (2.9 + i * 0.95), 4.4 + i * 0.75, -0.4 - i * 0.3], [0, 0, -x * (1.25 - i * 0.25)], undefined, 6); } for (let i = 0; i < 6; i++) b.ball(0.6, C.boneDark, [0, 0.2, -4 - i * 1.3], [1.3, 1, 0.8], undefined, 0); },
   heartwood: (b, s) => {
     b.model('tree.oak2', { leaf: '#d8952f', bark: C.bark }, [0, 2.4, 0], [0, 0, 0], [4.6, 4.2, 4.6]); b.model('tree.oak2', { leaf: '#b9612c', bark: C.bark }, [0.6, 5.5, -0.8], [0, 2.1, 0], [3.4, 3.9, 3.4]);
-    b.add(GeoBuilder.wobble(new THREE.CylinderGeometry(1.7, 3, 10, 14, 5), 0.28), C.bark, [0, 4.4, 0], undefined, { smooth: false, shade: 0.6 });
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.35, l = 4.4 + (i % 3) * 1.3; b.push(0, 0, 0, a); b.cyl(0.35, 1.05, l, i % 2 ? C.bark : '#6a5548', [0, 1.1, 2.6 + l * 0.2], [1.12, 0, 0], undefined, 7); b.cyl(0.14, 0.4, l * 0.8, C.bark, [0, 0.05, 4.2 + l * 0.45], [1.5, 0, 0.12], undefined, 6); b.ball(0.5, C.moss, [0.2, 1.9, 2.7], [1.3, 0.5, 1.6], undefined, 0); b.pop(); }
+    b.add(GeoBuilder.wobble(new THREE.CylinderGeometry(1.15, 2.9, 10.5, 14, 5), 0.28), C.bark, [0, 4.6, 0], undefined, { smooth: false, shade: 0.6 });
+    for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.5; limb(b, [[0, 8, 0], [Math.sin(a) * 1.9, 10.4, Math.cos(a) * 1.9], [Math.sin(a) * 4.4, 12.4 + (i % 2), Math.cos(a) * 4.4]], 0.8, 0.3, C.bark); }
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.35, l = 1 + (i % 3) * 0.22, w = ((i * 5) % 7) / 7 - 0.5; b.push(0, 0, 0, a); limb(b, [[0, 2.6, 1.7], [w * 0.4, 1.1, 3], [w, 0.35, 4.2 * l], [w * 2.6, 0.1, 5.6 * l], [w * 4, -0.5, 7 * l]], 1.05, 0.16, i % 2 ? C.bark : '#6a5548'); b.ball(0.5, C.moss, [w * 0.3, 1.9, 2.75], [1.1, 0.4, 1.5], undefined, 0); b.pop(); }
     b.arch(2, 3.4, '#140f12', [0, 0.1, 2.72], [-0.13, 0, 0], undefined, 0.2); b.arch(1.3, 2.4, '#ffbf5a', [0, 0.1, 2.9], [-0.13, 0, 0], { glow: 0.8 }, 0.05);
     for (let i = 0; i < 7; i++) { const a = 0.8 + i * 0.74, y = 2.6 + (i % 4) * 1.15, r = 2.95 - y * 0.12; b.push(Math.sin(a) * r, y, Math.cos(a) * r, a); b.box(0.1, 0.9, 0.12, '#ffcf6a', [0, 0, 0], undefined, { glow: 1.3 }); b.box(0.09, 0.5, 0.12, '#ffcf6a', [0.17, 0.18, 0], [0, 0, i % 2 ? 0.8 : -0.8], { glow: 1.3 }); b.pop(); }
     for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 3.8 + (i % 4) * 1.5, y = 6.8 + (i % 3) * 1.3; b.box(0.03, 3.6, 0.03, C.timber, [Math.sin(a) * r, y + 2, Math.cos(a) * r]); b.add(new THREE.OctahedronGeometry(0.2).scale(1, 1.5, 1), i % 2 ? '#ffd070' : '#8affc8', [Math.sin(a) * r, y, Math.cos(a) * r], undefined, { glow: 1.6 }); }

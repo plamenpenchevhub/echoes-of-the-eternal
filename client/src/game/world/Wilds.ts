@@ -17,16 +17,15 @@ const FALL = { x: PLACES.falls.x, foot: 139.4 };
 /** Everything in the wide world that moves by itself: the mill, the falls, the memories, the waystones and the animals. */
 export class Wilds {
   readonly group = new THREE.Group();
-  private life = new Wildlife(); private mill = new THREE.Group(); private sails: THREE.Mesh; private falls: THREE.Mesh; private ghosts: THREE.InstancedMesh; private seen: THREE.InstancedBufferAttribute; private owner: number[] = []; private shards: THREE.InstancedMesh; private signs: THREE.Texture; private key = '?'; private time = 0;
+  private life = new Wildlife(); private mill = new THREE.Group(); private sails: THREE.Mesh; private falls: THREE.Mesh; private ghosts: THREE.InstancedMesh; private seen: THREE.InstancedBufferAttribute; /** Every figure: whose memory it belongs to, and where it stands. */ private figures: { spot: number; m: THREE.Matrix4 }[] = []; private near = '?'; private shards: THREE.InstancedMesh; private signs: THREE.Texture; private key = '?'; private time = 0;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private c = new THREE.Color();
   private spots = MEMORIES.map((o) => ({ ...o, y: heightAt(o.x, o.z) + (o.up ?? 0) })); private stones = WAYSTONES.map((o) => ({ ...o, y: heightAt(o.x, o.z) }));
 
   constructor() {
     const mill = worldLayout().structures.find((o) => o.kind === 'windmill')!; this.sails = new THREE.Mesh(sailGeometry(), worldMaterial); this.sails.castShadow = true; this.sails.position.set(0, 8, 2.9); this.mill.position.set(mill.x, mill.y, mill.z); this.mill.rotation.y = mill.rot; this.mill.add(this.sails);
     this.falls = new THREE.Mesh(fallGeometry(), fallMaterial()); this.falls.renderOrder = 3;
-    const list = this.spots.flatMap((o, i) => (PEOPLE[o.id] ?? [[0, 0, 1, 0]]).map((v) => { this.owner.push(i); return { o, v }; }));
-    this.seen = new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1); const g = ghostGeometry(); g.setAttribute('seen', this.seen); this.ghosts = new THREE.InstancedMesh(g, ghostMaterial(), list.length); this.ghosts.frustumCulled = false; this.ghosts.renderOrder = 4;
-    list.forEach(({ o, v: [dx, dz, k, yaw] }, i) => { const y = o.up ? o.y : heightAt(o.x + dx, o.z + dz); this.ghosts.setMatrixAt(i, this.m.compose(this.p.set(o.x + dx, y, o.z + dz), this.q.setFromEuler(this.e.set(0, yaw, 0)), this.s.setScalar(k))); });
+    this.spots.forEach((o, spot) => { for (const [dx, dz, k, yaw] of PEOPLE[o.id] ?? [[0, 0, 1, 0]]) this.figures.push({ spot, m: new THREE.Matrix4().compose(new THREE.Vector3(o.x + dx, o.up ? o.y : heightAt(o.x + dx, o.z + dz), o.z + dz), this.q.setFromEuler(this.e.set(0, yaw, 0)), this.s.setScalar(k)) }); });
+    this.seen = new THREE.InstancedBufferAttribute(new Float32Array(this.figures.length), 1); const g = ghostGeometry(); g.setAttribute('seen', this.seen); this.ghosts = new THREE.InstancedMesh(g, ghostMaterial(), this.figures.length); this.ghosts.frustumCulled = false; this.ghosts.renderOrder = 4;
     const shard = new GeoBuilder(); shard.add(new THREE.OctahedronGeometry(0.26).scale(0.8, 1.9, 0.8), '#ffffff', [0, 0, 0], undefined, { glow: 1.5 }); shard.ring(0.52, 0.03, '#ffffff', [0, 0, 0], [Math.PI / 2, 0, 0], { glow: 1.2 }, 14);
     this.shards = new THREE.InstancedMesh(shard.build(), worldMaterial, this.stones.length); this.shards.frustumCulled = false; this.stones.forEach((_, i) => this.shards.setColorAt(i, this.c.set('#5a5668')));
     const signs = signBoards(); this.signs = signs.map; this.group.add(this.mill, this.falls, this.ghosts, this.shards, signs.mesh, this.life.group);
@@ -37,12 +36,13 @@ export class Wilds {
     const d = (x: number, z: number) => Math.hypot(focus.x - x, focus.z - z), fall = d(FALL.x, FALL.foot), lake = Math.max(0, d(PLACES.lake.x, PLACES.lake.z) - 30); audio.setWater(indoors ? 0 : Math.max(Math.max(0, 1 - fall / 60) ** 2, Math.max(0, 1 - lake / 22) ** 2 * 0.16)); if (indoors) return;
     this.time += dt; const t = this.time; this.sails.rotation.z = t * 0.34; this.falls.visible = fall < far + 20;
     const key = self ? `${self.save.memories.length}|${self.save.stones.length}` : '';
-    if (self && key !== this.key) { this.key = key; this.owner.forEach((o, i) => this.seen.setX(i, self.save.memories.includes(this.spots[o].id) ? 1 : 0)); this.seen.needsUpdate = true; this.stones.forEach((w, i) => this.shards.setColorAt(i, this.c.set(self.save.stones.includes(w.id) ? '#7fe4ff' : '#5a5668'))); this.shards.instanceColor!.needsUpdate = true; }
+    if (self && key !== this.key) { this.key = key; this.near = '?'; this.stones.forEach((w, i) => this.shards.setColorAt(i, this.c.set(self.save.stones.includes(w.id) ? '#7fe4ff' : '#5a5668'))); this.shards.instanceColor!.needsUpdate = true; }
+    const close = this.spots.map((o, i) => (d(o.x, o.z) < 70 ? i : -1)).filter((i) => i >= 0), near = close.join(); if (near !== this.near) { this.near = near; let n = 0; for (const f of this.figures) if (close.includes(f.spot)) { this.ghosts.setMatrixAt(n, f.m); this.seen.setX(n++, self?.save.memories.includes(this.spots[f.spot].id) ? 1 : 0); } this.ghosts.count = n; this.ghosts.visible = n > 0; this.ghosts.instanceMatrix.needsUpdate = this.seen.needsUpdate = true; }
     this.stones.forEach((w, i) => { const lit = !!self?.save.stones.includes(w.id); this.shards.setMatrixAt(i, this.m.compose(this.p.set(w.x, w.y + 3.85 + (lit ? Math.sin(t * 1.3 + i) * 0.12 : -0.18), w.z), this.q.setFromEuler(this.e.set(0, lit ? t * 0.8 + i : i, 0)), this.s.setScalar(lit ? 1 : 0.8))); if (lit && d(w.x, w.z) < 40 && Math.random() < dt * 7 * fx.density) { const a = Math.random() * TAU; fx.emit(w.x + Math.sin(a) * 0.9, w.y + 0.3, w.z + Math.cos(a) * 0.9, 0, 0.9, 0, 0.25, 0.7, 0.9, 0.16, 2.6); } });
     this.shards.instanceMatrix.needsUpdate = true;
     for (const o of this.spots) { const fresh = !self?.save.memories.includes(o.id); if (d(o.x, o.z) < 46 && Math.random() < dt * (fresh ? 12 : 3) * Math.max(0.5, fx.density)) { const a = Math.random() * TAU, r = 0.4 + Math.random() * 1.1; fx.emit(o.x + Math.sin(a) * r, o.y + 0.2 + Math.random() * 1.4, o.z + Math.cos(a) * r, Math.cos(a) * 0.35, 0.45, -Math.sin(a) * 0.35, 0.62, 0.8, 1, fresh ? 0.17 : 0.1, 2.4); } }
     // Spray at the foot of the falls, and fish in the mere
-    if (fall < 55) for (let i = 0; i < 3; i++) if (Math.random() < dt * 16 * Math.max(0.4, fx.density)) { const v = 0.05 + Math.random() * 0.04; fx.emit(FALL.x + (Math.random() - 0.5) * 8, WATER_LEVEL + 0.3, FALL.foot - Math.random() * 1.5, (Math.random() - 0.5) * 1.4, 1 + Math.random() * 1.8, -0.5 - Math.random() * 1.3, v, v * 1.1, v * 1.15, 1.7 + Math.random() * 1.6, 2.2, 0.8, 0.5); }
+    if (fall < 55) for (let i = 0; i < 3; i++) if (Math.random() < dt * 16 * Math.max(0.4, fx.density)) { const v = (fx.density > 0.5 ? 0.05 : 0.018) * (1 + Math.random() * 0.8); fx.emit(FALL.x + (Math.random() - 0.5) * 8, WATER_LEVEL + 0.3, FALL.foot - Math.random() * 1.5, (Math.random() - 0.5) * 1.4, 1 + Math.random() * 1.8, -0.5 - Math.random() * 1.3, v, v * 1.1, v * 1.15, 1.7 + Math.random() * 1.6, 2.2, 0.8, 0.5); }
     if (lake < 24 && Math.random() < dt * 0.22) { const a = Math.random() * TAU, r = 6 + Math.random() * 20, x = PLACES.lake.x + Math.sin(a) * r, z = PLACES.lake.z + Math.cos(a) * r; if (heightAt(x, z) < -0.5) { fx.burst({ x, y: WATER_LEVEL + 0.1, z, n: 26, color: '#b9e2ea', speed: 2.6, up: 2, size: 0.13, life: 0.6, gravity: 9 }); audio.splash({ x, z }); } }
   }
   dispose() { this.signs.dispose(); audio.setWater(0); }
@@ -99,18 +99,17 @@ function fallMaterial() {
   });
 }
 
-/** A hooded outline, faint at the feet. */
+/** A hooded outline, turned in one piece so that it reads as mist and not as glass. */
 function ghostGeometry() {
-  const b = new GeoBuilder(), c = '#ffffff'; b.add(new THREE.CylinderGeometry(0.2, 0.4, 1.2, 9, 3, true), c, [0, 0.66, 0]); b.taper(0.52, 0.24, 0.34, 0.22, 0.3, c, [0, 1.3, 0]); b.ball(0.16, c, [0, 1.58, 0.02], [0.9, 1.1, 0.95]); b.cone(0.23, 0.42, c, [0, 1.62, -0.05], [-0.25, 0, 0], undefined, 8);
-  for (const x of [-1, 1]) b.cyl(0.06, 0.1, 0.66, c, [x * 0.29, 1.08, 0.08], [-0.3, 0, x * 0.16], undefined, 6); return b.build();
+  const line = [[0.44, 0.02], [0.36, 0.3], [0.29, 0.7], [0.25, 1], [0.3, 1.24], [0.27, 1.36], [0.13, 1.44], [0.17, 1.54], [0.18, 1.64], [0.13, 1.76], [0.05, 1.86], [0, 1.9]].map(([x, y]) => new THREE.Vector2(x, y)), body = new THREE.LatheGeometry(line, 12).scale(1.08, 1, 0.78); body.computeVertexNormals(); return body;
 }
 function ghostMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: shared.uTime, uNight: shared.uNight },
     vertexShader: 'attribute float seen; varying float vSeen, vY, vRim, vFar; uniform float uTime; void main(){ vec3 p = position; float id = float(gl_InstanceID); p.x += sin(uTime * 1.3 + p.y * 3.0 + id) * 0.03 * p.y; p.y += sin(uTime * 0.8 + id * 1.7) * 0.03; vSeen = seen; vY = position.y; vec4 v = modelViewMatrix * instanceMatrix * vec4(p, 1.0); vec3 n = normalize(mat3(modelViewMatrix) * mat3(instanceMatrix) * normal); vRim = 1.0 - abs(dot(normalize(-v.xyz), n)); vFar = -v.z; gl_Position = projectionMatrix * v; }',
     fragmentShader: `varying float vSeen, vY, vRim, vFar; uniform float uTime, uNight;
-      void main(){ float a = smoothstep(0.05, 0.9, vY) * (0.16 + vRim * vRim * 0.75) * (0.8 + 0.2 * sin(vY * 22.0 - uTime * 2.2)) * smoothstep(58.0, 24.0, vFar) * mix(1.0, 0.3, vSeen) * mix(1.0, 0.75, uNight);
-        gl_FragColor = vec4(mix(vec3(0.5, 0.8, 1.0), vec3(0.6, 0.62, 0.75), vSeen) * a, a); 
+      void main(){ float a = smoothstep(0.05, 0.9, vY) * (0.2 + vRim * vRim * 0.8) * (0.85 + 0.15 * sin(vY * 16.0 - uTime * 2.2)) * smoothstep(58.0, 24.0, vFar) * mix(1.0, 0.3, vSeen) * mix(1.0, 0.75, uNight);
+        gl_FragColor = vec4(mix(vec3(0.45, 0.78, 1.0), vec3(0.6, 0.62, 0.75), vSeen) * a, a); 
         #include <colorspace_fragment>
       }`,
   });

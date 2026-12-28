@@ -147,7 +147,7 @@ export class Engine {
   private syncUi(inside: boolean) {
     this.uiT = 0; const p = this.player.pos, z = zoneAt(p.x, p.y, p.z), ui = this.ui, patch: Partial<ReturnType<typeof useGame.getState>> = {};
     if (z !== this.zone && this.spawned) { this.zone = z; patch.zone = z; ui.toast({ title: z, sub: inside ? 'Dungeon' : 'Eldoria', tone: 'zone' }); }
-    const hint = ui.me?.dead ? null : nearest(p, this.views, this.props, ui.self); if (hint?.id !== ui.hint?.id || hint?.kind !== ui.hint?.kind) patch.hint = hint;
+    const hint = ui.me?.dead ? null : nearest(p, this.views, this.props, ui.self); if (hint?.id !== ui.hint?.id || hint?.kind !== ui.hint?.kind || hint?.label !== ui.hint?.label) patch.hint = hint;
     const stone = WAYSTONES.find((w) => dist2(w.x, w.z, p.x, p.z) < 7)?.id ?? null; if (stone !== ui.atStone) patch.atStone = stone;
     const minutes = Math.floor(dayAt(this.views.now) * 1440), clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; if (clock !== ui.clock) patch.clock = clock; if (this.fpsT >= 1) { patch.fps = Math.round(this.frames / this.fpsT); patch.graphics = `${this.renderer.level} ${Math.round(this.renderer.sharpness * 100)}%`; this.frames = 0; this.fpsT = 0; }
     if (this.input.mouse.over && !this.input.dragging) { const pick = this.pick(this.input.mouse.x, this.input.mouse.y); this.canvas.dataset.cursor = pick ? (pick.kind === 'enemy' ? 'attack' : 'use') : ''; }

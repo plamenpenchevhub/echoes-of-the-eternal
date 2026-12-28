@@ -26,7 +26,7 @@ export type PlaceId = 'village' | 'camp' | 'graveyard' | 'ruins' | 'lake' | 'oat
 export interface PlaceDef { id: PlaceId; name: string; x: number; z: number; r: number; /** Said once, on arrival. */ line: string; /** Where the name stands on the map, if not in the middle. */ label?: { x: number; z: number } }
 const at = (id: PlaceId, name: string, r: number, line: string, label?: { x: number; z: number }): PlaceDef => ({ id, name, ...PLACES[id], r, line, label });
 export const PLACE_LIST: PlaceDef[] = [
-  at('village', 'Hollowmere Village', 46, 'The last lit village in Eldoria.', { x: 0, z: 24 }),
+  at('village', 'Hollowmere Village', 46, 'The last lit village in Eldoria.', { x: 0, z: 4 }),
   at('camp', 'Ashfang Camp', 27, 'Smoke, bad meat, and nobody singing.', { x: -100, z: -24 }),
   at('graveyard', 'Field of Quiet Stones', 32, 'The stones all face the crypt. They were not set that way.', { x: 0, z: -54 }),
   at('ruins', 'Ruins of Vael', 24, 'A city of forty thousand. You could walk round what is left in a minute.', { x: 108, z: -84 }),
@@ -54,7 +54,7 @@ export function placeAt(x: number, z: number): PlaceDef | null {
 /** Old travellers' stones. Once touched, they carry you to any other stone you have touched. */
 export interface WaystoneDef { id: PlaceId; x: number; z: number }
 export const WAYSTONES: WaystoneDef[] = [
-  { id: 'village', x: -5, z: 22 }, { id: 'graveyard', x: -6, z: -52 }, { id: 'ruins', x: 92, z: -43 }, { id: 'lake', x: 68, z: 77 },
+  { id: 'village', x: -5, z: 22 }, { id: 'graveyard', x: -6, z: -52 }, { id: 'ruins', x: 92, z: -43 }, { id: 'lake', x: 61, z: 71 },
   { id: 'farm', x: -56, z: -56 }, { id: 'choir', x: 53, z: -109 }, { id: 'boneyard', x: 114, z: 2 }, { id: 'heartwood', x: -117, z: 95 }, { id: 'gate', x: 7, z: 152 },
 ];
 export const WAYSTONE_BY_ID = Object.fromEntries(WAYSTONES.map((w) => [w.id, w])) as Partial<Record<PlaceId, WaystoneDef>>;
@@ -79,7 +79,7 @@ export const MEMORIES: MemoryDef[] = [
   { id: 'sculptor', place: 'colossus', x: 60, z: -53, title: 'A Likeness', text: '"Majesty, I have made the face kind, as you asked." The king studies it for a while. "It is a very good likeness," he says, "of my brother." The sculptor does not ask which of them he is speaking to.' },
 ];
 /** Chests of the far places. What is in them stands in `enemies.ts`. */
-export const FAR_CHESTS = [{ x: -84, z: -112 }, { x: -143.5, z: -60 }, { x: 66.5, z: -143.5 }, { x: 127.5, z: -24 }, { x: -81.5, z: 129.5 }, { x: 69, z: 145 }, { x: 8, z: 156 }, { x: 72, z: -47 }, { x: -52.5, z: -81.5 }];
+export const FAR_CHESTS = [{ x: -79.5, z: -111 }, { x: -143.5, z: -60 }, { x: 66.5, z: -143.5 }, { x: 127.5, z: -24 }, { x: -81.5, z: 129.5 }, { x: 69, z: 145 }, { x: 8, z: 156 }, { x: 72, z: -47 }, { x: -52.5, z: -81.5 }];
 /** Finding this many memories also uncovers a rune. */
 export const MEMORY_GIFTS = [5, 10, MEMORIES.length] as const;
 /** Experience for a first arrival and for a memory, as a share of the next level. */

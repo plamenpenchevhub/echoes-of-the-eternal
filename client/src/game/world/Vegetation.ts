@@ -98,7 +98,7 @@ export class Vegetation {
       if ((y < 0.35 && !(shore && roll < 0.4)) || y > 26 || slopeAt(x, z) > 0.8 || bare(x, z, roll)) continue;
       const f = forestDensity(x, z), camp = dist2(x, z, PLACES.camp.x, PLACES.camp.z) < 21;
       if (camp && roll > 0.2) continue;
-      const old = dist2(x, z, PLACES.heartwood.x, PLACES.heartwood.z), kind: SmallKind = shore && roll < 0.4 ? 'reed' : mire && roll < 0.47 ? 'mushroom' : old < 24 && roll < 0.05 ? 'mushroom' : f > 0.35 && roll < 0.1 ? 'fern' : f > 0.3 && roll < 0.118 ? 'mushroom' : roll > 0.955 && z > -50 ? 'flower' : roll > 0.9 ? 'tuft' : 'grass';
+      const old = dist2(x, z, PLACES.heartwood.x, PLACES.heartwood.z), kind: SmallKind = shore && roll < 0.4 ? 'reed' : mire && roll > 0.4 && roll < 0.414 ? 'mushroom' : old < 24 && roll < 0.05 ? 'mushroom' : f > 0.35 && roll < 0.1 ? 'fern' : f > 0.3 && roll < 0.118 ? 'mushroom' : roll > 0.955 && z > -50 ? 'flower' : roll > 0.9 ? 'tuft' : 'grass';
       const s = kind === 'grass' ? 0.75 + s0 * 0.75 : 0.7 + s0 * 0.8, i = Math.floor((x + WORLD_HALF) / size), j = Math.floor((z + WORLD_HALF) / size), id = `${kind}:${i}:${j}`;
       let b = bins.get(id); if (!b) bins.set(id, (b = { g: geos[kind], m: [], c: [], x: (i + 0.5) * size - WORLD_HALF, z: (j + 0.5) * size - WORLD_HALF, far: kind === 'mushroom' ? 0.8 : 0.42 }));
       b.m.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.03, z), q.setFromAxisAngle(up, rot), new THREE.Vector3(s, s, s)));

@@ -39,6 +39,7 @@ Source is this repository, and no attribution is needed. The code is under the M
 | Robes, capes, armour plates, shoulder armour, crowns, metal, fur and cloth patterns | `scripts/bake-heroes.mjs`, `client/src/game/characters/humanoid.ts` | Clothes and armour |
 | Animation, recolouring and the way models are put together | `client/src/game/characters`, `client/src/game/render` | Player, villagers, enemies |
 | Statue, market stalls, palisade, watchtowers, campfires, crypt gate, crypt halls, ferns, flowers, training dummy | `client/src/game/world`, `client/src/game/characters` | The world |
+| Landmarks and small scenery (windmill, keep, broken church, bones, great oak, fallen star, statues, shut gate, waystones, signposts), waterfall, memory figures, deer, rabbits, crows | `client/src/game/world/Landmarks.ts`, `Wilds.ts`, `Wildlife.ts` | The world |
 | Terrain, water, sky, ground textures | `client/src/game/world`, `client/src/game/render` | The world |
 | Spell, weapon and warning effects | `client/src/game/combat` | Combat feedback |
 | Item and ability icons (SVG), title painting (SVG) | `client/src/components/Icons.tsx`, `Menus.tsx` | Interface |

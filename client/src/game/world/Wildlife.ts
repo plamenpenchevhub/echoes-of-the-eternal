@@ -36,7 +36,6 @@ export class Wildlife {
   }
 
   private set(mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, pitch: number, sx: number, sy = sx, sz = sx) { this.e.set(pitch, yaw, 0); mesh.setMatrixAt(i, this.m.compose(this.p.set(x, y, z), this.q.setFromEuler(this.e), this.s.set(sx, sy, sz))); }
-  private hide(mesh: THREE.InstancedMesh, i: number) { this.set(mesh, i, 0, -500, 0, 0, 0, 0); }
 
   /** Wander, stop, and bolt away from the player. Returns the speed of the step. */
   private roam(b: Beast, dt: number, focus: THREE.Vector3, shy: number, range: number) {
@@ -53,23 +52,23 @@ export class Wildlife {
   }
 
   update(dt: number, focus: THREE.Vector3, night: number, indoors: boolean, far: number, fx: Particles, flap: (at: { x: number; z: number }) => void) {
-    this.group.visible = !indoors; if (indoors) return; this.time += dt; const reach = Math.min(110, far * 0.9), t = this.time;
+    this.group.visible = !indoors; if (indoors) return; this.time += dt; const reach = Math.min(110, far * 0.9), t = this.time; let deer = 0, hares = 0, sitting = 0, flying = 0; // only those in reach are drawn
     this.deer.forEach((b, i) => {
-      if (Math.hypot(b.x - focus.x, b.z - focus.z) > reach) { this.hide(this.bodies, i); for (let k = 0; k < 4; k++) this.hide(this.legs, i * 4 + k); return; }
+      if (Math.hypot(b.x - focus.x, b.z - focus.z) > reach) return;
       const v = this.roam(b, dt, focus, 15, 13), run = v > 5, hop = run ? Math.abs(Math.sin(b.beat * 0.5)) * 0.5 : 0, k = b.size, y = b.y + hop, grazing = !v && Math.sin(t * 0.35 + i * 1.7) > -0.2;
-      this.set(this.bodies, i, b.x, y + 0.86 * k, b.z, b.yaw, run ? Math.cos(b.beat * 0.5) * 0.12 : grazing ? 0.16 : 0, k); this.n.copy(this.m);
-      FEET.forEach(([fx0, fz], j) => { const swing = v ? Math.sin(b.beat * (run ? 0.5 : 1) + (run ? (fz > 0 ? 0 : 2) : j * 1.6)) * (run ? 0.85 : 0.35) : 0; this.e.set(swing, 0, 0); this.m.compose(this.p.set(fx0 * 0.13, 0.02, fz * 0.36), this.q.setFromEuler(this.e), this.s.set(1, 1, 1)).premultiply(this.n); this.legs.setMatrixAt(i * 4 + j, this.m); });
+      this.set(this.bodies, deer, b.x, y + 0.86 * k, b.z, b.yaw, run ? Math.cos(b.beat * 0.5) * 0.12 : grazing ? 0.16 : 0, k); this.n.copy(this.m);
+      FEET.forEach(([fx0, fz], j) => { const swing = v ? Math.sin(b.beat * (run ? 0.5 : 1) + (run ? (fz > 0 ? 0 : 2) : j * 1.6)) * (run ? 0.85 : 0.35) : 0; this.e.set(swing, 0, 0); this.m.compose(this.p.set(fx0 * 0.13, 0.02, fz * 0.36), this.q.setFromEuler(this.e), this.s.set(1, 1, 1)).premultiply(this.n); this.legs.setMatrixAt(deer * 4 + j, this.m); }); deer++;
     });
-    this.rabbits.forEach((b, i) => { if (Math.hypot(b.x - focus.x, b.z - focus.z) > reach * 0.55) return this.hide(this.hares, i); const v = this.roam(b, dt, focus, 7, 7), hop = v ? Math.abs(Math.sin(b.beat * 0.6)) : 0; this.set(this.hares, i, b.x, b.y + hop * (v > 3 ? 0.3 : 0.12), b.z, b.yaw, v ? -Math.cos(b.beat * 0.6) * 0.25 : 0, b.size); });
+    this.rabbits.forEach((b, i) => { if (Math.hypot(b.x - focus.x, b.z - focus.z) > reach * 0.55) return; const v = this.roam(b, dt, focus, 7, 7), hop = v ? Math.abs(Math.sin(b.beat * 0.6)) : 0; this.set(this.hares, hares++, b.x, b.y + hop * (v > 3 ? 0.3 : 0.12), b.z, b.yaw, v ? -Math.cos(b.beat * 0.6) * 0.25 : 0, b.size); });
     // A flock leaves together, circles, and comes back once it has been quiet for a while
     this.up.forEach((f, i) => { const d = Math.hypot(FLOCKS[i][0] - focus.x, FLOCKS[i][1] - focus.z); if (f.t === 0 && d < 9) { f.t = 0.001; f.calm = 0; flap({ x: FLOCKS[i][0], z: FLOCKS[i][1] }); for (let k = 0; k < 9; k++) fx.emit(FLOCKS[i][0] + (Math.random() - 0.5) * 5, focus.y + 0.6, FLOCKS[i][1] + (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 2, 1.2, (Math.random() - 0.5) * 2, 0.03, 0.025, 0.05, 0.16, 2.4, 0.4, 1.4); } if (f.t > 0) { f.calm = d > 26 ? f.calm + dt : 0; f.t = f.calm > 8 ? Math.max(0, Math.min(f.t, 5) - dt) : f.t + dt; } });
     this.crows.forEach((c, i) => {
-      const f = this.up[c.flock], [hx, hz] = FLOCKS[c.flock], late = Math.max(0, f.t - (i % ROOST) * 0.07); if (Math.hypot(hx - focus.x, hz - focus.z) > reach || night > 0.8) { this.hide(this.sitting, i); this.hide(this.flying, i); return; }
-      if (late === 0) { this.hide(this.flying, i); const peck = Math.sin(t * 2.3 + i * 2.7) > 0.6 ? 0.5 : 0, look = Math.floor(t * 0.4 + i * 0.37) * 1.7; this.set(this.sitting, i, c.x, c.y, c.z, c.yaw + look, peck, 1); return; }
-      this.hide(this.sitting, i); const rise = Math.min(1, late / 5), k = 1 - (1 - rise) ** 2, a = c.turn + late * (0.75 + (i % 3) * 0.08), r = k * (8 + (i % 4) * 2.2), x = c.x + (hx - c.x) * k + Math.sin(a) * r, z = c.z + (hz - c.z) * k + Math.cos(a) * r;
-      this.set(this.flying, i, x, c.y + 0.25 + k * (11 + (i % 3) * 1.5) + Math.sin(t + i) * 0.4 * k, z, a + Math.PI / 2, -0.3, 1, Math.sin(t * (rise < 1 ? 17 : 10) + i) * 1.5, 1);
+      const f = this.up[c.flock], [hx, hz] = FLOCKS[c.flock], late = Math.max(0, f.t - (i % ROOST) * 0.07); if (Math.hypot(hx - focus.x, hz - focus.z) > reach || night > 0.8) return;
+      if (late === 0) { const peck = Math.sin(t * 2.3 + i * 2.7) > 0.6 ? 0.5 : 0, look = Math.floor(t * 0.4 + i * 0.37) * 1.7; this.set(this.sitting, sitting++, c.x, c.y, c.z, c.yaw + look, peck, 1); return; }
+      const rise = Math.min(1, late / 5), k = 1 - (1 - rise) ** 2, a = c.turn + late * (0.75 + (i % 3) * 0.08), r = k * (8 + (i % 4) * 2.2), x = c.x + (hx - c.x) * k + Math.sin(a) * r, z = c.z + (hz - c.z) * k + Math.cos(a) * r;
+      this.set(this.flying, flying++, x, c.y + 0.25 + k * (11 + (i % 3) * 1.5) + Math.sin(t + i) * 0.4 * k, z, a + Math.PI / 2, -0.3, 1, Math.sin(t * (rise < 1 ? 17 : 10) + i) * 1.5, 1);
     });
-    for (const m of [this.bodies, this.legs, this.hares, this.sitting, this.flying]) m.instanceMatrix.needsUpdate = true;
+    for (const [m, n] of [[this.bodies, deer], [this.legs, deer * 4], [this.hares, hares], [this.sitting, sitting], [this.flying, flying]] as const) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; }
   }
   /** Used by the world check: no animal may live on a road or in the water. */
   static homes() { return [...HERDS.map(([x, z]) => [x, z]), ...RABBITS, ...FLOCKS].map(([x, z]) => ({ x, z, dry: open(x, z), road: distToPath(x, z) })); }
