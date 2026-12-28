@@ -1,12 +1,15 @@
 import { xpToNext, type ClassId } from './progression';
 import { CHAMPIONS, SEAL, WARDS, type ChampionId, type EnemyType } from './enemies';
 import { NPC_BY_ID } from './npcs';
+import type { PlaceId } from './places';
 
 /** `at` moves the map marker to one objective while it is unfinished. */
 export type Objective = { at?: Marker } & (
   | { type: 'move' | 'jump' | 'dodge' | 'strike' | 'enter' | 'artifact' | 'ward' | 'seal'; label: string; count: number }
   | { type: 'kill'; enemy: EnemyType; label: string; count: number }
   | { type: 'champion'; champion: ChampionId; label: string; count: number }
+  /** Arriving at a place. Having been there before counts too. */
+  | { type: 'visit'; place: PlaceId; label: string; count: number }
   | { type: 'crate'; label: string; count: number }
   | { type: 'talk'; npc: string; label: string; count: number });
 export interface Marker { x: number; z: number; r: number }
