@@ -33,5 +33,6 @@ export class LocalTransport implements Transport {
     this.onFrame({ snap: this.sim.snapshot(), self: withSelf ? this.sim.self(this.playerId)! : undefined, events: out.map((o) => o.ev) });
   }
   save() { this.sinceSave = 0; const s = this.sim.exportSave(this.playerId); if (s) writeSave(s); }
-  async dispose() { this.save(); window.removeEventListener('pagehide', this.unload); document.removeEventListener('visibilitychange', this.unload); }
+  /** Leaving the world also gives back the player's rooms in the Deep, which the next game may need. */
+  async dispose() { this.save(); this.sim.removePlayer(this.playerId); window.removeEventListener('pagehide', this.unload); document.removeEventListener('visibilitychange', this.unload); }
 }

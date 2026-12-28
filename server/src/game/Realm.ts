@@ -14,16 +14,22 @@ export class Realm {
   has(id: string) { return this.members.has(id); }
 
   join(save: CharacterSave, send: Member['send']) { this.sim.addPlayer(save); this.members.set(save.id, { send, selfAge: 99 }); this.announce(`${save.name} has entered Eldoria.`, save.id); }
-  leave(id: string) { if (!this.members.delete(id)) return; const s = this.sim.removePlayer(id); if (s) { this.db.saveCharacter(s); this.announce(`${s.name} has left Eldoria.`); } }
+  leave(id: string) { if (!this.members.delete(id)) return; const s = this.sim.removePlayer(id); if (s) { this.save(s); this.announce(`${s.name} has left Eldoria.`); } }
   command(id: string, c: Command) { if (this.members.has(id)) this.sim.handle(id, c); }
   private announce(text: string, except?: string) { for (const id of this.members.keys()) if (id !== except) this.sim.emit({ e: 'chat', from: '', text, system: true }, id); }
-  saveAll() { this.saveAge = 0; for (const id of this.members.keys()) { const s = this.sim.exportSave(id); if (s) this.db.saveCharacter(s); } }
+  saveAll() { this.saveAge = 0; for (const id of this.members.keys()) { const s = this.sim.exportSave(id); if (s) this.save(s); } }
+  /** One character that cannot be written must not cost the others their progress, or stop the world. */
+  private save(s: CharacterSave) { try { this.db.saveCharacter(s); } catch (e) { console.error('[save]', s.id, e); } }
 
   private pump() {
     const now = performance.now(); this.acc = Math.min(this.acc + (now - this.last) / 1000, 0.5); this.last = now;
-    while (this.acc >= TICK) { this.acc -= TICK; this.ticks++; this.saveAge += TICK; if (this.members.size) this.sim.step(TICK); this.pending.push(...this.sim.drain()); if (this.ticks % SEND_EVERY === 0) this.broadcast(); }
+    while (this.acc >= TICK) { this.acc -= TICK; this.ticks++; this.saveAge += TICK; if (this.members.size) this.step(); this.pending.push(...this.sim.drain()); if (this.ticks % SEND_EVERY === 0) this.broadcast(); }
     if (this.saveAge > AUTOSAVE) this.saveAll();
   }
+
+  /** An error in the rules ends this step, not the server. It is written down at most once a second. */
+  private step() { try { this.sim.step(TICK); } catch (e) { if (this.last - this.failed > 1000) { this.failed = this.last; console.error('[step]', e); } } }
+  private failed = -Infinity;
 
   /** Where an event happens, or null when everyone should hear it. */
   private place(ev: SimEvent): { x: number; z: number } | null {

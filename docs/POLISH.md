@@ -65,3 +65,40 @@ What did it: characters more than about 16 m away use a lighter model, all enemi
 - The body always turns towards where it walks, so there is no sideways step. Enemy swings now show an arc, but not the exact area they hit.
 - There are only four kinds of ordinary enemy.
 - Firefox, Safari, phones and touch are not tested.
+
+# Second pass, version 23
+
+Another read through the rules, the server, the graphics and the interface. No new systems, and no change to balance.
+
+## Bugs fixed
+
+- An enemy killed twice in the same moment, which could happen when a boss in the Deep fell, paid twice.
+- A short stun cut a longer one short. Enemies on their way home could be stunned, slowed, rooted or pulled, which broke their return.
+- When a player died or left, their burning ground and traps stayed on everybody's screen.
+- When Hecate's third gift made a spell ready again, other rules did not see that it had been cast.
+- Tomorrow's Wound and Borrowed Heartbeat could be taken off to escape what was still owed.
+- Gold in a chest that was opened but not emptied was lost when the game was closed.
+- Unspent skill points above 10 were lost on loading, although quests give extra ones.
+- When two flashes overlapped, the lights fought over which one to show. An old field that ended could take a newer one with it.
+- After a hidden tab came back online, everything it had missed went off at once.
+- Music that failed to load once stayed silent until the next change of scene.
+- On the server, one character that could not be written stopped the others from being saved, and an error in the rules could stop the server.
+- Leaving the world did not give back the player's room in the Deep or free the shapes of other players.
+
+## Faster
+
+- Buildings are cut into smaller squares. Far ones use simpler shapes that keep their wood and slates, and those behind the fog are not drawn.
+- Spell effects are prepared while loading. The graphics card used to build them in the middle of a fight, which is what a stutter on the first cast is.
+- Things that never move, or cannot be seen, are no longer worked out every frame.
+- On an older graphics card, Auto starts at Lowest and climbs, instead of starting high and dropping.
+
+Triangles per frame in thousands, before and after. Enemies wander, so a few thousand either way is chance.
+
+| Scene | Lowest | Low | Medium |
+| --- | --- | --- | --- |
+| Village | 78 to 68 | 315 to 253 | 674 to 547 |
+| Forest edge | 60 to 49 | 275 to 183 | 640 to 494 |
+| North road | 76 to 74 | 328 to 290 | 735 to 620 |
+| Lake | 70 to 45 | 512 to 245 | 886 to 595 |
+
+Shaders built during the same short fight (240 frames) at Medium: 15 to 17 before, 2 after. Processor time per frame fell by about 10% at Medium. This was measured without a graphics card, so the frame rate on a real computer is still unknown.

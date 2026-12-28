@@ -40,6 +40,9 @@ const MOVES: Partial<Record<AbilityId, [ActionKind, number, number]>> = {
   wraithcall: ['lift', 0.2, 0.5], spirit_ward: ['heart', 0.16, 0.5], soul_chains: ['draw', 0.1, 0.5], army_of_the_forgotten: ['lift', 0.34, 0.8],
   divine_reckoning: ['slam', 0.18, 0.5], cataclysm: ['lift', 0.1, 0.6], arcane_nova: ['burst', 0.08, 0.4], final_account: ['sweep', 0.08, 0.42],
 };
+/** The entries of one snapshot by id. Several frames look through the same snapshot, so each list is only sorted out once. */
+const sorted = new WeakMap<object, Map<unknown, unknown>>();
+function byId<K, T extends { id: K }>(list: T[]): Map<K, T> { let m = sorted.get(list) as Map<K, T> | undefined; if (!m) sorted.set(list, (m = new Map(list.map((o) => [o.id, o])))); return m; }
 /** Keeps a 3D view for every enemy and player, and interpolates between snapshots. */
 export class EntityViews {
   readonly group = new THREE.Group(); readonly enemies = new Map<number, EnemyView>(); readonly players = new Map<string, PlayerView>();
@@ -73,7 +76,7 @@ export class EntityViews {
     const t = this.now - this.delay; let i = this.buffer.length - 1; while (i > 0 && this.buffer[i].at > t) i--;
     const a = this.buffer[i], b = this.buffer[Math.min(i + 1, this.buffer.length - 1)], k = b.at > a.at ? Math.min(1, Math.max(0, (t - a.at) / (b.at - a.at))) : 1, newest = this.buffer[this.buffer.length - 1].snap;
 
-    const prevE = new Map(a.snap.enemies.map((e) => [e.id, e])), seenE = new Set<number>();
+    const prevE = byId(a.snap.enemies), seenE = new Set<number>();
     for (const n of b.snap.enemies) {
       seenE.add(n.id); const p = prevE.get(n.id) ?? n, v = this.enemies.get(n.id) ?? this.makeEnemy(n); const jump = Math.hypot(n.x - p.x, n.z - p.z) > 6;
       const x = jump ? n.x : lerp(p.x, n.x, k), y = jump ? n.y : lerp(p.y, n.y, k), z = jump ? n.z : lerp(p.z, n.z, k), sp = dt > 0 && !jump ? Math.hypot(x - v.x, z - v.z) / dt : 0;
@@ -91,21 +94,21 @@ export class EntityViews {
     for (const [id, v] of this.enemies) if (!seenE.has(id)) { v.rig.dispose(); this.enemies.delete(id); }
 
     this.friends(a.snap, b.snap, k, dt, cam);
-    const prevP = new Map(a.snap.players.map((e) => [e.id, e])), latest = new Map(newest.players.map((e) => [e.id, e])), seenP = new Set<string>();
+    const prevP = byId(a.snap.players), latest = byId(newest.players), seenP = new Set<string>();
     for (const n0 of b.snap.players) {
-      const n = latest.get(n0.id) ?? n0; seenP.add(n.id); const p = prevP.get(n.id) ?? n0, v = this.players.get(n.id) ?? this.makePlayer(n), key = lookKey(n);
+      const n = latest.get(n0.id) ?? n0; seenP.add(n.id); const p = prevP.get(n.id) ?? n0, v = this.players.get(n.id) ?? this.makePlayer(n), key = n === v.snap ? v.look : lookKey(n);
       if (key !== v.look) { const look = playerLook(n.cls, n.appearance, n.equipment, n.race); v.look = key; v.rig.setGeometry(humanoidGeometry(look)); dressed(v.rig, look); }
       v.snap = n; const an = v.anim; if (n.dead) { if (an.dead < 0) an.dead = 0; } else an.dead = -1; an.casting = !!n.cast; an.spin = n.spinning && !n.dead ? an.spin + dt : 0;
       if (n.id === this.selfId) { v.x = self.pos.x; v.y = self.pos.y; v.z = self.pos.z; v.yaw = self.yaw; an.speed = self.speed; an.airborne = !self.grounded; an.vy = self.vy; an.heading = self.heading; }
       else { const x = lerp(p.x, n0.x, k), y = lerp(p.y, n0.y, k), z = lerp(p.z, n0.z, k), sp = dt > 0 ? Math.hypot(x - v.x, z - v.z) / dt : 0; an.speed = lerp(an.speed, Math.min(sp, 14), Math.min(1, dt * 10)); an.heading = an.speed > 0.5 ? angleDiff(v.yaw, Math.atan2(n0.x - p.x, n0.z - p.z)) : 0; an.airborne = !n0.g; an.vy = dt > 0 ? (y - v.y) / dt : 0; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n0.yaw) * k) * Math.min(1, dt * 16); }
       v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw; this.guise(v, n, dt); this.copyOf(v, n, dt); v.rig.distance = n.id === this.selfId ? 0 : Math.hypot(v.x - cam.x, v.z - cam.z); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
     }
-    for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); v.wolf?.dispose(); v.copy?.dispose(); if (v.copy) this.group.remove(v.copy.root); this.players.delete(id); }
+    for (const [id, v] of this.players) if (!seenP.has(id)) { this.drop(v); this.players.delete(id); }
   }
 
   /** Wolves of moonlight and the forgotten dead. All of one kind share one body. */
   private friends(a: Snapshot, b: Snapshot, k: number, dt: number, cam: THREE.Vector3) {
-    const before = new Map(a.allies.map((o) => [o.id, o])), seen = new Set<number>();
+    const before = byId(a.allies), seen = new Set<number>();
     for (const n of b.allies) {
       seen.add(n.id); const wolf = n.kind === 'wolf'; let v = this.allies.get(n.id);
       if (!v) { const rig = wolf ? buildWolf((this.moonWolf ??= new Body(wolfGeometry()))) : buildHumanoid(WRAITH, (this.wraith ??= new Body(humanoidGeometry(WRAITH)))); rig.root.scale.setScalar((wolf ? 1 : 0.98) * n.size); rig.material.color.set(wolf ? '#a8ccff' : '#8ff0dc'); rig.material.uDissolve.value = 1; rig.shadow = false; this.group.add(rig.root); v = { snap: n, rig, anim: newAnim(), x: n.x, y: n.y, z: n.z, yaw: n.yaw, here: 0, gone: false }; this.allies.set(n.id, v); }
@@ -155,5 +158,12 @@ export class EntityViews {
     else if (ev.e === 'power') { const v = this.view(ev.source); if (v) play(v.anim, ev.id === 'wolfs_leap' || ev.id === 'ground_breaker' ? 'heavy' : ev.id === 'grave_volley' ? 'bow' : ev.id === 'feral_transformation' || ev.id === 'infernal_surge' || ev.id === 'radiant_pulse' ? 'burst' : ev.target === null ? 'raise' : 'cast', 0.1, 0.4); }
     else if (ev.e === 'damage') { const v = this.view(ev.target); if (!v) return; v.rig.hit(ev.school === 'frost' ? '#6fc8ff' : ev.school === 'nature' ? '#8ee06a' : ev.school === 'blood' ? '#ff3a4a' : ev.school === 'physical' ? '#ffffff' : '#ff9a60'); if (!v.anim.action) play(v.anim, 'hurt', 0, 0.22); }
   }
-  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); for (const v of this.players.values()) v.copy?.dispose(); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); for (const v of this.allies.values()) v.rig.dispose(); this.allies.clear(); this.wraith?.dispose(); this.moonWolf?.dispose(); }
+  /** Everything that belongs to one player alone. */
+  private drop(v: PlayerView) {
+    for (const r of [v.rig, v.wolf, v.copy]) r?.dispose(); v.shield.mesh.geometry.dispose(); v.shield.mesh.material.dispose();
+    for (const m of v.claws ?? []) m.geometry.dispose(); v.torches?.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+  }
+  dispose() {
+    for (const v of this.enemies.values()) v.rig.dispose(); for (const v of this.players.values()) this.drop(v); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); for (const v of this.allies.values()) v.rig.dispose(); this.allies.clear(); this.wraith?.dispose(); this.moonWolf?.dispose();
+  }
 }

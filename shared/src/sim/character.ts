@@ -13,6 +13,8 @@ import { newFinds, sanitizeFinds } from './findSave';
 import { newPath, pathStats, sanitizePath } from './pathSave';
 import type { Appearance, CharacterSave, CharacterSummary, Stats } from './types';
 
+/** One skill point for every level, and those that quests hand out. */
+const MOST_POINTS = LEVEL_CAP + Object.values(QUESTS).reduce((n, q) => n + (q.rewards.points ?? 0), 0);
 export const START_POS = { x: 3, z: 26, yaw: 0 };
 export const NAME_PATTERN = /^[A-Za-z][A-Za-z' -]{1,14}[A-Za-z]$/;
 
@@ -82,7 +84,7 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   const talents: CharacterSave['talents'] = {};
   for (const tier of TALENT_TIERS) { const id = r.talents?.[tier]; if (typeof id === 'string' && Object.hasOwn(TALENTS, id) && level >= tier) { const t = TALENTS[id]; if (t.tier === tier && (!t.cls || t.cls === r.cls)) talents[tier] = id; } }
   const out: CharacterSave = {
-    ...base, level, xp: num(r.xp, 0, Math.max(0, xpToNext(level) - 1), 0) | 0, gold: num(r.gold, 0, 1e7, 0) | 0, skillPoints: num(r.skillPoints, 0, LEVEL_CAP, 0) | 0,
+    ...base, level, xp: num(r.xp, 0, Math.max(0, xpToNext(level) - 1), 0) | 0, gold: num(r.gold, 0, 1e7, 0) | 0, skillPoints: num(r.skillPoints, 0, MOST_POINTS, 0) | 0,
     spells, ranks, bag, equipment, quests, chests, talents, wards: Array.isArray(r.wards) ? [...new Set(r.wards)].filter((n) => Number.isInteger(n) && n >= 0 && n < WARDS.length) : [], crates: Array.isArray(r.crates) ? r.crates.filter((n) => Number.isInteger(n)) : [],
     found: Array.isArray(r.found) ? SPOT_IDS.filter((id) => r.found!.includes(id)) : [],
     pos: { x: num(r.pos?.x, -190, 190, base.pos.x), y: num(r.pos?.y, -10, 90, base.pos.y), z: num(r.pos?.z, -190, 190, base.pos.z), yaw: num(r.pos?.yaw, -10, 10, 0) },

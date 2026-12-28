@@ -21,24 +21,42 @@ const decalShader = {
     }`,
 };
 
-/** Disc, wedge or strip that hugs the terrain. */
-export function groundGeometry(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, inner = 0) {
-  const pos: number[] = [], uv: number[] = [], idx: number[] = [], nr = shape === 'line' ? 1 : 7, na = shape === 'line' ? 16 : shape === 'circle' ? 44 : 22, base = heightAt(x, z), flat = Math.abs(y - base) > 3;
+type Shape = 'circle' | 'cone' | 'line';
+/** Disc, wedge or strip that hugs the terrain. Given a geometry it made before, it only moves the corners. */
+export function groundGeometry(shape: Shape, x: number, z: number, r: number, yaw: number, arc: number, y: number, inner = 0, old?: THREE.BufferGeometry) {
+  const nr = shape === 'line' ? 1 : 7, na = shape === 'line' ? 16 : shape === 'circle' ? 44 : 22, base = heightAt(x, z), flat = Math.abs(y - base) > 3, g = old ?? new THREE.BufferGeometry(), n = (na + 1) * (nr + 1), pos = old ? (old.attributes.position.array as Float32Array) : new Float32Array(n * 3), uv = old ? null : new Float32Array(n * 2); let p = 0, q = 0;
   for (let j = 0; j <= na; j++) for (let i = 0; i <= nr; i++) {
     let px: number, pz: number; const u = i / nr, v = j / na;
     if (shape === 'line') { const s = (u - 0.5) * arc * 2, d = v * r; px = x + Math.sin(yaw) * d + Math.cos(yaw) * s; pz = z + Math.cos(yaw) * d - Math.sin(yaw) * s; }
     else { const a = shape === 'circle' ? v * TAU : yaw - arc + v * arc * 2, d = r * (inner + (1 - inner) * u); px = x + Math.sin(a) * d; pz = z + Math.cos(a) * d; }
-    pos.push(px, (flat ? y : heightAt(px, pz)) + 0.09, pz); uv.push(shape === 'line' ? 0.5 : inner + (1 - inner) * u, v);
+    pos[p++] = px; pos[p++] = (flat ? y : heightAt(px, pz)) + 0.09; pos[p++] = pz; if (uv) { uv[q++] = shape === 'line' ? 0.5 : inner + (1 - inner) * u; uv[q++] = v; }
   }
+  if (old) { old.attributes.position.needsUpdate = true; return old; } const idx: number[] = [];
   for (let j = 0; j < na; j++) for (let i = 0; i < nr; i++) { const a = j * (nr + 1) + i, b = a + 1, c = a + nr + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv!, 2)); g.setIndex(idx); return g;
 }
+
+/** Shapes that every spell of a kind shares. */
+const shapes = new Map<string, THREE.BufferGeometry>();
+const shape = (name: string, make: () => THREE.BufferGeometry) => { let g = shapes.get(name); if (!g) { shapes.set(name, (g = make())); g.userData.shared = true; } return g; };
+const RING = () => new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+/** Thin and dark at the tail, wide and bright where the blade is now. */
+const CRESCENT = () => {
+  const g = new THREE.RingGeometry(0.6, 1.12, 24, 3, 0, 2.7), at = g.attributes.position, c = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), a = Math.atan2(y, x) / 2.7, r = (Math.hypot(x, y) - 0.6) / 0.52, w = 1.12 - 0.5 * a * (1 - a) * 2.6 * (1 - r), l = Math.hypot(x, y); at.setXY(i, (x / l) * w, (y / l) * w); c.fill(Math.max(0, 1 - a) ** 1.6 * r * r * 1.5, i * 3, i * 3 + 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g.rotateX(-Math.PI / 2);
+};
+const STAR = () => { const g = new THREE.CircleGeometry(1, 12), at = g.attributes.position; for (let i = 2; i < at.count; i++) { const r = (i - 1) % 3 ? 0.14 : (i - 1) % 6 ? 0.55 : 1; at.setXY(i, at.getX(i) * r, at.getY(i) * r); } return g; };
+const BEAM = () => { const g = new THREE.CylinderGeometry(0.55, 0.95, 4.2, 24, 8, true).translate(0, 2.1, 0), h = g.attributes.position, fade = new Float32Array(h.count * 3); for (let i = 0; i < h.count; i++) fade.fill((1 - h.getY(i) / 4.2) ** 1.8, i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(fade, 3)); return g; };
+const decalLook = (uniforms: Record<string, THREE.IUniform>, blending: THREE.Blending) => new THREE.ShaderMaterial({ ...decalShader, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
 
 /** Everything that flashes, burns or warns. Driven only by simulation events. */
 export class Effects {
   readonly group = new THREE.Group();
   readonly particles = new Particles();
   readonly flashLight = new THREE.PointLight(0xffffff, 0, 22, 1.8);
+  /** One hidden example of every kind of look. Three throws a shader away with the last material that used it, so without these the next spell of that kind would stall the game while it is made again. */
+  readonly warm = new THREE.Group();
+  private flashes: { x: number; y: number; z: number; color: THREE.Color; power: number; left: number; life: number }[] = [];
   private active: Timed[] = []; private telegraphs = new Map<number, Timed>(); private time = 0;
   /** Resolves a living entity to a point on its body. */
   locate: (id: string | number, height?: number) => THREE.Vector3 | null = () => null;
@@ -46,17 +64,28 @@ export class Effects {
   /** Whether an enemy is still standing. */
   alive: (id: number) => boolean = () => true;
 
-  constructor(scene: THREE.Scene) { this.group.add(this.particles.points, this.flashLight); scene.add(this.group); }
+  constructor(scene: THREE.Scene) {
+    this.group.add(this.particles.points, this.flashLight, this.warm); scene.add(this.group); this.warm.visible = false;
+    const g = new THREE.PlaneGeometry(), painted = new THREE.PlaneGeometry(), shaded = this.glow('#ffffff'); painted.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 3)); shaded.vertexColors = true;
+    const many = (m: THREE.Material, tinted = false) => { const im = new THREE.InstancedMesh(g, m, 1); if (tinted) im.setColorAt(0, new THREE.Color()); return im; }, front = this.glow('#ffffff'); front.side = THREE.FrontSide; front.vertexColors = true;
+    this.warm.add(new THREE.Mesh(g, this.glow('#ffffff')), new THREE.Mesh(painted, shaded), new THREE.Mesh(painted, front), new THREE.Mesh(g, decalLook({}, THREE.NormalBlending)), new THREE.Mesh(g, new THREE.MeshBasicMaterial()), new THREE.Mesh(g, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide })),
+      many(new THREE.MeshBasicMaterial()), many(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), many(this.glow('#ffffff'), true), many(new THREE.MeshLambertMaterial({ transparent: true, flatShading: true })));
+  }
 
   add(life: number, update: Timed['update'], end: () => void = () => {}): Timed { const t = { t: 0, life, update, end }; this.active.push(t); return t; }
   mesh(g: THREE.BufferGeometry, m: THREE.Material, order = 3) { const o = new THREE.Mesh(g, m); o.renderOrder = order; o.frustumCulled = false; this.group.add(o); return o; }
-  drop(o: THREE.Mesh | THREE.Line) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+  drop(o: THREE.Mesh | THREE.Line) { this.group.remove(o); if (!o.geometry.userData.shared) o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
   glow(color: THREE.ColorRepresentation, opacity = 1) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); }
-  flash(x: number, y: number, z: number, color: THREE.ColorRepresentation, power: number, life = 0.25) { this.flashLight.color.set(color); this.flashLight.position.set(x, y, z); this.add(life, (k) => { this.flashLight.intensity = power * (1 - k); }, () => { this.flashLight.intensity = 0; }); }
+  flash(x: number, y: number, z: number, color: THREE.ColorRepresentation, power: number, life = 0.25) { this.flashes.push({ x, y, z, color: new THREE.Color(color), power, left: life, life }); }
+  /** There is one light for all flashes. The brightest one has it. */
+  private shine(dt: number) {
+    let best = null as (typeof this.flashes)[0] | null, most = 0; this.flashes = this.flashes.filter((f) => { const now = f.power * (f.left / f.life); if (now > most) { most = now; best = f; } f.left -= dt; return f.left > 0; });
+    this.flashLight.intensity = most; if (best) { this.flashLight.position.set(best.x, best.y, best.z); this.flashLight.color.copy(best.color); }
+  }
 
   decal(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, color: string, life: number, mode: 0 | 1, inner = 0): Timed & { mesh: THREE.Mesh } {
     const u = { color: { value: new THREE.Color(color) }, fill: { value: 0 }, alpha: { value: 0 }, mode: { value: mode }, uTime: { value: 0 }, cone: { value: shape === 'circle' ? 0 : 1 } };
-    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y, inner), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode && color !== SCHOOL_COLOR.blood ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
+    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y, inner), decalLook(u, mode && color !== SCHOOL_COLOR.blood ? THREE.AdditiveBlending : THREE.NormalBlending), 2);
     return Object.assign(this.add(life, (k) => { u.fill.value = k; u.uTime.value = this.time; u.alpha.value = Math.min(1, k * 8) * (mode ? Math.min(1, (1 - k) * 6) : 1) * 0.9; }, () => this.drop(m)), { mesh: m });
   }
   telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0), d = this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0, e.inner), end = d.end; d.end = () => { end(); this.telegraphs.delete(e.id); }; this.telegraphs.set(e.id, d); }
@@ -82,22 +111,19 @@ export class Effects {
     this.particles.burst({ x, y: y + 0.3, z, n: 20 + r * 12, color: c, color2: '#ffffff', speed: 3 + r, up: 2.5, spread: r * 0.9, size: 0.34, life: 0.7, gravity: 6 }); this.flash(x, y + 1.5, z, c, 50, 0.3);
   }
   shockwave(x: number, y: number, z: number, r: number, color: string, life: number) {
-    const m = this.mesh(new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2), this.glow(color)); m.position.set(x, y + 0.22, z);
+    const m = this.mesh(shape('ring', RING), this.glow(color)); m.position.set(x, y + 0.22, z);
     this.add(life, (k) => { const s = r * (1 - (1 - k) ** 3); m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = (1 - k) * 0.95; }, () => this.drop(m));
   }
   /** Bright crescent that follows a weapon swing. */
   slash(p: THREE.Vector3, yaw: number, color: string, scale = 1, tilt = 0.35) {
-    // Thin and dark at the tail, wide and bright where the blade is now
-    const g = new THREE.RingGeometry(0.6, 1.12, 24, 3, 0, 2.7), at = g.attributes.position, c = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), a = Math.atan2(y, x) / 2.7, r = (Math.hypot(x, y) - 0.6) / 0.52, w = 1.12 - 0.5 * a * (1 - a) * 2.6 * (1 - r), l = Math.hypot(x, y); at.setXY(i, (x / l) * w, (y / l) * w); c.fill(Math.max(0, 1 - a) ** 1.6 * r * r * 1.5, i * 3, i * 3 + 3); }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const glow = this.glow(color); glow.vertexColors = true; const m = this.mesh(g.rotateX(-Math.PI / 2), glow); m.position.set(p.x, p.y, p.z); m.scale.setScalar(1.7 * scale);
+    const glow = this.glow(color); glow.vertexColors = true; const m = this.mesh(shape('crescent', CRESCENT), glow); m.position.set(p.x, p.y, p.z); m.scale.setScalar(1.7 * scale);
     this.add(0.24, (k) => { m.rotation.set(0, yaw + 0.9 - k * 2.6 - 1.4, 0, 'YXZ'); m.rotation.z = tilt; (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.8; }, () => this.drop(m));
   }
   /** Dust thrown up by feet and falls. */
   dust(x: number, y: number, z: number, n: number, speed: number) { this.particles.burst({ x, y: y + 0.12, z, n, color: '#5a4c38', color2: '#3a3226', speed, ring: n > 10, spread: 0.35, size: 0.62, life: 0.55, gravity: -0.4, drag: 3.5 }); }
   /** A short star where a blow lands, larger for critical hits. */
   hit(p: THREE.Vector3, color: string, crit: boolean) {
-    const g = new THREE.CircleGeometry(1, 12), at = g.attributes.position; for (let i = 2; i < at.count; i++) { const r = (i - 1) % 3 ? 0.14 : (i - 1) % 6 ? 0.55 : 1; at.setXY(i, at.getX(i) * r, at.getY(i) * r); }
-    const m = this.mesh(g, this.glow(color), 5), s = crit ? 1.25 : 0.65, turn = Math.random() * 3; m.position.copy(p); m.onBeforeRender = (_r, _s, cam) => { m.quaternion.copy(cam.quaternion); m.rotateZ(turn); m.updateMatrixWorld(); };
+    const m = this.mesh(shape('star', STAR), this.glow(color), 5), s = crit ? 1.25 : 0.65, turn = Math.random() * 3; m.position.copy(p); m.onBeforeRender = (_r, _s, cam) => { m.quaternion.copy(cam.quaternion); m.rotateZ(turn); m.updateMatrixWorld(); };
     this.add(crit ? 0.22 : 0.14, (k) => { m.scale.setScalar(s * (0.35 + 0.65 * (1 - (1 - k) ** 3))); (m.material as THREE.MeshBasicMaterial).opacity = 1 - k * k; }, () => this.drop(m));
   }
   lightning(p: THREE.Vector3) {
@@ -111,9 +137,9 @@ export class Effects {
   }
   /** Spikes that rise out of the ground in a circle, then sink. */
   private spikes(x: number, z: number, r: number, count: number, color: string, emissive: string, life: number, width = 0.24, lean = 0.45) {
-    const g = new THREE.ConeGeometry(width, 1.5, 4), im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color, emissive, transparent: true, opacity: 0.9, flatShading: true }), count), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    const spots = Array.from({ length: count }, (_, i) => { const a = (i / count) * TAU + Math.random() * 0.2, d = r * (0.35 + (i % 3) * 0.29); return { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, a, d: d / r, s: 0.6 + Math.random() * 0.8 }; }); im.frustumCulled = false; this.group.add(im);
-    this.add(life, (k) => { spots.forEach((s, i) => { const u = Math.min(1, Math.max(0, (k * life - s.d * 0.25) / 0.18)), f = 1 - Math.max(0, (k - 0.7) / 0.3); q.setFromEuler(e.set(Math.cos(s.a) * lean, 0, -Math.sin(s.a) * lean)); im.setMatrixAt(i, mt.compose(new THREE.Vector3(s.x, heightAt(s.x, s.z) - 0.6 + u * 1.1 * f, s.z), q, new THREE.Vector3(s.s, s.s * u, s.s))); }); im.instanceMatrix.needsUpdate = true; }, () => { this.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
+    const g = new THREE.ConeGeometry(width, 1.5, 4), im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color, emissive, transparent: true, opacity: 0.9, flatShading: true }), count), mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3();
+    const spots = Array.from({ length: count }, (_, i) => { const a = (i / count) * TAU + Math.random() * 0.2, d = r * (0.35 + (i % 3) * 0.29); return { x: x + Math.sin(a) * d, z: z + Math.cos(a) * d, a, d: d / r, s: 0.6 + Math.random() * 0.8, y: heightAt(x + Math.sin(a) * d, z + Math.cos(a) * d) }; }); im.frustumCulled = false; this.group.add(im);
+    this.add(life, (k) => { spots.forEach((s, i) => { const u = Math.min(1, Math.max(0, (k * life - s.d * 0.25) / 0.18)), f = 1 - Math.max(0, (k - 0.7) / 0.3); q.setFromEuler(e.set(Math.cos(s.a) * lean, 0, -Math.sin(s.a) * lean)); im.setMatrixAt(i, mt.compose(at.set(s.x, s.y - 0.6 + u * 1.1 * f, s.z), q, size.set(s.s, s.s * u, s.s))); }); im.instanceMatrix.needsUpdate = true; }, () => { this.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
   }
   brambles(x: number, y: number, z: number, r: number, life: number) { this.shockwave(x, y, z, r, '#8ee06a', 0.45); this.spikes(x, z, r, 26, '#5f7a3a', '#1f3a12', life, 0.13, -0.55); this.particles.burst({ x, y: y + 0.3, z, n: 40, color: '#8ee06a', color2: '#5a3f26', speed: r, ring: true, size: 0.28, life: 0.6, gravity: 5 }); }
   /** Arrows falling on a circle for as long as the ability lasts. */
@@ -130,9 +156,8 @@ export class Effects {
   }
   consecration(x: number, y: number, z: number, r: number, life: number) { this.decal('circle', x, z, r, 0, 0, y, '#ffcf55', life, 1); this.shockwave(x, y, z, r, '#ffe08a', 0.5); this.add(life, (_k, dt) => { if (Math.random() < dt * 34 * this.particles.density) { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * r; this.particles.emit(x + Math.sin(a) * d, y + 0.15, z + Math.cos(a) * d, 0, 1.6 + Math.random(), 0, 1, 0.78, 0.3, 0.3, 1); } }); }
   column(id: string | number, color: string, color2: string, life = 0.9) {
-    const g = new THREE.CylinderGeometry(0.55, 0.95, 4.2, 24, 8, true).translate(0, 2.1, 0), h = g.attributes.position, fade = new Float32Array(h.count * 3); for (let i = 0; i < h.count; i++) fade.fill((1 - h.getY(i) / 4.2) ** 1.8, i * 3, i * 3 + 3);
-    g.setAttribute('color', new THREE.BufferAttribute(fade, 3)); const beam = this.glow(color, 0.4); beam.vertexColors = true; const m = this.mesh(g, beam); const p0 = this.locate(id, 0); if (p0) { m.position.copy(p0); this.shockwave(p0.x, p0.y, p0.z, 2.2, color, 0.5); this.flash(p0.x, p0.y + 1.5, p0.z, color, 40, 0.5); }
-    this.add(life, (k, dt) => { const p = this.locate(id, 0); if (p) { m.position.copy(p); for (let i = 0; i < 90 * dt * this.particles.density; i++) { const a = Math.random() * TAU, c = new THREE.Color(Math.random() < 0.5 ? color : color2); this.particles.emit(p.x + Math.sin(a) * 0.75, p.y + Math.random() * 0.8, p.z + Math.cos(a) * 0.75, 0, 2.6 + Math.random() * 1.6, 0, c.r, c.g, c.b, 0.24, 0.8); } } const s = 1 - k * 0.5; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.3; }, () => this.drop(m));
+    const beam = this.glow(color, 0.4), c1 = new THREE.Color(color), c2 = new THREE.Color(color2); beam.vertexColors = true; const m = this.mesh(shape('beam', BEAM), beam); const p0 = this.locate(id, 0); if (p0) { m.position.copy(p0); this.shockwave(p0.x, p0.y, p0.z, 2.2, color, 0.5); this.flash(p0.x, p0.y + 1.5, p0.z, color, 40, 0.5); }
+    this.add(life, (k, dt) => { const p = this.locate(id, 0); if (p) { m.position.copy(p); for (let i = 0; i < 90 * dt * this.particles.density; i++) { const a = Math.random() * TAU, c = Math.random() < 0.5 ? c1 : c2; this.particles.emit(p.x + Math.sin(a) * 0.75, p.y + Math.random() * 0.8, p.z + Math.cos(a) * 0.75, 0, 2.6 + Math.random() * 1.6, 0, c.r, c.g, c.b, 0.24, 0.8); } } const s = 1 - k * 0.5; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.3; }, () => this.drop(m));
   }
   /** A thread of light from a Grave Singer to whoever she heals, for as long as `on` says so. */
   song(source: number, target: number, life: number, on: () => boolean) {
@@ -141,11 +166,11 @@ export class Effects {
   }
   /** `viewHeight` is the height of the drawn picture in its own pixels. */
   update(dt: number, viewHeight: number) {
-    this.time += dt; this.particles.setScale(viewHeight * 0.9);
+    this.time += dt; this.particles.setScale(viewHeight * 0.9); this.shine(dt);
     for (let i = this.active.length - 1; i >= 0; i--) { const a = this.active[i]; a.t += dt; if (a.t >= a.life) { this.active.splice(i, 1); a.update(1, dt); a.end(); } else a.update(a.t / a.life, dt); }
     this.particles.update(dt);
   }
-  clear() { for (const a of this.active) a.end(); this.active = []; this.telegraphs.clear(); }
+  clear() { for (const a of this.active) a.end(); this.active = []; this.flashes = []; this.telegraphs.clear(); }
 }
 
 const SHIELDS = { divine: ['#ffce55', 1], arcane: ['#a06bff', 1], wind: ['#8ee06a', 0.6], rage: ['#ff3a3a', 0.28], spirit: ['#4fe8c8', 0.8] } as const;
@@ -164,5 +189,5 @@ export function shieldMesh() {
 export function selectionRing() {
   const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.frustumCulled = false; m.renderOrder = 3; m.visible = false;
   let last = '';
-  return { mesh: m, update(x: number, y: number, z: number, r: number, color: string, show: boolean) { m.visible = show; if (!show) return; const k = `${x.toFixed(2)},${z.toFixed(2)},${r}`; if (k !== last) { last = k; m.geometry.dispose(); m.geometry = groundGeometry('circle', x, z, r, 0, 0, y, 0.86); } m.material.color.set(color); } };
+  return { mesh: m, update(x: number, y: number, z: number, r: number, color: string, show: boolean) { m.visible = show; if (!show) return; const k = `${x.toFixed(2)},${z.toFixed(2)},${r}`; if (k !== last) { last = k; m.geometry = groundGeometry('circle', x, z, r, 0, 0, y, 0.86, m.geometry.index ? m.geometry : undefined); } m.material.color.set(color); } };
 }

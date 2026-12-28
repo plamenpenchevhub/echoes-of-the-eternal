@@ -226,7 +226,10 @@ export class GeoBuilder {
     for (const { from, to } of g.userData.parts as Part[]) {
       box.makeEmpty(); for (let i = from; i < to; i++) box.expandByPoint(v.fromArray(src.position, i * 3)); if (box.getSize(v).length() < min) continue;
       const at = b.pos.length / 3; if (skinned) b.extra.push({ at, uv: Array.prototype.slice.call(src.uv, from * 2, to * 2) as number[] });
-      for (let i = from; i < to; i++) { b.idx.push(b.pos.length / 3); for (let k = 0; k < 3; k++) { b.pos.push(src.position[i * 3 + k]); b.nor.push(src.normal[i * 3 + k]); b.col.push(src.color[i * 3 + k]); } b.glow.push(src.glow[i]); b.bone.push(skinned ? src.skinIndex[i * 4] : 0); b.sway.push(src.sway?.[i] ?? 0); b.place.push(0, 0, 0); b.face.push(0, 1, 0, 0); }
+      for (let i = from; i < to; i++) { b.idx.push(b.pos.length / 3); for (let k = 0; k < 3; k++) { b.pos.push(src.position[i * 3 + k]); b.nor.push(src.normal[i * 3 + k]); b.col.push(src.color[i * 3 + k]); } b.glow.push(src.glow[i]); b.bone.push(skinned ? src.skinIndex[i * 4] : 0); b.sway.push(src.sway?.[i] ?? 0);
+        // What does not bend keeps its painted surface: wood stays wood, and slates stay slates
+        if (src.face) { for (let k = 0; k < 3; k++) { b.place.push(src.place[i * 3 + k]); b.face.push(src.face[i * 4 + k] / 127); } b.face.push(src.face[i * 4 + 3]); } else { b.place.push(0, 0, 0); b.face.push(0, 1, 0, 0); }
+      }
     }
     b.bent = b.pos.length / 3; b.warp = g.userData.warp;
     for (const { mesh: m, matrix, colors, bone, sway, low, tall, loose } of g.userData.models as Placed[]) {

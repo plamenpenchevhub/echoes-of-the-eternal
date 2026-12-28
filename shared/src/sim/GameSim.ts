@@ -122,6 +122,8 @@ export class GameSim {
 
   /** `critBy` is the player whose critical hit ended it, if one did. */
   killEnemy(e: Enemy, critBy: string | null = null) {
+    // One death can bring on others, and nothing dies (or pays) twice.
+    if (e.state === 'dead') return;
     this.ai.cancel(e); spreadDots(this, e);
     e.hp = 0; e.state = 'dead'; e.diedAt = this.time; e.target = null; e.dots = [];
     const def = this.def(e), champ = e.champion && CHAMPIONS[e.champion], gold = champ?.gold ?? def.gold, title = enemyName(e);
@@ -158,11 +160,14 @@ export class GameSim {
     this.players.set(save.id, p);
     return p;
   }
+  /** Ends a player's fields and traps, and tells everyone who sees them. */
+  endGrounds(p: Player) { for (const z of [...p.grounds, ...p.traps]) this.emit({ e: 'zoneEnd', id: z.zone }); p.grounds = []; p.traps = []; }
   removePlayer(id: string): CharacterSave | null {
     const save = this.exportSave(id);
     const leaver = this.players.get(id); if (leaver) dropDeep(this, leaver);
     if (leaver?.ward) this.dismiss(`ward:${id}`);
     if (leaver?.run) endRun(this, leaver, 'quit');
+    if (leaver) this.endGrounds(leaver);
     this.players.delete(id); this.allies = this.allies.filter((a) => a.owner !== id);
     for (const e of this.enemies.values()) { e.threat.delete(id); e.tagged.delete(id); if (e.target === id) e.target = null; }
     return save;
@@ -173,6 +178,8 @@ export class GameSim {
     p.save.pos = { x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     p.save.updatedAt = Date.now();
     const out = structuredClone(p.save);
+    // The gold of a chest that was opened but not emptied: the save remembers only the items left in it.
+    for (const l of p.loot.values()) if (l.source.startsWith('chest:')) out.gold += l.gold;
     // Whoever leaves the game in the Deep has given up the run, and wakes at the top of the stair.
     if (p.run) { settle(out, p.run, 'quit'); out.pos = { x: STAIR.out.x, y: heightAt(STAIR.out.x, STAIR.out.z), z: STAIR.out.z, yaw: 0 }; out.hp = Math.max(out.hp, Math.round(p.stats.maxHp * 0.6)); }
     return out;
@@ -194,7 +201,8 @@ export class GameSim {
   /** The player's health has run out without a blow. */
   lethal(p: Player) { if (spared(this, p)) return; p.save.hp = 0; this.killPlayer(p); }
   killPlayer(p: Player) {
-    Object.assign(p, { dead: true, diedAt: this.time, casting: null, autoAttack: false, target: null, grounds: [], traps: [], absorb: 0, divineUntil: 0, graceUntil: 0, howlUntil: 0, dirty: true });
+    this.endGrounds(p);
+    Object.assign(p, { dead: true, diedAt: this.time, casting: null, autoAttack: false, target: null, absorb: 0, divineUntil: 0, graceUntil: 0, howlUntil: 0, dirty: true });
     dropDeep(this, p); dropFinds(p); clearTimers(p); this.allies = this.allies.filter((a) => a.owner !== p.save.id); this.blasts = this.blasts.filter((b) => b.owner !== p.save.id);
     this.emit({ e: 'death', target: p.save.id, name: p.save.name });
   }

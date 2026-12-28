@@ -29,11 +29,11 @@ export class Zones {
     if (e.look === 'lantern' || e.look === 'stake') { this.post(e, y); return; }
     const wall = e.shape === 'wall', ax = Math.sin(e.yaw + Math.PI / 2), az = Math.cos(e.yaw + Math.PI / 2);
     const decal = wall ? fx.decal('line', x - ax * e.r, z - az * e.r, e.r * 2, e.yaw + Math.PI / 2, 1.2, y, color, e.time, 0) : fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 1);
-    const end = decal.end; decal.end = () => { end(); this.live.delete(e.id); }; this.live.set(e.id, decal); if (wall && e.school === 'nature') this.hedge(x, z, ax, az, e.r, e.time); if (wall && e.school === 'fire') this.flames(x, z, ax, az, e.r, e.time);
+    const end = decal.end; decal.end = () => { end(); /* A spell that lasts longer than planned is drawn again under the same number. */ if (this.live.get(e.id) === decal) this.live.delete(e.id); }; this.live.set(e.id, decal); if (wall && e.school === 'nature') this.hedge(x, z, ax, az, e.r, e.time); if (wall && e.school === 'fire') this.flames(x, z, ax, az, e.r, e.time);
     let cx = x, cz = z, strike = 0.4; const p = fx.particles, cloud = e.look === 'cloud', trap = e.look === 'trap', rate = trap ? 5 : wall ? (e.school === 'fire' ? 170 : 12) : cloud ? 60 : 16 + e.r * e.r * 0.9;
     fx.add(e.time, (k, dt) => {
       if (decal.t >= decal.life) return;
-      if (e.follow) { const at = fx.locate(e.source, 0); if (at) { x = at.x; z = at.z; if (Math.hypot(x - cx, z - cz) > 0.12) { cx = x; cz = z; const old = decal.mesh.geometry; decal.mesh.geometry = groundGeometry('circle', x, z, e.r, 0, 0, at.y); old.dispose(); } } }
+      if (e.follow) { const at = fx.locate(e.source, 0); if (at) { x = at.x; z = at.z; if (Math.hypot(x - cx, z - cz) > 0.12) { cx = x; cz = z; groundGeometry('circle', x, z, e.r, 0, 0, at.y, 0, decal.mesh.geometry); } } }
       const n = rate * dt * p.density * (k > 0.94 ? 0.3 : 1), base = e.follow ? fx.locate(e.source, 0)?.y ?? y : y;
       for (let i = 0; i < n; i++) {
         if (i + hash() > n) break;
@@ -77,7 +77,7 @@ export class Zones {
     if (lamp) { b.cyl(0.05, 0.07, 1.5, '#4a3a2a', [0, 0.75, 0]); b.box(0.36, 0.06, 0.36, '#3a2c20', [0, 1.45, 0]); b.ball(0.19, '#ffe08a', [0, 1.68, 0], [1, 1.25, 1], { glow: 2 }, 0); b.cone(0.27, 0.2, '#3a2c20', [0, 2, 0]); }
     else { b.cyl(0.05, 0.09, 1.3, '#6b4a30', [0, 0.6, 0], [0.12, 0, 0.08]); for (let i = 0; i < 6; i++) b.cone(0.05, 0.3, '#5c7c3a', [Math.sin(i * 2) * 0.12, 0.3 + i * 0.16, Math.cos(i * 2) * 0.12], [Math.cos(i * 2) * 1.2, 0, -Math.sin(i * 2) * 1.2]); b.ball(0.1, '#ff6a7a', [0, 1.3, 0], [1, 1, 1], { glow: 0.8 }, 0); }
     const g = b.build(), m = new THREE.Mesh(g, worldMaterial); m.position.set(e.x, y, e.z); this.fx.group.add(m); this.fx.shockwave(e.x, y, e.z, 1.6, color, 0.4);
-    const t = this.fx.add(e.time, (k, dt) => { m.scale.setScalar(Math.min(1, (k * e.time) / 0.2)); if (lamp && hash() < 24 * dt * this.fx.particles.density) this.fx.particles.emit(e.x + (hash() - 0.5) * 0.5, y + 1.7, e.z + (hash() - 0.5) * 0.5, 0, 0.9, 0, c.r, c.g, c.b, 0.2, 0.9); }, () => { this.fx.group.remove(m); g.dispose(); this.live.delete(e.id); }); this.live.set(e.id, t);
+    const t = this.fx.add(e.time, (k, dt) => { m.scale.setScalar(Math.min(1, (k * e.time) / 0.2)); if (lamp && hash() < 24 * dt * this.fx.particles.density) this.fx.particles.emit(e.x + (hash() - 0.5) * 0.5, y + 1.7, e.z + (hash() - 0.5) * 0.5, 0, 0.9, 0, c.r, c.g, c.b, 0.2, 0.9); }, () => { this.fx.group.remove(m); g.dispose(); if (this.live.get(e.id) === t) this.live.delete(e.id); }); this.live.set(e.id, t);
   }
   /** What a deep spell looks like as it is cast. How it went is shown by its outcome. */
   deepCast(e: Ev<'ability'>, a: AbilityDef) {

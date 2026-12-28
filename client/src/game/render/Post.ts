@@ -47,6 +47,8 @@ export class Post {
       }`, { ...u(), glow: { value: null }, hurt: { value: 0 }, dead: { value: 0 } }, { toneMapped: true, defines: p.smooth ? { SMOOTH: '' } : {} });
     this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
+  /** What the world is drawn into before the glow is added. */
+  get target() { return this.main; }
   setMood(hurt: number, dead: number) { this.final.uniforms.hurt.value = hurt; this.final.uniforms.dead.value = dead; }
   setSize(w: number, h: number) { this.main.setSize(w, h); this.mips.forEach((m, i) => m.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2)))); }
   private blit(m: THREE.ShaderMaterial, from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget | null) {

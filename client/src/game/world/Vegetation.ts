@@ -3,6 +3,7 @@ import { clamp, dist2, distToPath, forestDensity, heightAt, isCarved, makeRng, P
 import { GeoBuilder } from '../render/GeoBuilder';
 import { bare, broadleaf, bush, fir, grandCrown, ivy, leafy, stone, undergrowth } from '../render/Foliage';
 import { foliageMaterial } from '../render/materials';
+import { still } from '../render/scenery';
 
 /** The ready-made trees, rocks and bushes the Lowest preset draws. Better presets use the leafy ones from Foliage.ts. */
 const old = (name: string, scale: number, paint: Record<string, string>, y = 0) => new GeoBuilder().model(name, paint, [0, y, 0], [0, 0, 0], scale, { lite: true }).build();
@@ -86,8 +87,8 @@ export class Vegetation {
   /** Rebuilds grass, ferns, flowers and glowing mushrooms for the chosen density. */
   setDensity(density: number) {
     for (const m of this.under) { this.group.remove(m); m.dispose(); }
-    this.chunks = this.chunks.filter((c) => !this.under.includes(c.meshes[0])); this.under = [];
-    if (density <= 0) return;
+    this.chunks = this.chunks.filter((c) => !this.under.includes(c.meshes[0])); this.under = []; this.seen = '';
+    if (density <= 0) { still(this.group); return; }
     const rng = makeRng(99), bins = new Map<string, { g: THREE.BufferGeometry; m: THREE.Matrix4[]; c: THREE.Color[]; x: number; z: number; far: number }>();
     const geos = Object.fromEntries(Object.entries(small).map(([k, f]) => [k, f()])) as Record<SmallKind, THREE.BufferGeometry>;
     const flowers = ['#e8b53c', '#d9628a', '#8f72e0', '#c9c2b6', '#55a5e0'].map((c) => new THREE.Color(c)), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), size = 33.4;
@@ -106,13 +107,15 @@ export class Vegetation {
       const c = new THREE.Color(), lift = 0.98 + s0 * 0.3;
       b.c.push(kind === 'flower' ? c.copy(flowers[Math.floor(rng() * 5)]) : kind === 'mushroom' ? c.set('#ffffff') : kind === 'fern' ? c.setRGB(lift, lift, lift) : this.earth(x, z, c).multiplyScalar(kind === 'reed' ? 1.5 : lift * 1.02));
     }
-    for (const b of bins.values()) this.under.push(this.addChunk(b, this.group, false));
+    for (const b of bins.values()) this.under.push(this.addChunk(b, this.group, false)); still(this.group);
   }
 
   /** Trees and rocks in full detail, without the undergrowth. */
-  get solid() { return this.chunks.filter((c) => c.shapes).map((c) => { c.meshes[0].geometry = c.shapes![0]; return c.meshes[0]; }); }
+  get solid() { this.seen = ''; return this.chunks.filter((c) => c.shapes).map((c) => { c.meshes[0].geometry = c.shapes![0]; return c.meshes[0]; }); }
 
+  private seen = '';
   update(cam: THREE.Vector3, far: number) {
+    const at = `${Math.round(cam.x)},${Math.round(cam.z)},${far}`; if (at === this.seen) return; this.seen = at;
     for (const c of this.chunks) { const d = Math.hypot(c.x - cam.x, c.z - cam.z), m = c.meshes[0]; m.visible = d < far * c.far + this.size * 0.72; if (c.shapes) m.geometry = c.shapes[d > SIMPLE_FROM ? 1 : 0]; }
   }
 }
