@@ -22,3 +22,5 @@
 .reading { width: 29rem; max-width: 94vw; } .reading .panel-body { gap: 0.9rem; } .reading .btn { justify-self: start; } .reading kbd { margin-left: 0.4rem; }
 .ask { font-weight: 700; color: var(--gold-hi); } .answers { display: grid; gap: 0.5rem; } .answers .verdict { display: grid; gap: 0.15rem; text-align: left; padding: 0.6rem 0.9rem; background: var(--well); border: 1px solid var(--edge); border-radius: 3px; } .answers .verdict:hover { border-color: var(--gold); background: #2b2036; } .answers b { font-size: 1.12rem; color: var(--gold-hi); } .answers span { color: var(--dim); }
 .journal h4.answer { color: var(--gold-hi); }
+
+.journal article { position: sticky; top: 0; align-self: start; }

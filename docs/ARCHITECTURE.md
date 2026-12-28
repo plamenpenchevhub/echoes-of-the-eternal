@@ -45,6 +45,8 @@ transport it has, so solo and online play share all of their code.
 - **God, curse, growth, choice:** `gods.ts`, `curses.ts`, `growth.ts` and `fates.ts` in `shared/src/data`, effects in `shared/src/sim/path.ts`. What people say about them is in `reactions.ts`.
 - **Champion:** `CHAMPIONS` and a spawn with `champion` in `shared/src/data/enemies.ts`. It is an ordinary enemy with more health, its own name, size and loot.
 - **Quest:** add it to `shared/src/data/quests.ts`. The journal, tracker, markers and dialogue read from there.
+- **Something to find:** a spot in `shared/src/data/spots.ts`, then a `find` objective that names it. It is only there while its quest runs. `npm test` fails if it stands inside a wall.
+- **Calling (class story):** the quests are in `shared/src/data/callings.ts`, the teacher and the pages of each spell in `spellbook.ts`. A quest with `teaches` gives that ability when it is handed in. `CharacterSave.spells` holds what a character knows, and `sanitizeSave` fills it by level for saves from before callings.
 - **Enemy placement:** `SPAWNS` in `shared/src/data/enemies.ts`. `npm test` fails if a spawn is inside a wall.
 - **Building or tree:** `shared/src/world/layout.ts` places it and gives it a collider. `Buildings.ts` draws it.
 
