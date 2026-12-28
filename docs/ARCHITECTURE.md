@@ -28,7 +28,7 @@ transport it has, so solo and online play share all of their code.
 | Combat rules / effects and targeting | `shared/src/sim/combat.ts` / `client/src/game/combat` |
 | 3D models / adding or changing one | `client/src/game/render/models.ts`, `GeoBuilder.model()` / `scripts/bake-models.mjs` (world, wolf), `scripts/bake-heroes.mjs` (people, clothes, weapons) |
 | Moves: how they blend, and which clip belongs to which action / adding a clip | `client/src/game/characters/animate.ts` (`MOVES`), read by `motion.ts` / `scripts/bake-animations.mjs`, which writes `moves.json` |
-| Proportions of bodies and faces, per people / painting skin and faces | `client/src/game/characters/heroic.ts` (bends body, clothes, hair and armour together), `wolfHead.ts` / `scripts/paint-people.py` (needs numpy and Pillow; run it again after `bake-heroes.mjs`) |
+| Beast proportions of the Vargr / their bolder painting. Everybody else keeps the stored bodies and `heroes.webp` | `client/src/game/characters/heroic.ts` (bends body, clothes, hair and armour together, and adds wrists and ankles for everyone), `wolfHead.ts` / `scripts/paint-people.py` (needs numpy and Pillow; run it again after `bake-heroes.mjs`) |
 | Painted surfaces and leaves: painting them / using them in the world | `scripts/paint-textures.py` (needs numpy, scipy and Pillow) / `client/src/game/render/surfaces.ts`. `GeoBuilder` picks a surface from colour and size, or takes `surface` |
 | Trees, bushes, boulders, grass and ivy | `client/src/game/render/Foliage.ts`, placed by `client/src/game/world/Vegetation.ts`. The Lowest preset keeps the simple models through `userData.lite` |
 | Deep spells: omens, answers, places / their lessons | `shared/src/sim/deep.ts` / `shared/src/data/lessons.ts` |
@@ -41,7 +41,8 @@ transport it has, so solo and online play share all of their code.
 | Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |
 | Quests, inventory, character stats | `shared/src/sim`, numbers and texts in `shared/src/data` |
 | Interface | `client/src/components`, `client/src/stores`, `client/src/styles`. `Hud.tsx` lays out five stacks, `ActionBar.tsx` and `Maps.tsx` hold their parts, `hooks.ts` has the shared frame loop |
-| Sound | `client/src/game/audio` |
+| Sound: playing it / which piece plays when / music that loops and cross-fades | `client/src/game/audio/Audio.ts` / `score.ts` / `music.ts` |
+| Changing a piece or an effect | `scripts/compose-music.py` (needs fluidsynth, ffmpeg and the MuseScore_General sound font; keep `LOOPS` in `music.ts` in step) / `scripts/make-sounds.py` |
 | Local saves / database | `client/src/game/persistence` / `server/src/database` |
 
 ## Adding content

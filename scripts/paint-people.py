@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paints over the skin in heroes.webp, so that faces and muscles read from a distance like a miniature.
 
-Reads client/src/assets/heroes.webp (made by scripts/bake-heroes.mjs) and writes heroes-painted.webp next to it, which is what the game loads.
+Reads client/src/assets/heroes.webp (made by scripts/bake-heroes.mjs) and writes heroes-painted.webp next to it, which only the Vargr wear.
 Needs numpy, scipy and Pillow. Run it again after baking.
 """
 from pathlib import Path

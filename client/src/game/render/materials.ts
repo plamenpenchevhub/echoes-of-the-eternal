@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heroPainting } from './models';
+import { beastPainting, heroPainting } from './models';
 import { leaves, SURFACE_GLSL, surfaces } from './surfaces';
 
 /** Uniforms shared by every material, updated once per frame. */
@@ -87,7 +87,7 @@ ${e.sway ? `
 }
 
 /** Lets go of the graphics memory these materials hold in a world that closes. They work again in the next one. */
-export function releaseMaterials() { worldMaterial.dispose(); foliageMaterial.dispose(); heroPainting.dispose(); surfaces.dispose(); leaves.dispose(); }
+export function releaseMaterials() { worldMaterial.dispose(); foliageMaterial.dispose(); heroPainting.dispose(); beastPainting.dispose(); surfaces.dispose(); leaves.dispose(); }
 export const worldMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true }), {});
 export const foliageMaterial = extend(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: leaves, alphaTest: 0.45, alphaToCoverage: true }), { sway: true });
 export const characterMaterial = () => extend(new THREE.MeshLambertMaterial({ vertexColors: true, map: heroPainting }), { character: true }) as CharacterMaterial;

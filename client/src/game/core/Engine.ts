@@ -3,6 +3,7 @@ import { findPower, FINDS, ABILITIES, angleDiff, CHESTS, keyOf, SPELL_KEYS, spel
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
+import { Score } from '../audio/score';
 import { CameraRig } from '../characters/CameraRig';
 import { PlayerController } from '../characters/PlayerController';
 import { Effects, selectionRing } from '../combat/Effects';
@@ -41,7 +42,7 @@ const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 export class Engine {
   private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private wilds!: Wilds; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private delve = new Delve(); private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
   private test: GraphicsTest | null = null; private hidden: () => THREE.Object3D[] = () => []; private drawing = true;
-  private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { power: boolean; slot: number; until: number } | null = null; /** When the last ability was asked for, until the simulation reports its pause. */ private askedAt = -1; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private readAt = { x: 0, z: 0 }; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
+  private score = new Score(); private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { power: boolean; slot: number; until: number } | null = null; /** When the last ability was asked for, until the simulation reports its pause. */ private askedAt = -1; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private readAt = { x: 0, z: 0 }; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
 
   constructor(private canvas: HTMLCanvasElement, private overlayRoot: HTMLElement, private net: Transport) {}
   private get ui() { return useGame.getState(); }
@@ -81,7 +82,6 @@ export class Engine {
     const q = this.renderer.quality, plain = this.renderer.level === 'lowest'; this.sky.setPlain(plain); this.water.setPlain(plain); this.plain = plain; if (plain && !this.lite) { this.lite = new LiteWorld(this.terrain, this.buildings, this.crypt, this.veg); this.renderer.scene.add(this.lite.group); } if (this.lite) this.lite.group.visible = plain; this.terrain.visible = this.buildings.visible = !plain; this.fx.flashLight.visible = !plain; this.sky.setShadows(q.shadows); this.veg.setDensity(q.grass); this.ambience.setLights(q.lights); this.fx.particles.density = q.particles;
   }
   start() {
-    audio.setWorld(true); const hush = () => audio.suspend(document.hidden); document.addEventListener('visibilitychange', hush); this.unsub.push(() => { document.removeEventListener('visibilitychange', hush); audio.suspend(false); });
     this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const real = (t - this.last) / 1000, dt = Math.min(0.1, real); this.last = t; if (!this.test) this.auto?.tick(real, !this.ui.self?.inCombat); this.frames++; this.fpsT += real;
     const a = performance.now(); this.tick(dt); const hide = this.hidden().filter((o) => o.visible); for (const o of hide) o.visible = false;
     const b = performance.now(); if (this.drawing) this.renderer.render(); const c = performance.now(); for (const o of hide) o.visible = true;
@@ -109,7 +109,7 @@ export class Engine {
   }
   private applySettings(s: Settings, o?: Settings) {
     if (o && (s.auto !== o.auto || s.quality !== o.quality)) { if (!s.auto) { this.auto = null; this.setGraphics(s.quality, 1); } else if (!this.auto) this.startAuto(); }
-    this.cam.sensitivity = s.sensitivity; this.cam.invertY = s.invertY; this.cam.shakeEnabled = s.shake; audio.setVolume(s.master, s.sfx, s.music);
+    this.cam.sensitivity = s.sensitivity; this.cam.invertY = s.invertY; this.cam.shakeEnabled = s.shake;
   }
 
   /* ---------- Frame loop ---------- */
@@ -140,7 +140,7 @@ export class Engine {
     const mine = this.views.players.get(this.net.playerId); if (mine) mine.rig.root.visible = camera.position.distanceTo(new THREE.Vector3(pos.x, pos.y + 1.4, pos.z)) > 0.95;
     this.overlay.update(this.views, this.props, this.net.playerId, this.targetId, pos, this.delve.labels);
     this.hurt = Math.max(0, this.hurt - dt * 1.6); const low = ui.me && !dead ? Math.max(0, 0.32 - ui.me.hp / ui.me.maxHp) * 2.2 : 0; this.renderer.setMood(Math.min(1, this.hurt + low), dead ? 0.85 : 0);
-    audio.setListener(pos.x, pos.z); audio.setMood(self?.inCombat ? 'fight' : inside ? 'crypt' : 'calm'); audio.update();
+    const eye = camera.matrixWorld.elements; audio.setListener(pos.x, pos.z, eye[0], eye[2]); if (this.spawned && !paused) audio.setScene(this.score.pick(dt, pos, inside, isNight(now), !dead && !!self?.inCombat, this.views.enemies.values()), inside ? 'crypt' : isNight(now) ? 'night' : 'day');
     this.uiT += dt; if (this.uiT > 0.1) this.syncUi(inside);
     Object.assign(bridge.view, { x: pos.x, z: pos.z, yaw: this.player.yaw, cam: this.cam.yaw }); this.input.endFrame();
   }
@@ -252,7 +252,7 @@ export class Engine {
       case 'impact': { const y = dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 30 && insideCrypt(ev.x, -2, ev.z) ? heightAt(ev.x, ev.z) : undefined; this.fx.impact(ev.x, ev.z, ev.r, ev.school, y); audio.boom(ev); if (dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 14) this.cam.shake(0.18); return; }
       case 'aggro': { const v = this.views.enemies.get(ev.enemy); if (!v) return; if (isBeast(v.snap.type)) audio.growl(v); else if (v.snap.type === 'skeleton' || v.snap.type === 'archer') audio.rattle(v); this.overlay.float(at(ev.enemy, 1.25), '!', 'aggro'); return; }
       case 'boss': audio.boss(); ui.toast({ title: ev.text, sub: ev.name, tone: 'boss' }); ui.log(ev.text, 'combat', ev.name); this.cam.shake(0.3); return;
-      case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null, reading: null }); say(ui.self?.run ? 'You have fallen in the Deep.' : 'You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { if (isBeast(v.snap.type)) audio.growl(v); else audio.rattle(v); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ENEMIES[v.snap.type].boss ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: ENEMIES[v.snap.type].boss ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (ENEMIES[v.snap.type].boss) { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
+      case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null, reading: null }); say(ui.self?.run ? 'You have fallen in the Deep.' : 'You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { const { type } = v.snap; audio.fall(v, isBeast(type) ? 'beast' : type === 'skeleton' || type === 'archer' ? 'bones' : 'body', ENEMIES[type].boss); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ENEMIES[v.snap.type].boss ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: ENEMIES[v.snap.type].boss ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (ENEMIES[v.snap.type].boss) { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
       case 'respawn': if (ev.target === meId) useGame.setState({ diedAt: null }); this.fx.column(ev.target, '#8fd8ff', '#ffffff', 1.2); return;
       case 'levelup': this.fx.column(ev.target, '#ffd45e', '#fff3c0', 1.9); if (ev.target === meId) { audio.ui('level'); const talent = openTalentTiers(ev.level, ui.self?.save.talents ?? {}).length > 0; ui.toast({ title: `Level ${ev.level}`, sub: talent ? 'You can choose a talent. Press C.' : 'You grow stronger. You gained a skill point.', tone: 'level' }); if ((OATH_LEVELS as readonly number[]).includes(ev.level)) say('The old gods will hear an oath from you. Follow the road south of Hollowmere to the Ring of Oaths.', 'quest'); if (ev.level === 4) say('Something under the crypt and something in the Gloamwood have noticed you.', 'quest'); say(`You reached level ${ev.level}.`, 'quest'); } return;
       case 'xp': this.overlay.float(at(meId, 1.15), `+${ev.amount} XP`, 'exp'); say(`You gain ${ev.amount} experience.`, 'system'); return;
@@ -353,7 +353,7 @@ export class Engine {
 
   async dispose() {
     if (this.disposed) return; this.disposed = true; cancelAnimationFrame(this.raf); this.test?.cancel(); this.test = null; this.unsub.forEach((f) => f()); await this.net.dispose();
-    this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.wilds?.dispose(); this.delve.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setMood('calm'); audio.setWorld(false);
+    this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.wilds?.dispose(); this.delve.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setScene('title', null); audio.setWater(0);
     Object.assign(bridge, { testGraphics: () => {}, send: () => {}, useAbility: () => {}, dodge: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {} });
   }
 }

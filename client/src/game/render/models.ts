@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import raw from '../../assets/models.json?raw';
 import heroes from '../../assets/heroes.json?raw';
-import painting from '../../assets/heroes-painted.webp';
+import painting from '../../assets/heroes.webp';
+import bolder from '../../assets/heroes-painted.webp';
 
 /**
  * The free models from KayKit and Quaternius, slimmed down by scripts/bake-models.mjs and scripts/bake-heroes.mjs.
@@ -18,9 +19,12 @@ interface File { rigs: Record<string, Record<string, [number, number, number]>>;
 const open = (json: string) => { const f = JSON.parse(json) as File, text = atob(f.data), data = new Uint8Array(text.length); for (let i = 0; i < text.length; i++) data[i] = text.charCodeAt(i); f.data = ''; return { ...f, data }; };
 const world = open(raw), people = open(heroes);
 /** The brush strokes of every body and outfit. Stored at half strength, so strokes can also brighten. The top left corner is plain, for everything without a painting. */
-export const heroPainting = new THREE.Texture(); heroPainting.colorSpace = THREE.SRGBColorSpace; heroPainting.flipY = false; heroPainting.anisotropy = 4;
-/** Resolves once the painting can be used. */
-export const paintingReady = new Promise<void>((done) => { const i = new Image(); i.onload = () => { heroPainting.image = i; heroPainting.needsUpdate = true; done(); }; i.onerror = () => done(); i.src = painting; });
+const picture = () => { const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t; };
+export const heroPainting = picture();
+/** The same with stronger light and shadow on the muscles, for the Vargr. */
+export const beastPainting = picture();
+/** Resolves once both paintings can be used. */
+export const paintingReady = Promise.all(([[heroPainting, painting], [beastPainting, bolder]] as const).map(([t, src]) => new Promise<void>((done) => { const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; done(); }; i.onerror = () => done(); i.src = src; })));
 /** Plain patterns inside the painting: left, top, width and height. */
 export const PATTERNS = { metal: [0.0012, 0.1265, 0.0976, 0.122], fur: [0.1012, 0.1265, 0.0976, 0.122], cloth: [0.1012, 0.0015, 0.0976, 0.122] } as const;
 const cache = new Map<string, Model>();

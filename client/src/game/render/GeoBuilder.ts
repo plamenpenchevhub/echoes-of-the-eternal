@@ -29,13 +29,13 @@ export interface PartOpts {
 }
 /** A ready-made model inside a merged mesh. The Lowest preset draws its light version instead. */
 export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number; /** Wind at the top, and where bottom and top are. */ sway: number; low: number; tall: number; /** Cloth that hangs past a joint and should not bend with it. */ loose?: boolean }
-/** Moves a corner that hangs on a bone. Corners of the bone `detailed` also turn with the bend, which faces need. */
-export type Warp = ((p: THREE.Vector3, bone: number) => void) & { detailed: number; /** Hands and feet are not in the stored models. This says which bone takes over from `bone` near `p`, and how much of it. */ split?(p: THREE.Vector3, bone: number): [bone: number, share: number] | null };
+/** What happens to a finished body. */
+export interface Warp { /** Moves a corner that hangs on a bone. */ bend?(p: THREE.Vector3, bone: number): void; /** Hands and feet are not in the stored models. This says which bone takes over from `bone` near `p`, and how much of it. */ split(p: THREE.Vector3, bone: number): [bone: number, share: number] | null }
 /** Passes the pull of forearms and shins on to hands and feet. Changes the four bones and weights of one corner, and tells whether it did. */
 export function rebind(warp: Warp, p: THREE.Vector3, bones: number[], pull: number[]) {
   let done = false;
   for (let k = 0; k < 4; k++) {
-    const s = pull[k] > 0 && warp.split?.(p, bones[k]); if (!s || s[1] <= 0) continue; const [to, share] = s; done = true;
+    const s = pull[k] > 0 && warp.split(p, bones[k]); if (!s || s[1] <= 0) continue; const [to, share] = s; done = true;
     if (share >= 1) { bones[k] = to; continue; } let free = 0; for (let j = 1; j < 4; j++) if (pull[j] < pull[free]) free = j;
     if (free === k || pull[free] > pull[k] * Math.min(share, 1 - share)) { if (share > 0.5) bones[k] = to; continue; } const lost = pull[free]; bones[free] = to; pull[free] = pull[k] * share + lost; pull[k] *= 1 - share; if (free > k) k = free;
   }
@@ -62,7 +62,7 @@ export class GeoBuilder {
   private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = []; private extra: { at: number; uv?: ArrayLike<number>; skin?: Uint8Array; loose?: boolean }[] = [];
   /** The bones this body was made for, if it is a character. */
   bones?: BoneDef[];
-  /** Bends the finished body. The corners before `bent` have been through it already. */
+  /** Reshapes the finished body. The corners before `bent` have been through it already. */
   warp?: Warp; private bent = 0;
   defaults: PartOpts = {};
 
@@ -241,25 +241,24 @@ export class GeoBuilder {
   private weights() {
     const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4); for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }
     for (const e of this.extra) if (e.skin) for (let i = 0; i < e.skin.length / 8; i++) for (let k = 0; k < 4; k++) { idx[(e.at + i) * 4 + k] = e.skin[i * 8 + k]; w[(e.at + i) * 4 + k] = e.skin[i * 8 + 4 + k] / 255; }
-    if (this.warp?.split) {
+    if (this.warp) {
       const held = new Uint8Array(n), p = new THREE.Vector3(), i4 = [0, 0, 0, 0], w4 = [0, 0, 0, 0]; for (const e of this.extra) if (e.loose && e.skin) held.fill(1, e.at, e.at + e.skin.length / 8);
       for (let i = this.bent; i < n; i++) if (!held[i]) { p.fromArray(this.pos, i * 3); for (let k = 0; k < 4; k++) { i4[k] = idx[i * 4 + k]; w4[k] = w[i * 4 + k]; } if (rebind(this.warp, p, i4, w4)) { idx.set(i4, i * 4); w.set(w4, i * 4); } }
     }
     return { idx, w };
   }
   private bend(idx: Uint16Array, w: Float32Array) {
-    const warp = this.warp!, P = new THREE.Vector3(), at = (x: number, y: number, z: number, i: number, out: THREE.Vector3) => { out.set(0, 0, 0); let sum = 0; for (let k = 0; k < 4; k++) { const f = w[i * 4 + k]; if (f > 0) { P.set(x, y, z); warp(P, idx[i * 4 + k]); out.addScaledVector(P, f); sum += f; } } return out.multiplyScalar(1 / (sum || 1)); };
-    const X = [0, 1, 2].map(() => new THREE.Vector3()), J = new THREE.Matrix3(), n = new THREE.Vector3(), o = new THREE.Vector3(), E = 0.002;
+    const warp = this.warp!, P = new THREE.Vector3(), at = (x: number, y: number, z: number, i: number, out: THREE.Vector3) => { out.set(0, 0, 0); let sum = 0; for (let k = 0; k < 4; k++) { const f = w[i * 4 + k]; if (f > 0) { P.set(x, y, z); warp.bend!(P, idx[i * 4 + k]); out.addScaledVector(P, f); sum += f; } } return out.multiplyScalar(1 / (sum || 1)); };
+    const o = new THREE.Vector3();
     for (let i = this.bent; i < this.pos.length / 3; i++) {
       const [x, y, z] = [this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]]; at(x, y, z, i, o);
-      if (idx[i * 4] === warp.detailed) { at(x + E, y, z, i, X[0]).sub(o); at(x, y + E, z, i, X[1]).sub(o); at(x, y, z + E, i, X[2]).sub(o); J.set(X[0].x, X[1].x, X[2].x, X[0].y, X[1].y, X[2].y, X[0].z, X[1].z, X[2].z); if (Math.abs(J.determinant()) > 1e-12) { n.fromArray(this.nor, i * 3).applyMatrix3(J.invert().transpose()).normalize(); if (n.lengthSq() > 0.5) { this.nor[i * 3] = n.x; this.nor[i * 3 + 1] = n.y; this.nor[i * 3 + 2] = n.z; } } }
       this.pos[i * 3] = o.x; this.pos[i * 3 + 1] = o.y; this.pos[i * 3 + 2] = o.z;
     }
     this.bent = this.pos.length / 3;
   }
 
   build(skinned = false): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry(); const bones = skinned ? this.weights() : null; if (bones && this.warp) this.bend(bones.idx, bones.w);
+    const g = new THREE.BufferGeometry(); const bones = skinned ? this.weights() : null; if (bones && this.warp?.bend) this.bend(bones.idx, bones.w);
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));

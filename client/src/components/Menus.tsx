@@ -9,8 +9,8 @@ import { CharacterPreview } from './CharacterPreview';
 import { AbilityIcon, ItemIcon } from './Icons';
 import { PowerIcon } from './PathIcons';
 
-/** The single-file build has no server to talk to. */
-const SOLO_BUILD = import.meta.env.MODE === 'solo';
+/** The solo builds have no server to talk to. */
+const SOLO_BUILD = import.meta.env.MODE === 'solo' || import.meta.env.MODE === 'page';
 const TOKEN = 'echoes.token';
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

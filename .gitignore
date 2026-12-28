@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-solo
+dist-page
 *.db
 *.db-*
 server/data

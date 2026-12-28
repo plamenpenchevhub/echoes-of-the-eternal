@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-/** Folds the script and styles into index.html, for the single-file solo build. */
+/** Folds the script and styles into index.html, for the solo builds. */
 const inline = (): Plugin => ({
   name: 'inline-everything', enforce: 'post',
   generateBundle(_o, bundle) {
@@ -16,9 +16,11 @@ const inline = (): Plugin => ({
 });
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'solo' ? [inline()] : [])],
+  plugins: [react(), ...(mode === 'solo' || mode === 'page' ? [inline()] : [])],
   // Relative paths let the build be hosted from any folder.
   base: './',
   server: { port: 5173, proxy: { '/socket.io': { target: 'http://localhost:8787', ws: true } } },
-  build: { target: 'es2022', chunkSizeWarningLimit: 6000, ...(mode === 'solo' ? { outDir: 'dist-solo', assetsInlineLimit: 1e7, cssCodeSplit: false } : {}) },
+  build: { target: 'es2022', chunkSizeWarningLimit: 6000, ...(mode === 'solo' ? { outDir: 'dist-solo', assetsInlineLimit: 1e7, cssCodeSplit: false } : {}),
+    // Like solo, but music and sounds stay beside the page and load while the menu is up. No assets folder, because the script moves into index.html.
+    ...(mode === 'page' ? { outDir: 'dist-page', assetsDir: '', assetsInlineLimit: (file: string) => !file.endsWith('.mp3'), cssCodeSplit: false } : {}) },
 }));

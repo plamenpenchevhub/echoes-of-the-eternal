@@ -19,6 +19,7 @@
     "dev:server": "npm run dev -w server",
     "build": "npm run typecheck && npm run build -w client",
     "build:solo": "npm run build:solo -w client",
+    "build:page": "npm run build:page -w client",
     "start": "npm run start -w server",
     "typecheck": "tsc -p client/tsconfig.json --noEmit && tsc -p server/tsconfig.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts"
