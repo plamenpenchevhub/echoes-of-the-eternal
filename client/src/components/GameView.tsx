@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { Engine } from '../game/core/Engine';
 import { LocalTransport } from '../game/network/LocalTransport';
 import { ask, connect, SocketTransport } from '../game/network/SocketTransport';
@@ -27,5 +27,7 @@ export function GameView() {
     })();
     return () => { if (live) { live = false; void engine?.dispose(); } };
   }, []);
-  return <div className="game"><canvas ref={canvas} className="world" /><div ref={overlay} className="overlay" />{playing ? <><Hud /><Windows /><GraphicsTestPanel /></> : <div className="loading"><h2>{loading.label}</h2><div className="bar"><i style={{ transform: `scaleX(${loading.value})` }} /></div></div>}</div>;
+  // A button keeps the focus after a click, and then Space and Enter would press it again instead of jumping or opening the chat.
+  const letGo = (e: MouseEvent) => { if (e.detail && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur(); };
+  return <div className="game" onClick={letGo}><canvas ref={canvas} className="world" /><div ref={overlay} className="overlay" />{playing ? <><Hud /><Windows /><GraphicsTestPanel /></> : <div className="loading"><h2>{loading.label}</h2><div className="bar"><i style={{ transform: `scaleX(${loading.value})` }} /></div></div>}</div>;
 }

@@ -20,7 +20,7 @@ export interface PartOpts {
   tex?: keyof typeof PATTERNS;
 }
 /** A ready-made model inside a merged mesh. The Lowest preset draws its light version instead. */
-export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number }
+export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number; /** Wind at the top, and where bottom and top are. */ sway: number; low: number; tall: number }
 /** Where one part starts and ends in a merged mesh. */
 export interface Part { from: number; to: number; smooth: boolean }
 type BoneDef = { name: string; parent: string | null; at: [number, number, number] };
@@ -89,7 +89,7 @@ export class GeoBuilder {
     for (const i of full.idx) this.idx.push(base + i);
     if (opts.tex) { const [u0, v0, w, h] = PATTERNS[opts.tex], far = Math.max(...m.size) || 1, uv = new Float32Array(full.count * 2); for (let i = 0; i < full.count; i++) { uv[i * 2] = u0 + (w * (full.pos[i * 3] - m.min[0] + full.pos[i * 3 + 2] - m.min[2])) / far / 2; uv[i * 2 + 1] = v0 + (h * (full.pos[i * 3 + 1] - m.min[1])) / far; } this.extra.push({ at: base, uv }); }
     if (full.uv) this.extra.push({ at: base, uv: full.uv, skin: opts.bone === undefined ? full.skin : undefined });
-    this.models.push({ mesh: m.lite, matrix, colors, bone: opts.bone, size: Math.max(...m.size) * matrix.getMaxScaleOnAxis() });
+    this.models.push({ mesh: m.lite, matrix, colors, bone: opts.bone, size: Math.max(...m.size) * matrix.getMaxScaleOnAxis(), sway: opts.sway ?? 0, low: m.min[1], tall: m.size[1] || 1 });
     return this;
   }
 
@@ -159,6 +159,25 @@ export class GeoBuilder {
       a.setXYZ(i, x + n(1), y + n(2), z + n(3));
     }
     return g;
+  }
+
+  /**
+   * A version of a finished geometry for things in the distance, with the same materials and colours and about a sixth of the triangles.
+   * Ready-made models swap to their light version, and primitives smaller than `min` metres are left out.
+   */
+  static distant(g: THREE.BufferGeometry, min: number): THREE.BufferGeometry {
+    const b = new GeoBuilder(), src = Object.fromEntries(Object.entries(g.attributes).map(([k, a]) => [k, a.array])) as Record<string, ArrayLike<number>>, skinned = !!src.skinIndex, box = new THREE.Box3(), v = new THREE.Vector3(), n = new THREE.Vector3();
+    for (const { from, to } of g.userData.parts as Part[]) {
+      box.makeEmpty(); for (let i = from; i < to; i++) box.expandByPoint(v.fromArray(src.position, i * 3)); if (box.getSize(v).length() < min) continue;
+      const at = b.pos.length / 3; if (skinned) b.extra.push({ at, uv: Array.prototype.slice.call(src.uv, from * 2, to * 2) as number[] });
+      for (let i = from; i < to; i++) { b.idx.push(b.pos.length / 3); for (let k = 0; k < 3; k++) { b.pos.push(src.position[i * 3 + k]); b.nor.push(src.normal[i * 3 + k]); b.col.push(src.color[i * 3 + k]); } b.glow.push(src.glow[i]); b.bone.push(skinned ? src.skinIndex[i * 4] : 0); b.sway.push(src.sway?.[i] ?? 0); }
+    }
+    for (const { mesh: m, matrix, colors, bone, sway, low, tall } of g.userData.models as Placed[]) {
+      const base = b.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(matrix); if (m.uv) b.extra.push({ at: base, uv: m.uv, skin: bone === undefined ? m.skin : undefined });
+      for (let i = 0; i < m.count; i++) { v.fromArray(m.pos, i * 3); const up = (v.y - low) / tall; v.applyMatrix4(matrix); n.fromArray(m.nor, i * 3).applyMatrix3(nm).normalize(); const c = colors[m.pal[i]], k = c.glow > 0 ? 1 : m.shade[i]; b.pos.push(v.x, v.y, v.z); b.nor.push(n.x, n.y, n.z); b.col.push(c.color.r * k, c.color.g * k, c.color.b * k); b.glow.push(c.glow); b.bone.push(bone ?? m.bone[i]); b.sway.push(sway * up * up); }
+      for (const i of m.idx) b.idx.push(base + i);
+    }
+    return b.build(skinned);
   }
 
   build(skinned = false): THREE.BufferGeometry {

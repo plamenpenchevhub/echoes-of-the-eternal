@@ -9,7 +9,7 @@ import { ALTAR } from '../world/layout';
 import { heightAt, insideCrypt, WORLD_BOUND } from '../world/terrain';
 import { computeStats } from './character';
 import { hasTalent, noteStrike, spreadDots, stepCombat } from './combat';
-import { useAbility } from './casting';
+import { useAbility, EARLY } from './casting';
 import { boons, clearTimers, dark, dodgeCooldown, dodgeStarted, felled, earnFavour, findRune, on, pathCommand, practise, shield, speedOf } from './path';
 import { devotion, fate, mastered, rankOf } from './pathSave';
 import { usePower } from './powers';
@@ -25,6 +25,8 @@ export const DODGE = { distance: 6.2, time: 0.42, cooldown: 1.4, immune: 0.5 };
 const MAX_ALLOWANCE = 9;
 export const INTERACT_RANGE = 4.2;
 const AILMENT: Partial<Record<School, 'bleed' | 'poison' | 'burn'>> = { blood: 'bleed', nature: 'poison', fire: 'burn' };
+/** How far a player can step back from a body or chest and still take from it. */
+export const LOOT_RANGE = 7;
 
 /**
  * The whole game, without any rendering. It is the single authority on health, damage, loot,
@@ -213,7 +215,7 @@ export class GameSim {
       case 'move': return this.move(p, cmd);
       case 'jump': return advance(this, p, (o) => o.type === 'jump');
       case 'dodge':
-        if ((p.cooldowns.dodge?.t1 ?? 0) > this.time) return;
+        if ((p.cooldowns.dodge?.t1 ?? 0) - EARLY > this.time) return;
         p.cooldowns.dodge = { t0: this.time, t1: this.time + DODGE.cooldown * (hasTalent(p, 'quick_feet') ? 0.5 : 1) * dodgeCooldown(this, p) };
         dodgeStarted(this, p);
         p.dodgeUntil = this.time + DODGE.immune; p.allowance += DODGE.distance; p.dirty = true;
@@ -296,7 +298,7 @@ export class GameSim {
       if (!c || !close(c.x, c.z)) return;
       const left = p.save.chests[id];
       if (left && !left.length) return this.notice(p, 'The chest is empty.');
-      const loot: LootBag = { source: `chest:${id}`, title: c.name, gold: left ? 0 : c.gold, items: left ?? c.items[p.save.cls].map(([item, qty]) => ({ id: item, qty })) };
+      const loot: LootBag = { source: `chest:${id}`, title: c.name, gold: left ? p.loot.get(`chest:${id}`)?.gold ?? 0 : c.gold, items: left ?? c.items[p.save.cls].map(([item, qty]) => ({ id: item, qty })) };
       if (!left) { findRune(this, p); earnFavour(this, p, 'veles', 25); }
       p.save.chests[id] = loot.items; p.loot.set(loot.source, loot); p.dirty = true;
       this.emit({ e: 'lootOpen', loot }, p.save.id);
@@ -354,8 +356,8 @@ export class GameSim {
   }
 
   private takeLoot(p: Player, source: string, index: number | 'all') {
-    const loot = p.loot.get(source);
-    if (!loot) return;
+    const loot = p.loot.get(source), [kind, id] = source.split(':'), at = kind === 'corpse' ? this.enemies.get(Number(id)) : CHESTS.find((c) => c.id === id);
+    if (!loot || !at || dist2(p.x, p.z, at.x, at.z) > LOOT_RANGE) return;
     if (loot.gold) { p.save.gold += loot.gold; this.emit({ e: 'gold', amount: loot.gold }, p.save.id); loot.gold = 0; }
     const take = (i: number) => {
       const s = loot.items[i];
@@ -391,6 +393,6 @@ export class GameSim {
     if (this.time < p.graceUntil) effects.push({ id: 'winds_grace', until: p.graceUntil, amount: 0 });
     if (this.time < p.howlUntil) effects.push({ id: 'blood_howl', until: p.howlUntil, amount: 0 });
     for (const g of p.grounds) if (Object.hasOwn(ABILITIES, g.id) && !effects.some((e) => e.id === g.id)) effects.push({ id: g.id as AbilityId, until: g.until, amount: 0 });
-    return { save: structuredClone(p.save), stats: p.stats, xpNext: xpToNext(p.save.level), cooldowns: { ...p.cooldowns }, effects, inCombat: this.time < p.combatUntil, autoAttack: p.autoAttack, speed: speedOf(this, p), dark: dark(this, p), night: isNight(this.time), boons: boons(this, p), lootable: [...p.loot.keys()].filter((k) => k.startsWith('corpse:')).map((k) => Number(k.slice(7))) };
+    return { save: structuredClone(p.save), stats: p.stats, xpNext: xpToNext(p.save.level), cooldowns: { ...p.cooldowns }, effects, inCombat: this.time < p.combatUntil, autoAttack: p.autoAttack, gcd: p.gcdUntil, speed: speedOf(this, p), dark: dark(this, p), night: isNight(this.time), boons: boons(this, p), lootable: [...p.loot.keys()].filter((k) => k.startsWith('corpse:')).map((k) => Number(k.slice(7))) };
   }
 }

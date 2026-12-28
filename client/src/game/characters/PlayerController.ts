@@ -21,6 +21,8 @@ export class PlayerController {
   private dodgeDir = new THREE.Vector2();
   private coyote = 0;
   private jumpBuffer = 0;
+  /** A dodge pressed just before it is ready still happens. */
+  private dodgeBuffer = 0;
   private now = 0;
   constructor(private physics: Physics) {}
 
@@ -42,14 +44,16 @@ export class PlayerController {
       if (mz !== 0) this.autorun = false;
       if (this.autorun) mz = 1;
       if (input.pressed('Space')) this.jumpBuffer = 0.14;
-    } else this.autorun = false;
+      if (input.pressed('KeyQ')) this.dodgeBuffer = 0.25;
+    } else { this.autorun = false; this.dodgeBuffer = 0; }
     const len = Math.hypot(mx, mz) || 1, sin = Math.sin(camYaw), cos = Math.cos(camYaw);
     // Camera looks along (sin, cos); left of it is (cos, -sin).
     const wx = (sin * mz + cos * mx) / len, wz = (cos * mz - sin * mx) / len, moving = mx !== 0 || mz !== 0;
     const top = (input.down('ShiftLeft') || input.down('ShiftRight') ? RUN : JOG) * this.boost * (mz < 0 && !this.autorun ? 0.8 : 1);
 
-    if (active && input.pressed('KeyQ') && this.dodgeT <= 0 && canDodge) {
-      this.dodgeT = DODGE.time; ev.dodged = true;
+    this.dodgeBuffer -= dt;
+    if (this.dodgeBuffer > -dt && this.dodgeT <= 0 && canDodge) {
+      this.dodgeBuffer = -1; this.dodgeT = DODGE.time; ev.dodged = true;
       if (moving) this.dodgeDir.set(wx, wz); else this.dodgeDir.set(Math.sin(this.yaw), Math.cos(this.yaw));
       this.yaw = Math.atan2(this.dodgeDir.x, this.dodgeDir.y); this.face = null;
     }

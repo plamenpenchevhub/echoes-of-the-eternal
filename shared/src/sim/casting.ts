@@ -9,7 +9,10 @@ import { devotion, fate, tune, type Tuned } from './pathSave';
 import type { Blast, Bolt, BoltKind, Enemy, Ground, Player } from './types';
 import type { GameSim } from './GameSim';
 
-const GCD = 0.5;
+/** Pause after any ability or power before the next one can start. */
+/** A press may arrive this much early. The player's clock can run a moment ahead, and a press on the exact beat must not be lost. */
+export const EARLY = 0.06;
+export const GCD = 0.5;
 /** True when a rune changes the look of an ability's ground so much that its own effect no longer fits. */
 export function reshaped(id: AbilityId, rune: RuneId | null) { const r = rune ? RUNES[rune] : null; return !!r && (!!r.form && !['throw', 'leap', 'hook', 'ride'].includes(r.form.f) || (!!r.set?.school && r.set.school !== ABILITIES[id].school)); }
 const costOf = (p: Player, a: Tuned) => (devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : a.mana);
@@ -20,8 +23,8 @@ export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: numbe
   const a = tune(p.save, id);
   if (p.save.level < a.unlock) return sim.notice(p, `${a.name} unlocks at level ${a.unlock}.`);
   if (on(sim, p, 'beast')) return sim.notice(p, 'The wolf knows no spells. Press G to turn back.');
-  if (p.casting || sim.time < p.gcdUntil) return;
-  if ((p.cooldowns[id]?.t1 ?? 0) > sim.time) return;
+  if (p.casting || sim.time < p.gcdUntil - EARLY) return;
+  if ((p.cooldowns[id]?.t1 ?? 0) - EARLY > sim.time) return;
   if (p.save.mp < costOf(p, a)) return sim.notice(p, 'Not enough mana.');
   if (a.target === 'enemy') {
     const e = target === null ? undefined : sim.enemies.get(target);

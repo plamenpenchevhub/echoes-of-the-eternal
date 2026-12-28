@@ -10,6 +10,8 @@ export const STEPS: Step[] = [
 /** First step of the preset made for old graphics hardware. */
 export const LOWEST = STEPS.findIndex((s) => s.q === 'lowest');
 const WINDOW = 0.75, CLIMB = 8;
+/** Slower than this is worth giving up some sharpness for. A steady 45 is smooth enough, so the picture stays as it is. */
+export const TOO_SLOW = 42;
 
 /**
  * Watches the frame rate and moves along STEPS to keep play smooth.
@@ -24,8 +26,11 @@ export class AutoQuality {
 
   private go(step: number, fps: number) { this.step = step; this.before = fps; this.settle = 0.8; this.slow = this.fast = 0; this.apply(STEPS[step]); }
 
-  /** Call once per drawn frame with the real time since the last one. */
-  tick(dt: number) {
+  /**
+   * Call once per drawn frame with the real time since the last one. `calm` is false in a fight:
+   * moving up a preset makes the browser prepare new shaders, and that short stall should never cost a dodge.
+   */
+  tick(dt: number, calm = true) {
     if (dt > 0.6) { this.time = this.frames = 0; return; } // a hidden tab or a loading pause says nothing about speed
     if (this.settle > 0) { this.settle -= dt; this.time = this.frames = 0; return; }
     this.time += dt; this.frames++; if (this.time < WINDOW) return;
@@ -33,7 +38,7 @@ export class AutoQuality {
     if (this.step === STEPS.length - 1 && fps < 20 && ++this.stuck === 4) this.hopeless();
     // Some browsers cap at 30 to save power. If the last drop gained nothing and frames arrive at that pace, go back and leave it.
     if (this.before && fps > 28.5 && fps < 31.5 && Math.abs(fps - this.before) < 1.2 && this.step > 0) { const back = this.step - 1; this.ceiling = Math.max(this.ceiling, back); this.before = 0; this.go(back, 0); this.slow = -1e9; return; }
-    if (fps < 46) { this.fast = 0; if (++this.slow >= (fps < 25 ? 1 : 2) && this.step < STEPS.length - 1) { if (this.step < this.ceiling) this.patience *= 2; this.ceiling = this.step + 1; this.go(Math.min(STEPS.length - 1, fps < 10 ? Math.max(this.step + 2, LOWEST) : this.step + (fps < 18 ? 2 : 1)), fps); } }
-    else { this.slow = Math.min(this.slow, 0); if (fps > 57 && this.step > 0 && (STEPS[this.step - 1].q === STEPS[this.step].q || STEPS[this.step].q === 'lowest')) { this.fast += WINDOW; if (this.fast >= (this.step > this.ceiling && STEPS[this.step - 1].q === STEPS[this.step].q ? CLIMB : this.patience)) this.go(this.step - 1, 0); } else this.fast = 0; }
+    if (fps < TOO_SLOW) { this.fast = 0; if (++this.slow >= (fps < 25 ? 1 : 2) && this.step < STEPS.length - 1) { if (this.step < this.ceiling) this.patience *= 2; this.ceiling = this.step + 1; this.go(Math.min(STEPS.length - 1, fps < 10 ? Math.max(this.step + 2, LOWEST) : this.step + (fps < 18 ? 2 : 1)), fps); } }
+    else { this.slow = Math.min(this.slow, 0); if (fps > 57 && this.step > 0) { this.fast += WINDOW; const same = STEPS[this.step - 1].q === STEPS[this.step].q; if (this.fast >= (this.step > this.ceiling && same ? CLIMB : this.patience) && (same || calm)) this.go(this.step - 1, 0); } else this.fast = 0; }
   }
 }

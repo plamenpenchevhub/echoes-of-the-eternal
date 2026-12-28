@@ -6,10 +6,21 @@ export interface AnimState {
   /** Horizontal speed in m/s and heading relative to where the body faces. */
   speed: number; heading: number; airborne: boolean; vy: number;
   action: { kind: ActionKind; t: number; wind: number; hit: number } | null;
-  casting: boolean; stunned: boolean; combat: boolean; dead: number; dodge: number; /** Seconds spent in a whirlwind, or 0. */ spin: number; phase: number; time: number; idleStyle?: 'npc' | 'smith';
+  casting: boolean; stunned: boolean; combat: boolean; dead: number; dodge: number; /** Seconds spent in a whirlwind, or 0. */ spin: number; phase: number; time: number; idleStyle?: 'npc' | 'smith'; /** Someone is close enough to talk to. */ near?: boolean;
 }
 export const newAnim = (): AnimState => ({ speed: 0, heading: 0, airborne: false, vy: 0, action: null, casting: false, stunned: false, combat: false, dead: -1, dodge: 0, spin: 0, phase: 0, time: Math.random() * 10 });
 export function play(a: AnimState, kind: ActionKind, wind: number, hit = 0.28) { a.action = { kind, t: 0, wind, hit }; }
+
+/** Small habits of villagers: folded arms, a hand on the hip, a thoughtful look, a shift of weight, and open hands while they talk to someone. */
+function idle(p: Pose, a: AnimState) {
+  const t = a.time, turn = Math.floor(t / 7), u = (t / 7) % 1, k = smoothstep(0.04, 0.14, u) * (1 - smoothstep(0.82, 0.94, u)), kind = (turn * 7 + 3) % 5, w = Math.sin(t * 0.55);
+  p.hips = [0, 0, w * 0.035]; p.spine = [p.spine![0], w * 0.06, -w * 0.05]; p.legL![2] += w * 0.03; p.legR![2] += w * 0.03;
+  if (a.near) { const g = Math.sin(t * 2.3), h = Math.sin(t * 1.7 + 1); p.armR = [-0.45 - g * 0.16, 0, -0.22]; p.foreR = [-1.05 - g * 0.25, 0, 0]; p.armL = [-0.2 - h * 0.12, 0, 0.18]; p.foreL = [-0.7 - h * 0.3, 0, 0]; p.head = [Math.sin(t * 2.1) * 0.06, 0, h * 0.05]; return; }
+  if (kind === 0) { p.armL = [-0.75 * k, 0, 0.13 - 0.45 * k]; p.foreL = [-0.2 - 1.35 * k, 0, 0]; p.armR = [-0.85 * k, 0, -0.13 + 0.45 * k]; p.foreR = [-0.2 - 1.3 * k, 0, 0]; }
+  else if (kind === 1) { p.armL = [-0.1, 0, 0.13 + 0.55 * k]; p.foreL = [-0.2 - 1.2 * k, 0, 0]; p.spine![2] += 0.05 * k; }
+  else if (kind === 2) { p.armL = [-0.6 * k, 0, 0.13 - 0.3 * k]; p.foreL = [-0.2 - 2 * k, 0, 0]; p.head = [0.16 * k, 0.15 * k, 0.08 * k]; }
+  else if (kind === 3) p.head = [-0.18 * k, w * 0.5 * k, 0];
+}
 
 /** Procedural humanoid animation. Builds a target pose each frame and lets the rig ease into it. */
 export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
@@ -36,6 +47,7 @@ export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
     p.spine = [breath + st * 0.1, st * 0.25, 0]; p.head = [-breath - st * 0.05, st * -0.2 + (a.idleStyle ? Math.sin(t * 0.45) * 0.3 : 0), 0];
     p.armL = [st * -0.45, 0, 0.13 + breath]; p.armR = [st * -0.35, 0, -0.13 - breath]; p.foreL = [-0.2 - st * 0.75, 0, 0]; p.foreR = [-0.2 - st * 0.55, 0, 0];
     p.legL = [st * -0.3, 0, 0.05 + st * 0.05]; p.legR = [st * 0.25, 0, -0.05 - st * 0.05]; p.shinL = [st * 0.3, 0, 0]; p.shinR = [st * 0.25, 0, 0]; p.cape = [0.04 + Math.sin(t * 1.3) * 0.03, 0, 0];
+    if (a.idleStyle === 'npc') idle(p, a);
     if (a.idleStyle === 'smith') { const k = (t * 0.9) % 1, u = k < 0.6 ? smoothstep(0, 0.6, k) : 1 - smoothstep(0.6, 0.72, k); p.armR = [-0.5 - u * 1.5, 0, -0.1]; p.foreR = [-0.9 + u * 0.2, 0, 0]; p.spine = [0.2 - u * 0.18, 0.15, 0]; }
   }
   p.weapon = [a.speed > 0.2 ? 0.2 * run : 0.1 - (a.combat ? 0.35 : 0), a.combat && a.speed <= 0.2 ? -0.85 : 0, 0];

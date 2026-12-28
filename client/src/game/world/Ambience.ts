@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { heightAt, PLACES, TAU } from '@echoes/shared';
 import type { Particles } from '../combat/Particles';
 import { shared } from '../render/materials';
-import { lightSources, type LightSource } from './Buildings';
+import { Birds } from './Birds';
+import { chimneys, lightSources, type LightSource } from './Buildings';
 
 /** Flames, embers, fireflies and drifting souls, plus a small pool of moving point lights. */
 export class Ambience {
   private lights: THREE.PointLight[] = []; private time = 0; private chosen: LightSource[] = []; private refresh = 0;
-  constructor(private scene: THREE.Scene) {}
+  private birds = new Birds();
+  constructor(private scene: THREE.Scene) { scene.add(this.birds.mesh); }
   setLights(n: number) { while (this.lights.length > n) { const l = this.lights.pop()!; this.scene.remove(l); l.dispose(); } while (this.lights.length < n) { const l = new THREE.PointLight(0xffffff, 0, 17, 1.7); this.lights.push(l); this.scene.add(l); } this.chosen = []; }
   update(dt: number, focus: THREE.Vector3, inCrypt: boolean, fx: Particles) {
     this.time += dt; this.refresh -= dt; const d = (s: LightSource) => Math.hypot(s.x - focus.x, (s.y - focus.y) * 1.5, s.z - focus.z);
@@ -15,6 +17,9 @@ export class Ambience {
     const night = shared.uNight.value;
     this.lights.forEach((l, i) => { const s = this.chosen[i]; if (!s) { l.intensity = 0; return; } const flick = 0.86 + Math.sin(this.time * 9 + i * 2.1) * 0.07 + Math.sin(this.time * 23 + i) * 0.05, moved = l.position.x !== s.x || l.position.z !== s.z; if (moved) { l.position.set(s.x, s.y, s.z); l.color.setHex(s.color); l.intensity = 0; } const goal = s.power * flick * (s.kind === 'lamp' ? 0.12 + night * 1.15 : 0.6 + night * 0.7); l.intensity += (goal - l.intensity) * Math.min(1, dt * 5); });
     for (const s of lightSources) { if (s.kind === 'lamp') continue; const near = d(s); if (near > 42) continue; const soul = s.kind === 'soul' , rate = s.kind === 'fire' ? 26 : 9; if (Math.random() < dt * rate * fx.density) fx.emit(s.x + (Math.random() - 0.5) * 0.4, s.y - 0.2, s.z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 1 + Math.random() * 1.3, (Math.random() - 0.5) * 0.4, soul ? 0.15 : 1, soul ? 0.9 : 0.42, soul ? 0.7 : 0.1, 0.22 + Math.random() * 0.14, 0.9, -0.3, 0.4); }
+    this.birds.update(dt, focus, night, inCrypt);
+    // Smoke leans with the wind and glows a little at dusk
+    if (!inCrypt) for (const c of chimneys) { if (Math.random() >= dt * 6 * Math.max(0.55, fx.density) || Math.hypot(c.x - focus.x, c.z - focus.z) > 75) continue; const v = (fx.density > 0.5 ? 0.1 : 0.014) * (0.8 + Math.random() * 0.4); fx.emit(c.x + (Math.random() - 0.5) * 0.3, c.y, c.z + (Math.random() - 0.5) * 0.3, 0.35 + Math.random() * 0.35, 0.95 + Math.random() * 0.5, 0.15, v, v * 0.95, v * 1.05, 2.7 + Math.random() * 0.8, 4.5, -0.05); }
     if (!inCrypt && night > 0.25 && Math.random() < dt * 10 * fx.density) { const a = Math.random() * TAU, r = 5 + Math.random() * 20, x = focus.x + Math.sin(a) * r, z = focus.z + Math.cos(a) * r; fx.emit(x, heightAt(x, z) + 0.4 + Math.random() * 2, z, (Math.random() - 0.5) * 0.7, 0.12, (Math.random() - 0.5) * 0.7, 0.75, 1, 0.35, 0.13, 3.5); }
     const grave = Math.hypot(focus.x - PLACES.graveyard.x, focus.z - PLACES.graveyard.z) < 48; if ((grave || inCrypt) && Math.random() < dt * 11 * fx.density) { const a = Math.random() * TAU, r = 3 + Math.random() * 17, x = focus.x + Math.sin(a) * r, z = focus.z + Math.cos(a) * r; fx.emit(x, (inCrypt ? focus.y : heightAt(x, z)) + Math.random() * 1.2, z, 0, 0.55 + Math.random() * 0.4, 0, 0.12, 0.62, 0.5, 0.24, 3); }
     if (!inCrypt && night < 0.6 && !grave && Math.random() < dt * 6 * fx.density) { const a = Math.random() * TAU, r = 4 + Math.random() * 16, x = focus.x + Math.sin(a) * r, z = focus.z + Math.cos(a) * r; fx.emit(x, focus.y + 2 + Math.random() * 4, z, 0.7, -0.25, 0.35, 0.5, 0.44, 0.25, 0.08, 5); }

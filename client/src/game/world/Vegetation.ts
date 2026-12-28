@@ -32,7 +32,9 @@ const small = {
 };
 type SmallKind = keyof typeof small;
 
-interface Chunk { x: number; z: number; meshes: THREE.InstancedMesh[]; far: number }
+interface Chunk { x: number; z: number; meshes: THREE.InstancedMesh[]; far: number; /** Up close, and the simpler shape for the distance. */ shapes?: [THREE.BufferGeometry, THREE.BufferGeometry] }
+/** Squares whose middle is further away than this use the simpler trees. Shadows end long before it. */
+const SIMPLE_FROM = 88;
 
 /** Trees, rocks and undergrowth, instanced per 50 m chunk so whole chunks can be skipped. */
 export class Vegetation {
@@ -64,7 +66,8 @@ export class Vegetation {
       if (pick > 0.12 + wild * 0.8 || Math.hypot(x, z - 48) < 26 || y < 0.4 || y > 24 || isCarved(x, z) || distToPath(x, z) < 3 || slopeAt(x, z) > 0.8 || layout.structures.some((o) => dist2(x, z, o.x, o.z) < Math.max(o.w, o.d) * 0.75 + 1.2)) continue;
       const dry = clamp((-z - 30) / 50, 0, 1); put('bush' + n, shrubs[n], mat(x, y, z, rng() * TAU, s), tint.setRGB(0.95 + dry * 0.35, 1 - dry * 0.25, 0.9 - dry * 0.1).clone(), x, z, 0.8); left--;
     }
-    for (const b of bins.values()) this.addChunk(b, this.group, true);
+    const simple = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+    for (const b of bins.values()) { if (!simple.has(b.g)) simple.set(b.g, GeoBuilder.distant(b.g, 0.3)); this.addChunk(b, this.group, true); this.chunks[this.chunks.length - 1].shapes = [b.g, simple.get(b.g)!]; }
   }
 
   private addChunk(b: { g: THREE.BufferGeometry; m: THREE.Matrix4[]; c: THREE.Color[]; x: number; z: number; far: number }, parent: THREE.Group, shadow: boolean) {
@@ -100,10 +103,10 @@ export class Vegetation {
     for (const b of bins.values()) this.under.push(this.addChunk(b, this.group, false));
   }
 
-  /** Trees and rocks, without the undergrowth. */
-  get solid() { return this.chunks.filter((c) => !this.under.includes(c.meshes[0])).map((c) => c.meshes[0]); }
+  /** Trees and rocks in full detail, without the undergrowth. */
+  get solid() { return this.chunks.filter((c) => c.shapes).map((c) => { c.meshes[0].geometry = c.shapes![0]; return c.meshes[0]; }); }
 
   update(cam: THREE.Vector3, far: number) {
-    for (const c of this.chunks) c.meshes[0].visible = Math.hypot(c.x - cam.x, c.z - cam.z) < far * c.far + this.size * 0.72;
+    for (const c of this.chunks) { const d = Math.hypot(c.x - cam.x, c.z - cam.z), m = c.meshes[0]; m.visible = d < far * c.far + this.size * 0.72; if (c.shapes) m.geometry = c.shapes[d > SIMPLE_FROM ? 1 : 0]; }
   }
 }

@@ -12,10 +12,13 @@ export class Input {
     on(window, 'keydown', (e) => {
       if (Input.typing(e.target)) return;
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Quote', 'Slash'].includes(e.code)) e.preventDefault();
+      // Enter presses a focused button. Otherwise it opens the chat, and must not go on to send the empty line at once.
+      if (e.code === 'Enter') { if (e.target instanceof HTMLButtonElement) return; e.preventDefault(); }
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       this.keys.add(e.code); this.fresh.add(e.code); this.onKey?.(e.code, e);
     });
-    on(window, 'keyup', (e) => this.keys.delete(e.code));
+    // macOS sends no key-up for a key let go while Command is held, which would leave the player running.
+    on(window, 'keyup', (e) => { if (e.key === 'Meta') this.release(); else this.keys.delete(e.code); });
     on(window, 'blur', () => this.release());
     on(el, 'contextmenu', (e) => e.preventDefault());
     on(el, 'pointerdown', (e) => {
@@ -37,11 +40,14 @@ export class Input {
     on(window, 'pointercancel', () => this.release());
     on(el, 'wheel', (e) => { e.preventDefault(); this.wheel += Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 30 : 1))); }, { passive: false });
   }
-  static typing(t: EventTarget | null) { return t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); }
+  /** True for fields that take text. Sliders and tick boxes leave the game's keys alone. */
+  static typing(t: EventTarget | null) { return t instanceof HTMLElement && ((t instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button'].includes(t.type)) || t.tagName === 'TEXTAREA' || t.isContentEditable); }
   get dragging() { return (this.leftHeld || this.rightHeld) && this.moved >= 4; }
   down(code: string) { return this.keys.has(code); }
   /** True once per key press. */
   pressed(code: string) { return this.fresh.has(code); }
+  /** Does what one press of a key does, for buttons on the screen. */
+  tap(code: string) { this.fresh.add(code); }
   takeLook() { const o = { dx: this.dx, dy: this.dy, wheel: this.wheel }; this.dx = this.dy = this.wheel = 0; return o; }
   endFrame() { this.fresh.clear(); }
   release() { this.keys.clear(); this.fresh.clear(); this.leftHeld = this.rightHeld = false; }

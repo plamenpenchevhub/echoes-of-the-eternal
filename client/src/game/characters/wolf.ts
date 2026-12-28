@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { joints } from '../render/models';
-import { Rig, type BoneDef } from './Rig';
+import { type Body, Rig, type BoneDef } from './Rig';
 
 const PARENTS: Record<string, string | null> = { body: null, neck: 'body', head: 'neck', jaw: 'head', tail: 'body', fl: 'body', fr: 'body', bl: 'body', br: 'body', fl2: 'fl', fr2: 'fr', bl2: 'bl', br2: 'br' };
 /** The order matches the bone numbers stored in the wolf model. */
 export const WOLF_BONES: BoneDef[] = joints('wolf').map(({ name, at }) => ({ name, at, parent: PARENTS[name] }));
 
-export function buildWolf(): Rig {
+export function wolfGeometry() {
   const b = new GeoBuilder().model('wolf', { fur: '#5d6379', pale: '#a9abba' });
   for (const x of [-1, 1]) b.add(new THREE.SphereGeometry(0.022, 7, 5), '#9dff7a', [x * 0.075, 1.17, 1.13], undefined, { bone: 2, glow: 2, smooth: true });
-  return new Rig(WOLF_BONES, b, 0.78);
+  return b;
 }
+export const buildWolf = (shared?: Body) => new Rig(WOLF_BONES, shared ?? wolfGeometry(), 0.78);
 
 export function buildDummy(): Rig {
   const b = new GeoBuilder(), o = { bone: 0 };

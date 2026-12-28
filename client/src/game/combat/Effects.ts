@@ -56,8 +56,8 @@ export class Effects {
     const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
     return Object.assign(this.add(life, (k) => { u.fill.value = k; u.uTime.value = this.time; u.alpha.value = Math.min(1, k * 8) * (mode ? Math.min(1, (1 - k) * 6) : 1) * 0.9; }, () => this.drop(m)), { mesh: m });
   }
-  telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0); this.telegraphs.set(e.id, this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0)); }
-  telegraphEnd(id: number) { const t = this.telegraphs.get(id); if (t) { t.t = t.life; this.telegraphs.delete(id); } }
+  telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0), d = this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0), end = d.end; d.end = () => { end(); this.telegraphs.delete(e.id); }; this.telegraphs.set(e.id, d); }
+  telegraphEnd(id: number) { const t = this.telegraphs.get(id); if (t) { t.t = t.life; } }
 
   projectile(e: Ev<'projectile'>) {
     const from = new THREE.Vector3(...e.from), to = new THREE.Vector3(...e.to), at = new THREE.Vector3(), prev = from.clone();
@@ -84,8 +84,18 @@ export class Effects {
   }
   /** Bright crescent that follows a weapon swing. */
   slash(p: THREE.Vector3, yaw: number, color: string, scale = 1, tilt = 0.35) {
-    const m = this.mesh(new THREE.RingGeometry(0.72, 1.12, 20, 1, 0, 2.5).rotateX(-Math.PI / 2), this.glow(color)); m.position.set(p.x, p.y, p.z); m.scale.setScalar(1.7 * scale);
-    this.add(0.2, (k) => { m.rotation.set(0, yaw + 0.9 - k * 2.6 - 1.4, 0, 'YXZ'); m.rotation.z = tilt; (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.8; }, () => this.drop(m));
+    // Thin and dark at the tail, wide and bright where the blade is now
+    const g = new THREE.RingGeometry(0.6, 1.12, 24, 3, 0, 2.7), at = g.attributes.position, c = new Float32Array(at.count * 3); for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), a = Math.atan2(y, x) / 2.7, r = (Math.hypot(x, y) - 0.6) / 0.52, w = 1.12 - 0.5 * a * (1 - a) * 2.6 * (1 - r), l = Math.hypot(x, y); at.setXY(i, (x / l) * w, (y / l) * w); c.fill(Math.max(0, 1 - a) ** 1.6 * r * r * 1.5, i * 3, i * 3 + 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); const glow = this.glow(color); glow.vertexColors = true; const m = this.mesh(g.rotateX(-Math.PI / 2), glow); m.position.set(p.x, p.y, p.z); m.scale.setScalar(1.7 * scale);
+    this.add(0.24, (k) => { m.rotation.set(0, yaw + 0.9 - k * 2.6 - 1.4, 0, 'YXZ'); m.rotation.z = tilt; (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.8; }, () => this.drop(m));
+  }
+  /** Dust thrown up by feet and falls. */
+  dust(x: number, y: number, z: number, n: number, speed: number) { this.particles.burst({ x, y: y + 0.12, z, n, color: '#5a4c38', color2: '#3a3226', speed, ring: n > 10, spread: 0.35, size: 0.62, life: 0.55, gravity: -0.4, drag: 3.5 }); }
+  /** A short star where a blow lands, larger for critical hits. */
+  hit(p: THREE.Vector3, color: string, crit: boolean) {
+    const g = new THREE.CircleGeometry(1, 12), at = g.attributes.position; for (let i = 2; i < at.count; i++) { const r = (i - 1) % 3 ? 0.14 : (i - 1) % 6 ? 0.55 : 1; at.setXY(i, at.getX(i) * r, at.getY(i) * r); }
+    const m = this.mesh(g, this.glow(color), 5), s = crit ? 1.25 : 0.65, turn = Math.random() * 3; m.position.copy(p); m.onBeforeRender = (_r, _s, cam) => { m.quaternion.copy(cam.quaternion); m.rotateZ(turn); m.updateMatrixWorld(); };
+    this.add(crit ? 0.22 : 0.14, (k) => { m.scale.setScalar(s * (0.35 + 0.65 * (1 - (1 - k) ** 3))); (m.material as THREE.MeshBasicMaterial).opacity = 1 - k * k; }, () => this.drop(m));
   }
   lightning(p: THREE.Vector3) {
     for (let b = 0; b < 3; b++) {
@@ -121,6 +131,7 @@ export class Effects {
     g.setAttribute('color', new THREE.BufferAttribute(fade, 3)); const beam = this.glow(color, 0.4); beam.vertexColors = true; const m = this.mesh(g, beam); const p0 = this.locate(id, 0); if (p0) { m.position.copy(p0); this.shockwave(p0.x, p0.y, p0.z, 2.2, color, 0.5); this.flash(p0.x, p0.y + 1.5, p0.z, color, 40, 0.5); }
     this.add(life, (k, dt) => { const p = this.locate(id, 0); if (p) { m.position.copy(p); for (let i = 0; i < 90 * dt * this.particles.density; i++) { const a = Math.random() * TAU, c = new THREE.Color(Math.random() < 0.5 ? color : color2); this.particles.emit(p.x + Math.sin(a) * 0.75, p.y + Math.random() * 0.8, p.z + Math.cos(a) * 0.75, 0, 2.6 + Math.random() * 1.6, 0, c.r, c.g, c.b, 0.24, 0.8); } } const s = 1 - k * 0.5; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.3; }, () => this.drop(m));
   }
+  /** `viewHeight` is the height of the drawn picture in its own pixels. */
   update(dt: number, viewHeight: number) {
     this.time += dt; this.particles.setScale(viewHeight * 0.9);
     for (let i = this.active.length - 1; i >= 0; i--) { const a = this.active[i]; a.t += dt; if (a.t >= a.life) { this.active.splice(i, 1); a.update(1, dt); a.end(); } else a.update(a.t / a.life, dt); }
@@ -136,7 +147,7 @@ export function shieldMesh() {
   const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 3), new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec3 vN, vV, vO; void main(){ vO = position; vec4 m = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); gl_Position = projectionMatrix * m; }',
-    fragmentShader: 'varying vec3 vN, vV, vO; uniform vec3 color; uniform float uTime, power; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.4); vec2 g = vec2(atan(vO.x, vO.z) * 4.0, vO.y * 4.0); g.x += mod(floor(g.y), 2.0) * 0.5; vec2 c = abs(fract(g) - 0.5); float hex = smoothstep(0.42, 0.5, max(c.x, c.y)); float a = f * 1.1 + hex * 0.22 + 0.05 + 0.12 * smoothstep(0.1, 0.0, abs(fract(vO.y * 0.4 - uTime * 0.5) - 0.5)); gl_FragColor = vec4(color, a * power);\n#include <colorspace_fragment>\n}',
+    fragmentShader: 'varying vec3 vN, vV, vO; uniform vec3 color; uniform float uTime, power; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 2.4); vec2 g = vec2(atan(vO.x, vO.z) * 4.0, vO.y * 4.0); g.x += mod(floor(g.y), 2.0) * 0.5; vec2 c = abs(fract(g) - 0.5); float hex = smoothstep(0.42, 0.5, max(c.x, c.y)); float a = f * 1.1 + hex * (0.03 + f * 0.55) + 0.02 + (0.03 + f * 0.3) * smoothstep(0.1, 0.0, abs(fract(vO.y * 0.4 - uTime * 0.5) - 0.5)); gl_FragColor = vec4(color, a * power);\n#include <colorspace_fragment>\n}',
   }));
   m.renderOrder = 4; m.visible = false; m.scale.y = 1.12;
   return { mesh: m, update(dt: number, kind: ShieldKind) { u.uTime.value += dt; const s = kind === 'none' ? null : SHIELDS[kind]; if (s) u.color.value.set(s[0]); u.power.value += ((s ? s[1] : 0) - u.power.value) * Math.min(1, dt * 9); m.visible = u.power.value > 0.02; m.rotation.y += dt * 0.5; } };

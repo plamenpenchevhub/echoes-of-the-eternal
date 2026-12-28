@@ -2,7 +2,7 @@ import { ECHO_POWER } from '../data/echoes';
 import type { School } from '../data/abilities';
 import { angleDiff, dist2 } from '../math';
 import { damageEnemy, enemiesWithin, launchRaw, powerHit, targetProblem } from './combat';
-import { dash, layBlast, layGround, root, stun } from './casting';
+import { dash, GCD, layBlast, layGround, root, stun, EARLY } from './casting';
 import { begin, dark, earnFavour, healOver, miracleK, on, shield } from './path';
 import { echoRankOf, powerSlots } from './pathSave';
 import type { Enemy, Player } from './types';
@@ -10,9 +10,9 @@ import type { GameSim } from './GameSim';
 
 /** Uses one of the four extra buttons: an echo, a miracle or a curse. */
 export function usePower(sim: GameSim, p: Player, slot: number, target: number | null) {
-  const d = powerSlots(p.save)[slot], t = sim.time; if (!d || p.casting || t < p.gcdUntil) return;
+  const d = powerSlots(p.save)[slot], t = sim.time; if (!d || p.casting || t < p.gcdUntil - EARLY) return;
   if (d.id === 'beast_form' && on(sim, p, 'beast')) { delete p.until.beast; p.dirty = true; return; }
-  if ((p.cooldowns[d.id]?.t1 ?? 0) > t) return;
+  if ((p.cooldowns[d.id]?.t1 ?? 0) - EARLY > t) return;
   if (p.save.mp < d.mana) return sim.notice(p, 'Not enough mana.');
   const e = d.target === 'enemy' && target !== null ? sim.enemies.get(target) : undefined;
   if (d.target === 'enemy') { const problem = targetProblem(sim, p, e, d.range); if (problem) return sim.notice(p, problem); p.target = target; p.yaw = Math.atan2(e!.x - p.x, e!.z - p.z); p.autoAttack = true; }
@@ -22,7 +22,7 @@ export function usePower(sim: GameSim, p: Player, slot: number, target: number |
   const field = (at: { x: number; y: number; z: number }, r: number, seconds: number, every: number, school: School, o: { slow?: number; leech?: number; follow?: boolean }, look: 'field' | 'cloud') => layGround(sim, p, { id: d.id, follow: !!o.follow, shape: 'circle', x: at.x, y: at.y, z: at.z, r, yaw: 0, seconds, every, amount: hit, school, crits: false, slow: o.slow ?? 0, pull: 0, leech: o.leech ?? 0 }, look);
   const each = (list: Enemy[], f: (o: Enemy) => void) => { for (const o of list) f(o); };
   if ((d.id === 'grave_volley' && empty(22)) || (d.id === 'soulfire' && empty(20)) || (d.id === 'greymaws_howl' && empty(10)) || (d.id === 'avalanche' && empty(10)) || (d.id === 'axe_of_perun' && empty(12))) return;
-  p.save.mp -= d.mana; p.gcdUntil = t + 0.5; p.cooldowns[d.id] = { t0: t, t1: t + d.cooldown }; p.dirty = true;
+  p.save.mp -= d.mana; p.gcdUntil = t + GCD; p.cooldowns[d.id] = { t0: t, t1: t + d.cooldown }; p.dirty = true;
   sim.emit({ e: 'power', source: p.save.id, id: d.id, target, x: p.x, z: p.z });
   switch (d.id) {
     case 'wolfs_leap': dash(sim, p, e!); damageEnemy(sim, p, e!, hit, 'roll', d.school, 'ability'); break;

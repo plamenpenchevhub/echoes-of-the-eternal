@@ -5,10 +5,11 @@ const PREFIX = 'echoes.character.';
 const memory = new Map<string, string>();
 let blocked = false;
 const store = {
-  get(k: string) { try { return localStorage.getItem(k); } catch { blocked = true; return memory.get(k) ?? null; } },
-  set(k: string, v: string) { memory.set(k, v); try { localStorage.setItem(k, v); } catch { blocked = true; } },
+  // `memory` only holds what could not be stored, for example because the storage is full. It is newer than any stored copy.
+  get(k: string) { const kept = memory.get(k); if (kept !== undefined) return kept; try { return localStorage.getItem(k); } catch { blocked = true; return null; } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v); memory.delete(k); } catch { blocked = true; memory.set(k, v); } },
   del(k: string) { memory.delete(k); try { localStorage.removeItem(k); } catch { blocked = true; } },
-  keys() { try { return Object.keys(localStorage); } catch { blocked = true; return [...memory.keys()]; } },
+  keys() { try { return [...new Set([...Object.keys(localStorage), ...memory.keys()])]; } catch { blocked = true; return [...memory.keys()]; } },
 };
 /** Also true for a page opened straight from disk: browsers can drop what such pages store. */
 export const savesBlocked = () => blocked || location.protocol === 'file:';

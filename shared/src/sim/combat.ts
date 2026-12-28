@@ -59,7 +59,8 @@ const autoDamage = (sim: GameSim, p: Player) => (3 + p.stats.power * 0.28 + p.st
 
 /** The one place where enemies lose health to players. `crit` can be decided here with 'roll'. */
 export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit: boolean | 'roll', school: School, tag: HitTag): number {
-  if (e.state === 'dead' || e.state === 'return') return 0;
+  if (e.state === 'dead') return 0;
+  if (e.state === 'return') { sim.emit({ e: 'evade', target: e.id }, p.save.id); return 0; }
   if (crit === 'roll') crit = sim.rng() < critChance(sim, p, e, school);
   if (crit) raw *= CRIT;
   if (sim.time < p.howlUntil) raw *= 1 + tune(p.save, 'blood_howl').power;

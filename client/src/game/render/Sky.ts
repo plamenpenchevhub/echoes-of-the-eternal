@@ -9,9 +9,9 @@ const KEYS: Key[] = [
   { t: 0.0, top: '#0b0f2e', mid: '#1f2658', low: '#3b3a74', sun: '#9db4ff', power: 1.15, ambSky: '#7885c4', ambGround: '#3c3858', amb: 1.9 },
   { t: 0.2, top: '#1a1c4b', mid: '#5a3f7d', low: '#c8627a', sun: '#b9a6ff', power: 1.0, ambSky: '#8a86c4', ambGround: '#483a55', amb: 1.8 },
   { t: 0.28, top: '#3f5fa8', mid: '#c98fa6', low: '#ffc38a', sun: '#ffc489', power: 2.3, ambSky: '#a9a5d8', ambGround: '#5a4552', amb: 1.4 },
-  { t: 0.42, top: '#3678c4', mid: '#86bfe0', low: '#e4e3cf', sun: '#fff0cf', power: 3.0, ambSky: '#b9cbe6', ambGround: '#6d6a55', amb: 1.75 },
-  { t: 0.6, top: '#3b73bd', mid: '#93b9d6', low: '#f0dcb8', sun: '#ffe9bd', power: 2.9, ambSky: '#b9c8e4', ambGround: '#6e6552', amb: 1.7 },
-  { t: 0.67, top: '#3f62b0', mid: '#a9a9cf', low: '#ffd9a0', sun: '#ffd79a', power: 2.8, ambSky: '#b7bbdf', ambGround: '#6e5c50', amb: 1.65 },
+  { t: 0.42, top: '#2468bf', mid: '#69b0e0', low: '#dbe2d2', sun: '#fff0cf', power: 3.0, ambSky: '#b9cbe6', ambGround: '#6d6a55', amb: 1.75 },
+  { t: 0.6, top: '#2a66b8', mid: '#74afdc', low: '#eddcb4', sun: '#ffe9bd', power: 2.9, ambSky: '#b9c8e4', ambGround: '#6e6552', amb: 1.7 },
+  { t: 0.67, top: '#3457ad', mid: '#92a3d6', low: '#ffd592', sun: '#ffd79a', power: 2.8, ambSky: '#b7bbdf', ambGround: '#6e5c50', amb: 1.65 },
   { t: 0.73, top: '#3d3f8f', mid: '#c0608a', low: '#ffa35e', sun: '#ff9f5c', power: 2.6, ambSky: '#a99cd2', ambGround: '#6a4c52', amb: 1.75 },
   { t: 0.8, top: '#191a4a', mid: '#5b3f86', low: '#a9537e', sun: '#b7a2ff', power: 1.0, ambSky: '#8885c4', ambGround: '#463a58', amb: 1.9 },
   { t: 1.0, top: '#0b0f2e', mid: '#1f2658', low: '#3b3a74', sun: '#9db4ff', power: 1.15, ambSky: '#7885c4', ambGround: '#3c3858', amb: 1.9 },
@@ -52,7 +52,7 @@ export class Sky {
         float fb(vec2 p){ return texture2D(noise, p / 16.0).r; }
         void main(){
           vec3 d = normalize(vDir); float y = max(d.y, 0.0);
-          vec3 c = mix(low, mid, smoothstep(0.0, 0.22, y)); c = mix(c, top, smoothstep(0.15, 0.75, y));
+          vec3 c = mix(low, mid, smoothstep(0.0, 0.17, y)); c = mix(c, top, smoothstep(0.1, 0.6, y));
           float s = max(dot(d, sunDir), 0.0);
           c += sunCol * (pow(s, 6.0) * 0.18 + pow(s, 60.0) * 0.35) * (1.0 - night);
           c += vec3(1.0,0.9,0.7) * smoothstep(0.9988, 0.9993, s) * 2.0 * (1.0 - night);

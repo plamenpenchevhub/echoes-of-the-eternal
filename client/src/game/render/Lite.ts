@@ -106,6 +106,8 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
         #ifdef WORLD
           // Thins out scenery between the camera and the player
           vec2 side = (viewMatrix * vec4(vP, 1.0)).xy; float near = smoothstep(uReach - 1.6, uReach - 2.4, vFogDepth), rr = mix(0.5, 1.7, clamp(vFogDepth / max(uReach, 0.1), 0.0, 1.0)), hole = near * smoothstep(rr, rr * 0.6, length(side));
+          // Tree crowns open much wider, or they would fill the whole picture
+          vec3 eye = (viewMatrix * vec4(vP, 1.0)).xyz; float over = dot(vec3(eye.xy, eye.z + uReach), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), wide = mix(2.4, 5.0, clamp(-eye.z / max(uReach, 0.1), 0.0, 1.0)); hole = max(hole, 1.1 * near * smoothstep(0.1, 0.9, over) * smoothstep(wide, wide * 0.6, length(side)));
           if (hole > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hole * 0.94) discard;
         #endif
         #ifdef GROUND

@@ -90,7 +90,7 @@ scripts/  The dev launcher, and the tool that prepares the free models (needed o
 
 The key idea: `shared/src/sim/GameSim.ts` is the only thing that decides damage, loot and quest progress.
 Solo play runs it in the tab, online play runs it on the server, and the client only sends requests.
-More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/NETWORKING.md](docs/NETWORKING.md).
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/NETWORKING.md](docs/NETWORKING.md). The latest round of fixes, measurements and open problems is in [docs/POLISH.md](docs/POLISH.md).
 
 ## Status
 
