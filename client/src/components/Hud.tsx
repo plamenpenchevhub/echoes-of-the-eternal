@@ -1,4 +1,4 @@
-import { ABILITIES, CLASSES, enemyName, FATES, isAvailable, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, tune, type SelfState } from '@echoes/shared';
+import { ABILITIES, CLASSES, enemyName, FATES, isAvailable, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, tune, type QuestDef, type SelfState } from '@echoes/shared';
 import { useRef, useState } from 'react';
 import { bridge, useGame } from '../stores/game';
 import { ActionBar, CastBar, MenuBar } from './ActionBar';
@@ -33,9 +33,10 @@ function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; retu
 interface Tracked { id: string; name: string; tag?: string; lines: { text: string; now?: number; of?: number; ready?: boolean }[] }
 /** What to do next, worked out from the journal. */
 function tracked(save: SelfState['save'] | undefined): Tracked[] {
-  if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '')), next = nextQuest(save);
-  if (act.length) return act.map((q) => { const st = save.quests[q.id]!; return { id: q.id, name: q.name, tag: q.chapter === 'bounty' ? 'Bounty' : undefined, lines: st.status === 'ready' ? [{ text: `Return to ${NPC_BY_ID[q.turnIn].name}`, ready: true }] : q.objectives.map((o, i) => ({ text: o.label, now: Math.min(o.count, Math.floor(st.progress[i])), of: o.count })) }; });
-  if (next) return [{ id: next.id, name: next.name, lines: [{ text: `Speak to ${NPC_BY_ID[next.giver].name}`, ready: true }] }];
+  if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '')), next = nextQuest(save), lesson = nextLesson(save);
+  const offer = (q: QuestDef): Tracked => ({ id: q.id, name: q.name, tag: q.chapter === 'calling' ? 'Calling' : undefined, lines: [{ text: `Speak to ${NPC_BY_ID[q.giver].name}`, ready: true }] }), waiting = [...(next && !act.some((q) => typeof q.chapter === 'number') ? [next] : []), ...(lesson ? [lesson] : [])].map(offer);
+  if (act.length) return [...act.map((q) => { const st = save.quests[q.id]!; return { id: q.id, name: q.name, tag: q.chapter === 'bounty' ? 'Bounty' : q.chapter === 'calling' ? 'Calling' : undefined, lines: st.status === 'ready' ? [{ text: `Return to ${NPC_BY_ID[q.turnIn].name}`, ready: true }] : q.objectives.map((o, i) => ({ text: o.label, now: Math.min(o.count, Math.floor(st.progress[i])), of: o.count })) }; }), ...waiting];
+  if (waiting.length) return waiting;
   return [{ id: '', name: 'The door is shut', lines: [{ text: QUEST_LIST.some((q) => q.chapter === 'bounty' && isAvailable(save, q.id)) ? 'Ilka at the north gate pays bounties' : 'Eldoria is safe', ready: true }] }];
 }
 function QuestTracker() {
@@ -47,10 +48,10 @@ function Chat() {
   return <div className="chat"><div className="lines" role="log"><div>{lines.map((l) => <p key={l.id} className={l.tone}>{l.from ? <b>{l.from}: </b> : null}{l.text}</p>)}</div></div><form onSubmit={(e) => { e.preventDefault(); if (text.trim()) bridge.send({ c: 'chat', text }); set(''); (document.activeElement as HTMLElement).blur(); }}><input id="chat-input" value={text} maxLength={200} onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { set(''); e.currentTarget.blur(); } }} placeholder="Press Enter to chat" aria-label="Chat message" autoComplete="off" /></form></div>;
 }
 /** A fallen enemy waits for a decision. */
-function Waiting() { const id = useSteady((s) => (s.self && !s.self.inCombat ? pendingFates(s.self.save)[0] ?? null : null)), busy = useGame((s) => !!s.scene || !!s.dialogue || !!s.loot || !!s.windows.path || !!s.me?.dead); return id && !busy ? <button className="waiting" onClick={() => useGame.setState({ scene: { kind: 'fate', id } })}>Decide the fate of {FATES[id].name}</button> : null; }
+function Waiting() { const id = useSteady((s) => (s.self && !s.self.inCombat ? pendingFates(s.self.save)[0] ?? null : null)), busy = useGame((s) => !!s.scene || !!s.dialogue || !!s.loot || !!s.reading || !!s.windows.path || !!s.me?.dead); return id && !busy ? <button className="waiting" onClick={() => useGame.setState({ scene: { kind: 'fate', id } })}>Decide the fate of {FATES[id].name}</button> : null; }
 function Toasts() { const toasts = useGame((s) => s.toasts); return <div className="toasts">{toasts.map((t) => <div key={t.id} className={`toast ${t.tone}`}><h2>{t.title}</h2>{t.sub ? <p>{t.sub}</p> : null}</div>)}</div>; }
 function Warning() { const w = useGame((s) => s.warning); return w ? <p key={w.id} className={`warning ${w.good ? 'good' : ''}`} role="alert">{w.text}</p> : null; }
-function Hint() { const hint = useGame((s) => (s.dialogue || s.loot ? null : s.hint)); return hint ? <button className="hint" onClick={() => bridge.interact()}><kbd>E</kbd> {hint.label}</button> : null; }
+function Hint() { const hint = useGame((s) => (s.dialogue || s.loot || s.reading ? null : s.hint)); return hint ? <button className="hint" onClick={() => bridge.interact()}><kbd>E</kbd> {hint.label}</button> : null; }
 /** The usual reason for a very low frame rate, so it is worth a message the player has to close. */
 function GraphicsNotice() {
   const software = useGame((s) => s.softwareGraphics), [closed, close] = useState(false); if (!software || closed) return null;

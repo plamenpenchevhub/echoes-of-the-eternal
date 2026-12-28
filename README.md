@@ -1,7 +1,7 @@
 # Echoes of the Eternal
 
 A dark fantasy action RPG that runs in the browser, with an optional multiplayer server.
-You arrive in Hollowmere, the last lit village in Eldoria, and follow a two-chapter story from the
+You arrive in Hollowmere, the last lit village in Eldoria, and follow a three-chapter story from the
 training dummies to the Crypt Guardian under the hill, and on to the king who wants what he was guarding.
 
 People, clothes and weapons are free public-domain (CC0) models by Quaternius. Creatures, buildings, trees and props are built from
@@ -59,7 +59,7 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 - **World.** Hollowmere with its square, smithy, inn and chapel; the Gloamwood; Ashfang bandit camp; a lake; the ruins of Vael; a graveyard; and the crypt. One seamless map with a day and night cycle, and six hidden chests.
 - **Races.** Human (more experience), Vargr (wolf-blooded, hits wounded enemies harder) and Upir (pale and undying, heals from the damage it deals). Each can be male or female and has its own model, hairstyles, colours and starting attributes.
 - **Classes.** Templar (sword and shield), Arcanist (spells), Ranger (bow, poison and roots) and Reaver (great axe, bleeding and self-healing). Any race can be any class.
-- **Progression.** Five abilities per class, unlocked between levels 1 and 4. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
+- **Progression.** Five abilities per class. You start with two, and a teacher in the village gives you the other three as you follow your class's story. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
 - **Your Path (P).** Six systems that stack on top of the class, so two characters of one class can play nothing alike:
   - **Runes.** Three for each ability, 60 in all. A rune changes what the ability does: Fireball becomes a wall of fire, three homing skulls or a buried trap. They come from quests, chests, bosses and rare kills, and Hakon carves one for gold.
   - **Echoes.** Kill something often enough and you learn what it knew. Nine enemies, each a power for Z or X, or a passive. Two powers and three passives at once.
@@ -69,7 +69,9 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
   - **Choices.** What you do with five beaten enemies is permanent, changes your character and changes what people say to you.
 - **The king, called back.** After the story, the seal in the ruins of Vael summons a stronger Hollow King, again and again.
 - **Enemies.** Forest Wolf, Corrupted Bandit, Skeleton Warrior, Undead Archer, three named champions, and two bosses with phases. Attacks are telegraphed on the ground and can be dodged.
-- **Story.** Chapter one, "The Awakening of the Crypt", has five quests. Chapter two, "The King at the Door", has three, for levels 6 to 10. After each chapter-one quest from the second on, Ilka at the north gate also pays a repeatable bounty.
+- **Story.** One search in three chapters: who walked nine people out of the village at night, and what the king wants with them. "The Awakening of the Crypt" has eight quests, "The King at the Door" four, and "After the Door" one. After most chapter-one quests, Ilka at the north gate also pays a repeatable bounty.
+- **Callings.** Each class has its own five-part story with one teacher: Ysolde for the Templar, Maren for the Arcanist, Bram for the Ranger, Hakon for the Reaver. The first three parts each teach an ability, the fourth gives a skill point, and the fifth asks a question whose answer decides which rune you get. The parts open as the main story goes on.
+- **Spellbook (C, Spells).** Every ability has a story in three pages, opened at ranks 1, 3 and 5. Rank 5 also gives its true name. The pages change no numbers.
 - **Items.** Ten equipment slots, four rarities, loot, chests, two shops, potions. Worn gear shows on your character.
 - **Online.** Shared enemies and world, chat, other players with their appearance and gear, accounts, and characters stored in SQLite.
 
@@ -98,13 +100,14 @@ All seven planned phases are in place.
 
 **Tested**
 
-- `npm test`: a bot finishes both chapters and a bounty with all four classes, once with each race; impossible moves, purchases and quest claims are refused; two players share a world on a real server; progress survives a server restart.
+- `npm test`: a bot finishes all three chapters, the first three parts of each calling and a bounty with all four classes, once with each race; impossible moves, purchases and quest claims are refused; two players share a world on a real server; progress survives a server restart.
 - In Chromium: creating Vargr and Upir characters, every Ranger and Reaver ability, the three champions, a wardstone, the Hollow King, talents, shop and journal, and loading a character saved before races existed. These scenes were set up by a script and enemies weakened, not played by hand from the start. No console errors.
 - In Chromium on an earlier version, with real key and mouse events, for the Templar and Arcanist: character creation, movement, camera, the five chapter-one quests, looting, equipping, skills, shop, the boss, saving, reloading, death and respawn, with no console errors.
 - In two Chromium windows on one server, a Vargr Ranger and an Upir Reaver joining and seeing each other. On an earlier version, in two Chromium windows on one server: seeing each other move, chat, shared damage, a server shutdown, and resuming.
 - With the new models, in Chromium: village, forest, camp, graveyard, crypt and boss scenes at High, most of them also at Low and Lowest, plus creating a character, entering the world and opening the character screen. No console errors.
 - Male and female characters of every race in still pictures, and an Upir woman created, played, saved and reloaded in Chromium. Saves from before the choice load as male.
 
+- `npm test` also covers the story: every step can be reached, every spot stands on open ground, choices give the right rune, and older saves keep their abilities and their place in the story. In Chromium: learning, finding, a choice, the spellbook, the journal and an older character, on Low, from prepared saves.
 - `npm test` also covers the Path: all 60 runes, every echo, god, curse and choice, growth, old saves, and requests for things a player has not earned, both in the simulation and over a real server.
 - The Path in Chromium: all 60 runes and every power used with all four classes on Lowest to High, swearing an oath, both curses offered, a choice made, carving, curing, calling the king back, and choices kept after saving and reloading. Scenes were set up by a script. No console errors.
 

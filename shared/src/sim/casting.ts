@@ -5,7 +5,7 @@ import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, hasTalent, targetProblem } from './combat';
 import { begin, healOver, on, shield, socketed } from './path';
-import { devotion, fate, tune, type Tuned } from './pathSave';
+import { devotion, fate, knows, teacherOf, tune, type Tuned } from './pathSave';
 import type { Blast, Bolt, BoltKind, Enemy, Ground, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -21,7 +21,7 @@ const costOf = (p: Player, a: Tuned) => (devotion(p.save, 'hecate') && p.casts %
 export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: number | null) {
   if (!ABILITIES[id] || ABILITIES[id].cls !== p.save.cls || p.dead) return;
   const a = tune(p.save, id);
-  if (p.save.level < a.unlock) return sim.notice(p, `${a.name} unlocks at level ${a.unlock}.`);
+  if (!knows(p.save, id)) return sim.notice(p, `You have not learned ${a.name} yet. ${teacherOf(id)} can teach you.`);
   if (on(sim, p, 'beast')) return sim.notice(p, 'The wolf knows no spells. Press G to turn back.');
   if (p.casting || sim.time < p.gcdUntil - EARLY) return;
   if ((p.cooldowns[id]?.t1 ?? 0) - EARLY > sim.time) return;

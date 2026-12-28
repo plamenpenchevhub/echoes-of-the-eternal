@@ -1,4 +1,4 @@
-import { ABILITIES, CLASSES, ECHO_POWER, echoRankOf, ECHOES, ITEMS, passiveText, POWERS, RARITY_COLOR, RUNES, SLOT_NAMES, tune, type AbilityId, type CharacterSave, type EchoSource, type ItemDef, type PowerId, type RuneId, type SelfState } from '@echoes/shared';
+import { ABILITIES, CLASSES, ECHO_POWER, echoRankOf, ECHOES, ITEMS, knows, passiveText, POWERS, RARITY_COLOR, RUNES, SLOT_NAMES, teacherOf, tune, type AbilityId, type CharacterSave, type EchoSource, type ItemDef, type PowerId, type RuneId, type SelfState } from '@echoes/shared';
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { SCHOOL_COLOR } from '../game/combat/schools';
@@ -28,7 +28,7 @@ export function AbilityTip({ id }: { id: AbilityId }) {
 function AbilityFacts({ id, self }: { id: AbilityId; self: SelfState }) {
   const a = tune(self.save, id), r = self.save.ranks[id] ?? 1, form = a.rune?.form, power = a.base + self.stats.power * a.coef + self.stats.weapon * a.weapon, dot = a.dot ? Math.round(a.dot.base + self.stats.power * a.dot.coef) : 0, n = (k = 1) => Math.round(power * k);
   const deals = !power ? null : form?.f === 'split' ? `Deals about ${n(form.k)} with each.` : form?.f === 'wall' ? `Deals about ${n(form.k)} each second.` : form?.f === 'sunken' ? `Deals about ${n(form.k)} at once.` : form?.f === 'cloud' ? `Deals about ${n()}, then ${n(form.k)} each second.` : `${a.verb ?? 'Deals'} about ${n()}${a.per ?? ''}${dot ? `, then ${dot} over ${a.duration} seconds` : ''}.`;
-  return <><h4>{a.name}</h4><p className="dim">Rank {r} · {a.mana ? `${a.mana} mana` : 'Free'} · {a.cooldown}s cooldown{a.castTime ? ` · ${a.castTime}s cast` : ''}{a.target === 'enemy' ? ` · ${a.range > 6 ? `${a.range} m` : 'Melee'}` : ''}</p><p>{ABILITIES[id].description}</p>{a.rune ? <p><b style={{ color: SCHOOL_COLOR[a.school] }}>{a.rune.name}.</b> {a.rune.text}</p> : null}{deals ? <p className="up">{deals}</p> : null}{self.save.level < a.unlock ? <p className="bad">Unlocks at level {a.unlock}</p> : null}</>;
+  return <><h4>{a.name}</h4><p className="dim">Rank {r} · {a.mana ? `${a.mana} mana` : 'Free'} · {a.cooldown}s cooldown{a.castTime ? ` · ${a.castTime}s cast` : ''}{a.target === 'enemy' ? ` · ${a.range > 6 ? `${a.range} m` : 'Melee'}` : ''}</p><p>{ABILITIES[id].description}</p>{a.rune ? <p><b style={{ color: SCHOOL_COLOR[a.school] }}>{a.rune.name}.</b> {a.rune.text}</p> : null}{deals ? <p className="up">{deals}</p> : null}{knows(self.save, id) ? null : <p className="bad">{teacherOf(id)} can teach you this.</p>}</>;
 }
 export function RuneTip({ id, note }: { id: RuneId; note: string }) { const r = RUNES[id]; return <><h4>{r.name}</h4><p className="dim">Rune for {ABILITIES[r.ability].name}</p><p>{r.text}</p><p className="note">{note}</p></>; }
 export function PowerTip({ id, k = 1, note }: { id: PowerId; k?: number; note?: string }) {

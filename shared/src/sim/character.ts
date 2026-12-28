@@ -1,8 +1,9 @@
-import { ABILITIES, type AbilityId } from '../data/abilities';
+import { ABILITIES, CLASS_ABILITIES, type AbilityId } from '../data/abilities';
 import { BAG_SIZE, ITEMS, SLOTS } from '../data/items';
 import { CLASSES, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
 import { QUESTS, type QuestId } from '../data/quests';
 import { WARDS } from '../data/enemies';
+import { SPOT_IDS } from '../data/spots';
 import { TALENTS, TALENT_TIERS } from '../data/talents';
 import { heightAt } from '../world/terrain';
 import { newPath, pathStats, sanitizePath } from './pathSave';
@@ -16,9 +17,9 @@ export function createCharacter(id: string, name: string, cls: ClassId, appearan
   const bag: CharacterSave['bag'] = Array(BAG_SIZE).fill(null);
   def.starting.bag.forEach(([item, qty], i) => (bag[i] = { id: item, qty }));
   const save: CharacterSave = {
-    version: 1, id, name, race, cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, ranks: {},
+    version: 1, id, name, race, cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, spells: CLASS_ABILITIES[cls].filter((a) => a.unlock <= 1).map((a) => a.id), ranks: {},
     bag, equipment: { ...def.starting.equipment }, quests: { q1: { status: 'active', progress: QUESTS.q1.objectives.map(() => 0) } },
-    chests: {}, crates: [], wards: [], talents: {}, path: newPath(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
+    chests: {}, crates: [], wards: [], found: [], talents: {}, path: newPath(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
   };
   const s = computeStats(save);
   save.hp = s.maxHp; save.mp = s.maxMp;
@@ -57,18 +58,24 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   const quests: CharacterSave['quests'] = {};
   for (const id of Object.keys(QUESTS) as QuestId[]) {
     const q = r.quests?.[id];
-    if (q && ['active', 'ready', 'done'].includes(q.status)) quests[id] = { status: q.status, progress: QUESTS[id].objectives.map((o, i) => num(q.progress?.[i], 0, o.count, 0)) };
+    if (q && ['active', 'ready', 'done'].includes(q.status)) quests[id] = { status: q.status, progress: QUESTS[id].objectives.map((o, i) => num(q.progress?.[i], 0, o.count, 0)), ...(q.choice === 0 || q.choice === 1 ? { choice: q.choice } : {}) };
   }
+  // Quests added to the middle of the story later count as done for whoever is already past them.
+  const past = (id: QuestId) => QUESTS[id].requires?.forEach((r) => { if (quests[r]?.status !== 'done') quests[r] = { status: 'done', progress: QUESTS[r].objectives.map((o) => o.count) }; past(r); });
+  for (const id of Object.keys(quests) as QuestId[]) past(id);
   if (!Object.keys(quests).length) quests.q1 = base.quests.q1;
   const ranks: CharacterSave['ranks'] = {};
   for (const id of Object.keys(ABILITIES) as AbilityId[]) if (r.ranks?.[id]) ranks[id] = num(r.ranks[id], 1, 5, 1) | 0;
+  // Before spells were taught by the story, they came with levels. Nobody loses one.
+  const spells = CLASS_ABILITIES[r.cls].filter((a) => (Array.isArray(r.spells) ? a.unlock <= 1 || r.spells.includes(a.id) : a.unlock <= level)).map((a) => a.id);
   const chests: CharacterSave['chests'] = {};
   for (const [k, v] of Object.entries(r.chests ?? {})) if (Array.isArray(v)) chests[k] = v.filter((s) => s && ITEMS[s.id]).map((s) => ({ id: s.id, qty: num(s.qty, 1, 20, 1) | 0 }));
   const talents: CharacterSave['talents'] = {};
   for (const tier of TALENT_TIERS) { const id = r.talents?.[tier]; if (typeof id === 'string' && Object.hasOwn(TALENTS, id) && level >= tier) { const t = TALENTS[id]; if (t.tier === tier && (!t.cls || t.cls === r.cls)) talents[tier] = id; } }
   const out: CharacterSave = {
     ...base, level, xp: num(r.xp, 0, Math.max(0, xpToNext(level) - 1), 0) | 0, gold: num(r.gold, 0, 1e7, 0) | 0, skillPoints: num(r.skillPoints, 0, LEVEL_CAP, 0) | 0,
-    ranks, bag, equipment, quests, chests, talents, wards: Array.isArray(r.wards) ? [...new Set(r.wards)].filter((n) => Number.isInteger(n) && n >= 0 && n < WARDS.length) : [], crates: Array.isArray(r.crates) ? r.crates.filter((n) => Number.isInteger(n)) : [],
+    spells, ranks, bag, equipment, quests, chests, talents, wards: Array.isArray(r.wards) ? [...new Set(r.wards)].filter((n) => Number.isInteger(n) && n >= 0 && n < WARDS.length) : [], crates: Array.isArray(r.crates) ? r.crates.filter((n) => Number.isInteger(n)) : [],
+    found: Array.isArray(r.found) ? SPOT_IDS.filter((id) => r.found!.includes(id)) : [],
     pos: { x: num(r.pos?.x, -190, 190, base.pos.x), y: num(r.pos?.y, -10, 90, base.pos.y), z: num(r.pos?.z, -190, 190, base.pos.z), yaw: num(r.pos?.yaw, -10, 10, 0) },
     playedSeconds: num(r.playedSeconds, 0, 1e9, 0), updatedAt: num(r.updatedAt, 0, 1e15, Date.now()),
   };
