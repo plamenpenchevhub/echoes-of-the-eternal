@@ -101,4 +101,4 @@ Triangles per frame in thousands, before and after. Enemies wander, so a few tho
 | North road | 76 to 74 | 328 to 290 | 735 to 620 |
 | Lake | 70 to 45 | 512 to 245 | 886 to 595 |
 
-Shaders built during the same 8 second fight at Medium: 15 to 17 before, 2 after. Processor time per frame fell by about 10% at Medium. This was measured without a graphics card, so the frame rate on a real computer is still unknown.
+Shaders built during the same short fight (240 frames) at Medium: 15 to 17 before, 2 after. Processor time per frame fell by about 10% at Medium. This was measured without a graphics card, so the frame rate on a real computer is still unknown.
