@@ -1,5 +1,5 @@
 import { ABILITIES, CLASS_ABILITIES, DEEP_SPELLS, type AbilityId } from '../data/abilities';
-import { BAG_SIZE, ITEMS, SLOTS } from '../data/items';
+import { BAG_SIZE, itemAt, ITEMS, SLOTS } from '../data/items';
 import { CLASSES, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
 import { QUESTS, type QuestId } from '../data/quests';
 import { WARDS } from '../data/enemies';
@@ -8,6 +8,7 @@ import { newDelve, sanitizeDelve } from '../data/delve';
 import { SPOT_IDS } from '../data/spots';
 import { TALENTS, TALENT_TIERS } from '../data/talents';
 import { heightAt } from '../world/terrain';
+import { newFinds, sanitizeFinds } from './findSave';
 import { newPath, pathStats, sanitizePath } from './pathSave';
 import type { Appearance, CharacterSave, CharacterSummary, Stats } from './types';
 
@@ -21,7 +22,7 @@ export function createCharacter(id: string, name: string, cls: ClassId, appearan
   const save: CharacterSave = {
     version: 1, id, name, race, cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, spells: CLASS_ABILITIES[cls].filter((a) => a.unlock <= 1).map((a) => a.id), ranks: {},
     bag, equipment: { ...def.starting.equipment }, quests: { q1: { status: 'active', progress: QUESTS.q1.objectives.map(() => 0) } },
-    chests: {}, crates: [], wards: [], places: ['village'], stones: ['village'], memories: [], found: [], talents: {}, path: newPath(), delve: newDelve(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
+    chests: {}, crates: [], wards: [], places: ['village'], stones: ['village'], memories: [], found: [], talents: {}, path: newPath(), delve: newDelve(), finds: newFinds(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
   };
   const s = computeStats(save);
   save.hp = s.maxHp; save.mp = s.maxMp;
@@ -33,7 +34,7 @@ export function computeStats(save: CharacterSave): Stats {
   let str = def.base.str + (born.str ?? 0) + def.perLevel.str * n, int = def.base.int + (born.int ?? 0) + def.perLevel.int * n;
   let sta = def.base.sta + (born.sta ?? 0) + def.perLevel.sta * n, armor = def.base.armor + (born.armor ?? 0) + def.perLevel.armor * n, weapon = 0;
   for (const slot of SLOTS) {
-    const it = save.equipment[slot] ? ITEMS[save.equipment[slot]!] : null;
+    const it = save.equipment[slot] ? itemAt(save.equipment[slot]!, save.level) : null;
     if (!it) continue;
     str += it.str ?? 0; int += it.int ?? 0; sta += it.sta ?? 0; armor += it.armor ?? 0; weapon += it.weapon ?? 0;
   }
@@ -86,7 +87,7 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   };
   const known = (list: unknown, of: object): PlaceId[] => [...new Set<PlaceId>(['village', ...(Array.isArray(list) ? list.filter((v) => typeof v === 'string' && Object.hasOwn(of, v)) : [])])];
   out.places = known(r.places, PLACE_BY_ID); out.stones = known(r.stones, WAYSTONE_BY_ID); out.memories = Array.isArray(r.memories) ? MEMORIES.map((m) => m.id).filter((id) => r.memories!.includes(id)) : [];
-  out.path = sanitizePath(r.path, out); out.delve = sanitizeDelve(r.delve);
+  out.path = sanitizePath(r.path, out); out.delve = sanitizeDelve(r.delve); out.finds = sanitizeFinds(r.finds, out);
   const s = computeStats(out);
   out.hp = num(r.hp, 0, s.maxHp, s.maxHp); out.mp = num(r.mp, 0, s.maxMp, s.maxMp);
   return out;

@@ -1,10 +1,11 @@
+import { FIND_COLOR, FIND_IDS, FINDS, growAt, isFind } from './finds';
 import { CLASSES, type ClassId } from './progression';
 
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'quest';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'find' | 'quest';
 export const SLOTS = ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet', 'mainhand', 'offhand', 'amulet', 'ring'] as const;
 export type SlotId = (typeof SLOTS)[number];
 export const SLOT_NAMES: Record<SlotId, string> = { head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet', mainhand: 'Main hand', offhand: 'Off hand', amulet: 'Amulet', ring: 'Ring' };
-export const RARITY_COLOR: Record<Rarity, string> = { common: '#d9d2c3', uncommon: '#6fd46a', rare: '#5aa9ff', epic: '#c77dff', quest: '#ffcf5a' };
+export const RARITY_COLOR: Record<Rarity, string> = { common: '#d9d2c3', uncommon: '#6fd46a', rare: '#5aa9ff', epic: '#c77dff', find: FIND_COLOR, quest: '#ffcf5a' };
 
 export type IconKind = 'sword' | 'staff' | 'shield' | 'tome' | 'helm' | 'hood' | 'pauldron' | 'chest' | 'robe' | 'gloves' | 'legs' | 'boots' | 'ring' | 'amulet' | 'potion' | 'pelt' | 'bone' | 'badge' | 'heart' | 'dust' | 'bow' | 'axe' | 'quiver' | 'horn';
 export interface ItemDef {
@@ -96,8 +97,13 @@ const defs: Record<string, G> = {
   eternal_heart: { name: 'Heart of the Eternal', description: 'It beats once an hour. Bring it to Elder Maren.', rarity: 'quest', kind: 'quest', stack: 1, value: 0, icon: 'heart', color: '#58ffd0', accent: '#ffcf5a' },
 };
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(
-  Object.entries(defs).map(([id, d]) => [id, { kind: 'gear', stack: 1, ...d, id } as ItemDef]),
+  [...Object.entries(defs), ...FIND_IDS.map((id): [string, G] => [id, { rarity: 'find', value: 0, cls: FINDS[id].cls, ...FINDS[id].item }])].map(([id, d]) => [id, { kind: 'gear', stack: 1, ...d, id } as ItemDef]),
 );
+/** An item with the numbers it has on somebody of this level. Only rare finds change with their owner. */
+export function itemAt(id: string, level: number): ItemDef {
+  const it = ITEMS[id]; if (!isFind(id)) return it; const k = growAt(level), n = (v?: number) => v && Math.max(1, Math.round(v * k));
+  return { ...it, weapon: n(it.weapon), armor: n(it.armor), str: n(it.str), int: n(it.int), sta: n(it.sta) };
+}
 export interface ItemStack { id: string; qty: number }
 export const BAG_SIZE = 24;
 /** One number for how much a piece of gear does for a class. Used to point out upgrades. */

@@ -4,6 +4,7 @@ import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { damagePlayer } from './combat';
 import { immune } from './path';
+import { prey } from './finds';
 import { fate } from './pathSave';
 import { hunted, wayTo } from './delve';
 import { delveAttack, delvePhases, greeting, singingStops, stepSinger, turnOf, windupOver } from './delveFoes';
@@ -113,7 +114,8 @@ export class EnemyAI {
     if (!best || (!run && (far > def.leash || dist2(best.x, best.z, e.x, e.z) > def.aggro + 26 || Math.abs(best.y - e.y) > 9))) return this.giveUp(e);
     e.target = best.save.id;
     if (immune(this.sim, best)) return; // It has lost sight of its prey for now.
-    const way = run ? wayTo(run, e) : best;
+    const real = best; best = prey(sim, real); const fooled = best !== real;
+    const way = run && !(fooled && !lineBlocked(e.x, e.y, e.z, best.x, best.y, best.z)) ? wayTo(run, e) : best;
     if (e.type === 'singer') return stepSinger(this, sim, e, best, way, dt);
     const d = dist2(best.x, best.z, e.x, e.z), blocked = lineBlocked(e.x, e.y, e.z, best.x, best.y, best.z);
     const reach = d - def.radius * 0.5 <= def.range && !blocked && Math.abs(best.y - e.y) < 3.5;

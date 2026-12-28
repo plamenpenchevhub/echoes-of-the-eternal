@@ -170,11 +170,11 @@ export function playerLook(cls: ClassId, a: Appearance, e: Partial<Record<SlotId
   const w = OUTFITS[cls], r = RACE_LOOKS[race], chest = item(e, 'chest'), main = item(e, 'mainhand'), off = item(e, 'offhand'), head = item(e, 'head'), sh = item(e, 'shoulders'), colors = off && { color: off.color, accent: off.accent }, skin = r.skins[a.skin % r.skins.length];
   return {
     race, female: !!a.female, skin, hair: r.hairs[a.hair % r.hairs.length], hairStyle: a.hairStyle % (a.female ? r.womensStyles : r.styles).length, eyes: race === 'upir' ? '#d81224' : undefined, muzzle: race === 'vargr' ? `#${new THREE.Color(skin).lerp(new THREE.Color('#efe9e2'), 0.4).getHexString()}` : undefined,
-    torso: chest?.color ?? w.torso, trim: chest?.accent ?? w.trim, outfit: chest?.id === 'iron_chestplate' || chest?.id === 'sunforged_plate' ? 'plate' : w.outfit, metal: cls === 'templar' && chest ? chest.color : undefined,
+    torso: chest?.color ?? w.torso, trim: chest?.accent ?? w.trim, outfit: chest?.id === 'iron_chestplate' || chest?.id === 'sunforged_plate' || chest?.id === 'tomorrows_wound' ? 'plate' : w.outfit, metal: cls === 'templar' && chest ? chest.color : undefined,
     legs: item(e, 'legs')?.color ?? '#4a4038', boots: item(e, 'feet')?.color ?? '#46362c', gloves: item(e, 'hands')?.color ?? 'skin',
     shoulders: sh ? { color: sh.color, accent: sh.accent, fur: true } : w.shoulders,
     hood: head?.icon === 'hood' ? head.color : undefined, helm: head?.icon === 'helm' ? { color: head.color, accent: head.accent, kind: head.id === 'bonebrow_helm' ? 'bone' : 'raven' } : undefined, cape: w.cape,
-    weapon: (main && WEAPONS[main.icon]) ?? 'none', weaponColor: main?.color ?? '#fff', weaponAccent: main?.accent ?? '#fff', weaponGlow: main && (main.rarity === 'rare' || main.rarity === 'epic') ? 1 : 0,
+    weapon: (main && WEAPONS[main.icon]) ?? 'none', weaponColor: main?.color ?? '#fff', weaponAccent: main?.accent ?? '#fff', weaponGlow: main && (main.rarity === 'rare' || main.rarity === 'epic' || main.rarity === 'find') ? 1 : 0,
     offhand: colors && (off!.icon === 'tome' || off!.icon === 'shield') ? { kind: off!.icon as 'tome' | 'shield', ...colors } : undefined,
     quiver: off?.icon === 'quiver' ? colors : cls === 'ranger' ? { color: '#6a4a30', accent: '#d8c9a0' } : undefined, horn: off?.icon === 'horn' ? colors : undefined,
   };

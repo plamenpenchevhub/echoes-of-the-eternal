@@ -9,6 +9,7 @@ import { POWERS, type PowerDef } from '../data/powers';
 import { NPC_BY_ID } from '../data/npcs';
 import { CALLINGS } from '../data/spellbook';
 import { RUNES, runesFor, type RuneDef, type RuneId } from '../data/runes';
+import { findPower } from './findSave';
 import type { CharacterSave } from './types';
 
 /** Everything about a character that comes from choices and deeds rather than level. */
@@ -92,13 +93,15 @@ export function powerSlots(s: CharacterSave): (PowerDef | null)[] {
   return [echo(0), echo(1), patron && devotion(s, patron) >= 2 ? POWERS[GODS[patron].miracle] : null, s.path.curse ? POWERS[CURSES[s.path.curse.id].power] : null];
 }
 
-export interface Tuned extends AbilityDef { rune: RuneDef | null }
+export interface Tuned extends AbilityDef { rune: RuneDef | null; /** Paid in health instead of mana. */ blood: number }
 /** An ability as this character has it: rank, rune, talents and echoes included. */
 export function tune(s: CharacterSave, id: AbilityId): Tuned {
-  const d = ABILITIES[id], socket = s.path.sockets[id], rune = socket ? RUNES[socket] : null, a: Tuned = { ...d, ...rune?.set, rune }, k = rankMultiplier(s.ranks[id] ?? 1) * (rune?.k ?? 1);
+  const d = ABILITIES[id], socket = s.path.sockets[id], rune = socket ? RUNES[socket] : null, a: Tuned = { ...d, ...rune?.set, rune, blood: 0 }, k = rankMultiplier(s.ranks[id] ?? 1) * (rune?.k ?? 1);
   a.base *= k; a.coef *= k; a.weapon *= k; if (a.dot) a.dot = { base: a.dot.base * k, coef: a.dot.coef * k };
   if (id === 'arcane_shield' && Object.values(s.talents).includes('mirrorglass')) a.mana = 0;
   a.mana = Math.round(a.mana * (1 - passive(s, 'never_let_go') / 100));
+  const red = findPower(s, 'red_index'), hours = findPower(s, 'thief_of_hours');
+  if (red) { a.castTime = 0; a.blood = Math.round((a.mana * red) / 100); a.mana = 0; } if (hours) a.cooldown = Math.round(a.cooldown * (10 + hours / 10)) / 10;
   return a;
 }
 

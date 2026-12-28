@@ -31,4 +31,7 @@ export * from './data/curses';
 export * from './data/fates';
 export * from './data/reactions';
 export * from './sim/pathSave';
+export * from './data/finds';
+export * from './sim/findSave';
+export { rumour, VISITORS } from './sim/finds';
 export { reshaped } from './sim/casting';

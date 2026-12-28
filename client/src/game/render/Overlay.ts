@@ -7,7 +7,7 @@ import type { Props } from '../world/Props';
 const v = new THREE.Vector3();
 interface Plate { el: HTMLDivElement; fill: HTMLElement; name: HTMLElement; note: HTMLElement; key: string }
 /** What this enemy is up to right now, for those that have to be read before they are fought. */
-export const enemyNote = (n: EnemySnap): [string, string] | null => (n.marked ? ['Carries the light', 'light'] : n.song !== undefined ? ['Healing. Stop her!', 'warn'] : n.heard ? [`Knows ${ABILITIES[n.heard].name}`, 'heard'] : n.guard ? ['Shielded in front', 'guard'] : n.type === 'warden' || n.type === 'captain' ? ['Shield down!', 'open'] : null);
+export const enemyNote = (n: EnemySnap): [string, string] | null => (n.embers ? [`${n.embers} ${n.embers === 1 ? 'ember' : 'embers'} waiting`, 'ember'] : n.arrows ? [`${n.arrows} ${n.arrows === 1 ? 'arrow' : 'arrows'} waiting`, 'guard'] : n.marked ? ['Carries the light', 'light'] : n.song !== undefined ? ['Healing. Stop her!', 'warn'] : n.heard ? [`Knows ${ABILITIES[n.heard].name}`, 'heard'] : n.guard ? ['Shielded in front', 'guard'] : n.type === 'warden' || n.type === 'captain' ? ['Shield down!', 'open'] : null);
 
 /** Nameplates and floating combat text. Plain DOM nodes, moved with transforms, outside React. */
 export class Overlay {

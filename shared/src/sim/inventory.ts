@@ -5,6 +5,8 @@ import { computeStats } from './character';
 import { on } from './path';
 import { cursed, priceFor } from './pathSave';
 import { isNight } from '../math';
+import { isFind } from '../data/finds';
+import { barred, calmFor, dropFinds, takeOff } from './finds';
 import type { Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -51,13 +53,15 @@ export function equip(sim: GameSim, p: Player, index: number) {
   if (def.cls && def.cls !== p.save.cls) return sim.notice(p, `Only ${CLASSES[def.cls].plural} can use that.`);
   if ((def.level ?? 1) > p.save.level) return sim.notice(p, `Requires level ${def.level}.`);
   const old = p.save.equipment[def.slot];
+  if (isFind(old)) { if (!calmFor(sim, p)) return; dropFinds(p); }
   p.save.equipment[def.slot] = s.id;
-  p.save.bag[index] = old ? { id: old, qty: 1 } : null;
+  // Rare finds go back into the book, not the bag.
+  p.save.bag[index] = old && !isFind(old) ? { id: old, qty: 1 } : null;
   refreshStats(p);
 }
 export function unequip(sim: GameSim, p: Player, slot: SlotId) {
   const id = p.save.equipment[slot];
-  if (!id) return;
+  if (!id) return; if (isFind(id)) return takeOff(sim, p, slot);
   if (!freeSlots(p)) return sim.notice(p, 'Your bag is full.');
   delete p.save.equipment[slot];
   addItem(p, id, 1);
@@ -83,6 +87,7 @@ export function useItem(sim: GameSim, p: Player, index: number) {
   if (p.run && p.run.sips < 1) return sim.notice(p, 'You have drunk all you can down here.');
   if ((p.cooldowns.potion?.t1 ?? 0) > sim.time) return sim.notice(p, 'You cannot drink another potion yet.');
   if (def.heal && p.save.hp >= p.stats.maxHp) return sim.notice(p, 'You are already at full health.');
+  if (def.heal && barred(sim, p)) return sim.notice(p, 'Nothing can heal you right now.');
   if (def.mana && p.save.mp >= p.stats.maxMp) return sim.notice(p, 'Your mana is already full.');
   if (p.run) p.run.sips--;
   p.cooldowns.potion = { t0: sim.time, t1: sim.time + 10 };

@@ -18,8 +18,14 @@ const signs = {
   shield: new THREE.CylinderGeometry(1, 1.06, 1.5, 14, 1, true, -GUARD_ANGLE, GUARD_ANGLE * 2).translate(0, 0.95, 0), light: new THREE.OctahedronGeometry(0.17).scale(1, 1.7, 1),
   shieldLook: new THREE.MeshBasicMaterial({ color: '#8fb8e8', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), lightLook: new THREE.MeshBasicMaterial({ color: '#ffe9a0' }),
 };
-export interface EnemyView { snap: EnemySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; scale: number; shield: THREE.Mesh | null; light: THREE.Mesh | null }
-export interface PlayerView { snap: PlayerSnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; shield: ReturnType<typeof shieldMesh>; look: string; /** Built the first time the player takes beast form. */ wolf: Rig | null; torches: THREE.Group | null }
+/** Fireballs and arrows that wait in an enemy. */
+const stuckIn = { ember: new THREE.IcosahedronGeometry(0.11, 0), arrow: new THREE.CylinderGeometry(0.018, 0.018, 0.55, 5).translate(0, 0.27, 0), hot: new THREE.MeshBasicMaterial({ color: '#ff9a3c' }), shaft: new THREE.MeshBasicMaterial({ color: '#cfeaff' }) };
+function dressStuck(v: EnemyView, embers: number, arrows: number) {
+  const key = embers * 100 + arrows; if (key === v.stuckKey) return; v.stuckKey = key; if (v.stuck) v.rig.root.remove(v.stuck); v.stuck = null; if (!key) return; const g = (v.stuck = new THREE.Group()), beast = isBeast(v.snap.type), low = beast ? 0.75 : 1;
+  for (let i = 0; i < embers + arrows; i++) { const hot = i < embers, a = i * 2.4, m = new THREE.Mesh(hot ? stuckIn.ember : stuckIn.arrow, hot ? stuckIn.hot : stuckIn.shaft), r = beast ? 0.3 : 0.27; m.position.set(Math.sin(a) * r, low + ((i * 0.37) % 0.55), Math.cos(a) * r); if (!hot) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(a), 0.35, Math.cos(a)).normalize()); g.add(m); } v.rig.root.add(g);
+}
+export interface EnemyView { snap: EnemySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; scale: number; shield: THREE.Mesh | null; light: THREE.Mesh | null; stuck?: THREE.Group | null; stuckKey?: number }
+export interface PlayerView { snap: PlayerSnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; shield: ReturnType<typeof shieldMesh>; look: string; /** Built the first time the player takes beast form. */ wolf: Rig | null; torches: THREE.Group | null; /** Left behind by a dodge. */ copy: Rig | null; copyAnim: AnimState }
 const lookKey = (p: PlayerSnap) => JSON.stringify([p.race, p.cls, p.appearance, p.equipment]);
 
 /** Keeps a 3D view for every enemy and player, and interpolates between snapshots. */
@@ -46,7 +52,7 @@ export class EntityViews {
   }
   private makePlayer(s: PlayerSnap): PlayerView {
     const rig = buildHumanoid(playerLook(s.cls, s.appearance, s.equipment, s.race)), shield = shieldMesh(); shield.mesh.position.y = 1; rig.root.scale.setScalar(RACES[s.race].size); rig.root.add(shield.mesh); this.group.add(rig.root);
-    const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, shield, look: lookKey(s), wolf: null, torches: null }; this.players.set(s.id, v); return v;
+    const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, shield, look: lookKey(s), wolf: null, torches: null, copy: null, copyAnim: newAnim() }; this.players.set(s.id, v); return v;
   }
 
   update(dt: number, paused: boolean, cam: THREE.Vector3, far: number, self: { pos: THREE.Vector3; yaw: number; speed: number; grounded: boolean; vy: number; heading: number }) {
@@ -66,6 +72,7 @@ export class EntityViews {
       v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48; v.rig.distance = d / v.scale;
       v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : n.prime ? '#ffd9a0' : TINT[n.type] ?? '#ffffff');
       if (v.shield) v.shield.visible = !!n.guard; if (v.light) { v.light.visible = n.state !== 'dead'; v.light.position.y = 2.45 + Math.sin(this.clock * 3) * 0.08; v.light.rotation.y += dt * 2; }
+      dressStuck(v, n.embers ?? 0, n.arrows ?? 0); if (v.stuck) v.stuck.visible = n.state !== 'dead';
       if (isBeast(n.type)) animateWolf(v.rig, v.anim, dt); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
     }
     for (const [id, v] of this.enemies) if (!seenE.has(id)) { v.rig.dispose(); this.enemies.delete(id); }
@@ -77,11 +84,18 @@ export class EntityViews {
       v.snap = n; const an = v.anim; if (n.dead) { if (an.dead < 0) an.dead = 0; } else an.dead = -1; an.casting = !!n.cast; an.spin = n.spinning && !n.dead ? an.spin + dt : 0;
       if (n.id === this.selfId) { v.x = self.pos.x; v.y = self.pos.y; v.z = self.pos.z; v.yaw = self.yaw; an.speed = self.speed; an.airborne = !self.grounded; an.vy = self.vy; an.heading = self.heading; }
       else { const x = lerp(p.x, n0.x, k), y = lerp(p.y, n0.y, k), z = lerp(p.z, n0.z, k), sp = dt > 0 ? Math.hypot(x - v.x, z - v.z) / dt : 0; an.speed = lerp(an.speed, Math.min(sp, 14), Math.min(1, dt * 10)); an.airborne = !n0.g; an.vy = dt > 0 ? (y - v.y) / dt : 0; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n0.yaw) * k) * Math.min(1, dt * 16); }
-      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw - an.spin * 13; this.guise(v, n, dt); v.rig.distance = n.id === this.selfId ? 0 : Math.hypot(v.x - cam.x, v.z - cam.z); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
+      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw - an.spin * 13; this.guise(v, n, dt); this.copyOf(v, n, dt); v.rig.distance = n.id === this.selfId ? 0 : Math.hypot(v.x - cam.x, v.z - cam.z); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
     }
-    for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); v.wolf?.dispose(); this.players.delete(id); }
+    for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); v.wolf?.dispose(); v.copy?.dispose(); if (v.copy) this.group.remove(v.copy.root); this.players.delete(id); }
   }
 
+  /** A pale double that stands where the player was. */
+  private copyOf(v: PlayerView, n: PlayerSnap, dt: number) {
+    if (!n.copy) { if (v.copy?.root.visible) v.copy.root.visible = false; return; }
+    if (!v.copy) { v.copy = buildHumanoid(playerLook(n.cls, n.appearance, n.equipment, n.race)); v.copy.root.scale.setScalar(RACES[n.race].size); v.copy.material.color.set('#8fb8ff'); this.group.add(v.copy.root); }
+    else if (!v.copy.root.visible) v.copy.setGeometry(humanoidGeometry(playerLook(n.cls, n.appearance, n.equipment, n.race)));
+    v.copy.root.visible = true; v.copy.root.position.set(n.copy.x, n.copy.y, n.copy.z); v.copy.root.rotation.y = n.copy.yaw; v.copy.material.uDissolve.value = 0.38; v.copyAnim.combat = true; animateHumanoid(v.copy, v.copyAnim, dt); v.copy.tick(dt);
+  }
   /** Beast form, mist and circling torches. */
   private guise(v: PlayerView, n: PlayerSnap, dt: number) {
     const beast = n.form === 'beast' && !n.dead, gone = n.form === 'mist' ? 0.72 : n.form === 'veil' ? 0.6 : 0, u = v.rig.material.uDissolve; u.value += (gone - u.value) * Math.min(1, dt * 7); if (!gone && u.value < 0.01) u.value = 0;
@@ -102,5 +116,5 @@ export class EntityViews {
     else if (ev.e === 'power') { const v = this.view(ev.source); if (v) play(v.anim, ev.id === 'wolfs_leap' || ev.id === 'ground_breaker' ? 'heavy' : ev.id === 'grave_volley' ? 'bow' : ev.target === null ? 'raise' : 'cast', 0.1, 0.4); }
     else if (ev.e === 'damage') { const v = this.view(ev.target); if (!v) return; v.rig.hit(ev.school === 'frost' ? '#6fc8ff' : ev.school === 'nature' ? '#8ee06a' : ev.school === 'blood' ? '#ff3a4a' : ev.school === 'physical' ? '#ffffff' : '#ff9a60'); if (!v.anim.action) play(v.anim, 'hurt', 0, 0.22); }
   }
-  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); }
+  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); for (const v of this.players.values()) v.copy?.dispose(); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); }
 }

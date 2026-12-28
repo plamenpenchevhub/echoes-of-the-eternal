@@ -49,12 +49,15 @@ export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.
 export const enemyScale = (type: EnemyType, level: number) => (ENEMIES[type].boss || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
 
 /** Named enemies: a stronger, larger version of a normal kind that also slams the ground. They always drop their relic. */
-export type ChampionId = 'greymaw' | 'varrik' | 'choirmaster';
+export type ChampionId = 'greymaw' | 'varrik' | 'choirmaster' | /* Rare visitors */ 'snowmother' | 'nobody';
 export interface ChampionDef { id: ChampionId; name: string; hp: number; damage: number; xp: number; size: number; tint: string; loot: LootEntry[]; gold: [number, number]; respawn: number }
 export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
   greymaw: { id: 'greymaw', name: 'Old Greymaw', hp: 15, damage: 1.7, xp: 5, size: 1.55, tint: '#d9dcf2', gold: [25, 40], respawn: 180, loot: [{ id: 'greymaws_mantle', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
   varrik: { id: 'varrik', name: 'Captain Varrik', hp: 12, damage: 1.5, xp: 5, size: 1.22, tint: '#ffb9a0', gold: [35, 55], respawn: 180, loot: [{ id: 'varriks_grips', chance: 1 }, { id: 'ashfang_badge', chance: 1, min: 3, max: 5 }] },
   choirmaster: { id: 'choirmaster', name: 'The Choirmaster', hp: 11, damage: 1.45, xp: 5, size: 1.28, tint: '#b8a8ff', gold: [35, 55], respawn: 180, loot: [{ id: 'choirmasters_treads', chance: 1 }, { id: 'bone_dust', chance: 1, min: 3, max: 5 }] },
+  // Here only now and then: see `VISITORS`.
+  snowmother: { id: 'snowmother', name: 'The Snowmother', hp: 10, damage: 1.5, xp: 4, size: 1.4, tint: '#f4f8ff', gold: [20, 35], respawn: 60, loot: [{ id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
+  nobody: { id: 'nobody', name: 'Nobody in Particular', hp: 9, damage: 1.4, xp: 4, size: 1.05, tint: '#8a90b8', gold: [40, 70], respawn: 60, loot: [{ id: 'ashfang_badge', chance: 1, min: 1, max: 2 }] },
 };
 /** What the strongest enemy of a hard room is called. */
 const PRIME_NAMES: Partial<Record<EnemyType, string>> = { wolf: 'Wolf That Came Back', bandit: 'Bandit Nobody Buried', skeleton: 'First of the Sleepers', archer: 'Archer of the Last Volley', warden: 'Warden of the Inner Door', singer: 'First Voice', listener: 'The One Who Heard' };

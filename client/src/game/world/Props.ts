@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALTAR, SEAL, WARDS, CHESTS, CRATES, CRYPT_FLOOR, dist2, heightAt, NPCS, isAvailable, QUEST_LIST, SPOT_IDS, SPOT_QUEST, SPOTS, type NpcDef, type SelfState, type SpotId, type SpotLook } from '@echoes/shared';
+import { HIDDEN, HIDDEN_IDS, ALTAR, SEAL, WARDS, CHESTS, CRATES, CRYPT_FLOOR, dist2, heightAt, NPCS, isAvailable, QUEST_LIST, SPOT_IDS, SPOT_QUEST, SPOTS, type NpcDef, type SelfState, type SpotId, type SpotLook } from '@echoes/shared';
 import { buildHumanoid, npcLook } from '../characters/humanoid';
 import { animateHumanoid, newAnim, type AnimState } from '../characters/animate';
 import type { Rig } from '../characters/Rig';
@@ -45,6 +45,8 @@ export class Props {
     const cb = new GeoBuilder(); cb.box(0.9, 0.8, 0.9, '#a5733f', [0, 0.42, 0]); for (const y of [0.08, 0.76]) cb.box(0.98, 0.12, 0.98, '#5b3d28', [0, y, 0]); for (const x of [-0.43, 0.43]) for (const z of [-0.43, 0.43]) cb.box(0.13, 0.8, 0.13, '#5b3d28', [x, 0.42, z]); cb.box(0.4, 0.4, 0.04, '#3f7fa8', [0, 0.42, 0.46], [0, 0, 0.785]); cb.box(0.2, 0.2, 0.05, '#ffcf5a', [0, 0.42, 0.47], [0, 0, 0.785], { glow: 0.6 });
     const cg = cb.build(); CRATES.forEach((c, i) => { const mesh = new THREE.Mesh(cg, worldMaterial); mesh.castShadow = true; mesh.position.set(c.x, heightAt(c.x, c.z), c.z); mesh.rotation.y = i * 1.3; this.group.add(mesh); this.crates.push({ i, mesh }); });
     const shapes = new Map<SpotLook, THREE.BufferGeometry>(); for (const id of SPOT_IDS) { const s = SPOTS[id]; if (!shapes.has(s.look)) shapes.set(s.look, SPOT_SHAPES[s.look]()); const mesh = new THREE.Mesh(shapes.get(s.look)!, worldMaterial); mesh.castShadow = true; mesh.position.set(s.x, heightAt(s.x, s.z), s.z); mesh.rotation.y = (s.x * 7 + s.z) % 6; mesh.visible = false; this.group.add(mesh); this.spots.push({ id, mesh }); }
+    // No light and no mark: whoever finds these was looking.
+    for (const id of HIDDEN_IDS) { const h = HIDDEN[id]; if (!shapes.has(h.look)) shapes.set(h.look, SPOT_SHAPES[h.look]()); const mesh = new THREE.Mesh(shapes.get(h.look)!, worldMaterial); mesh.castShadow = true; mesh.scale.setScalar(0.7); mesh.position.set(h.x, heightAt(h.x, h.z) - 0.05, h.z); mesh.rotation.y = h.x % 6; this.group.add(mesh); }
     const hb = new GeoBuilder(); hb.add(new THREE.OctahedronGeometry(0.34).scale(0.85, 1.25, 0.6), '#58ffd0', [0, 0, 0], undefined, { glow: 1.8 }); hb.ring(0.48, 0.04, '#ffcf5a', [0, 0, 0], [0.4, 0, 0], { glow: 0.7 }); hb.ring(0.56, 0.03, '#ffcf5a', [0, 0, 0], [-0.6, 0, 0.9], { glow: 0.7 });
     this.heart = new THREE.Mesh(hb.build(), worldMaterial); this.group.add(this.heart);
     const fg = new GeoBuilder(); fg.add(new THREE.OctahedronGeometry(0.3).scale(0.7, 1.6, 0.7), '#ffc85a', [0, 0, 0], undefined, { glow: 1.8 }); const flame = fg.build(); this.flames = WARDS.map((w) => { const m = new THREE.Mesh(flame, worldMaterial); m.position.set(w.x, heightAt(w.x, w.z) + 4.4, w.z); this.group.add(m); return m; });

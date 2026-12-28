@@ -7,6 +7,8 @@ import { landBolt, release, stepGrounds } from './casting';
 import { answered, answering, repay, shareDebt } from './deep';
 import { afterHit, afterHurt, bonus, cheatDeath, critChance, dark, guard, immune, on, slipped, socketed, stepPath } from './path';
 import { cursed, fate, mastered, tune } from './pathSave';
+import { borrow, findBonus, findGuard, findSlipped, forgiven, planted, putOff, shielded, stepFinds, toll, barred } from './finds';
+import { findPower } from './findSave';
 import { delveBonus, delveCrit, delveGuard, secondCandle } from './delve';
 import { letThrough } from './delveFoes';
 import { advance } from './quests';
@@ -38,9 +40,9 @@ export function launchRaw(sim: GameSim, p: Player, e: Enemy, kind: BoltKind, spe
 function stepDots(sim: GameSim, e: Enemy) {
   for (const d of [...e.dots]) {
     if (sim.time < d.next) continue;
-    d.next += 1; d.left -= 1;
-    const p = sim.players.get(d.owner);
-    if (p && !p.dead) { const dealt = damageEnemy(sim, p, e, d.amount, false, d.school, 'dot'); if (d.leech) sim.mend(p, dealt * d.leech); }
+    d.next += 1; d.left -= 1; const p = sim.players.get(d.owner), ill = d.endless && p ? findPower(p.save, 'long_illness') : 0;
+    if (ill) { d.left = d.endless!; d.worse = Math.min(1, (d.worse ?? 0) + ill / 100); }
+    if (p && !p.dead) { const dealt = damageEnemy(sim, p, e, d.amount * (1 + (d.worse ?? 0)), false, d.school, 'dot'); if (d.leech) sim.mend(p, dealt * d.leech); }
     if (d.left <= 0 || !p) e.dots = e.dots.filter((o) => o !== d);
     if (e.state === 'dead') return;
   }
@@ -71,7 +73,7 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   if (p.save.race === 'vargr' && e.hp < e.maxHp * VARGR_EXECUTE.below) raw *= 1 + VARGR_EXECUTE.bonus;
   if (e.state === 'stunned' && hasTalent(p, 'judgement')) raw *= 1.25;
   if (hasTalent(p, 'deadeye') && dist2(p.x, p.z, e.x, e.z) > 12) raw *= 1.2;
-  raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag) + delveBonus(sim, p, e, tag, via)) * letThrough(sim, p, e, tag, via);
+  raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag) + delveBonus(sim, p, e, tag, via) + findBonus(sim, p, e, tag, via)) * letThrough(sim, p, e, tag, via);
   const armor = school === 'physical' ? sim.def(e).armor * (mastered(p.save, 'physical') ? 0.5 : 1) : sim.def(e).armor * 0.4;
   const amount = Math.max(1, Math.round(tag === 'debt' ? given : raw * (1 - armor / (armor + 80))));
   e.hp -= amount;
@@ -89,24 +91,27 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   return amount;
 }
 
+/** Something keeps the player alive through what should have been the end. */
+export function spared(sim: GameSim, p: Player): boolean {
+  if (p.finds.brink) return borrow(sim, p);
+  if (hasTalent(p, 'undying') && sim.time >= p.undyingAt) { p.undyingAt = sim.time + UNDYING_EVERY; p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.3, true); sim.notice(p, 'Not yet. Undying keeps you on your feet.', true); return true; }
+  return cheatDeath(sim, p) || secondCandle(sim, p) || borrow(sim, p);
+}
 export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number, school: School, heavy = false) {
   if (p.dead) return;
   if (immune(sim, p)) return sim.emit({ e: 'evade', target: p.save.id });
-  if (sim.time < p.dodgeUntil) { slipped(sim, p); return sim.emit({ e: 'evade', target: p.save.id }); }
+  if (sim.time < p.dodgeUntil && !planted(p)) { slipped(sim, p); findSlipped(sim, p, heavy); return sim.emit({ e: 'evade', target: p.save.id }); }
   const caught = answering(sim, p, heavy); if (caught === 'stopped') return answered(sim, p, source, raw, heavy); if (caught === 'halved') raw *= 0.5;
-  let amount = raw * (0.9 + sim.rng() * 0.2) * (1 - p.stats.armor / (p.stats.armor + 90 + source.level * 10)) * guard(sim, p, source) * delveGuard(p);
-  if (sim.time < p.divineUntil) { const stopped = amount * tune(p.save, 'divine_shield').power; amount -= stopped; if (socketed(p, 'mirror_ward')) damageEnemy(sim, p, source, stopped, false, 'holy', 'proc'); }
+  if (forgiven(p, source)) { p.combatUntil = sim.time + 5; return sim.emit({ e: 'evade', target: p.save.id }); }
+  let amount = raw * findGuard(sim, p) * (0.9 + sim.rng() * 0.2) * (1 - p.stats.armor / (p.stats.armor + 90 + source.level * 10)) * guard(sim, p, source) * delveGuard(p);
+  if (sim.time < p.divineUntil) { shielded(sim, p); const stopped = amount * tune(p.save, 'divine_shield').power; amount -= stopped; if (socketed(p, 'mirror_ward')) damageEnemy(sim, p, source, stopped, false, 'holy', 'proc'); }
   if (sim.time < p.graceUntil) amount *= 1 - ABILITIES.winds_grace.power;
   if (sim.time < p.howlUntil) amount *= 1 - HOWL_GUARD;
   let absorbed = 0;
   if (sim.time < p.absorbUntil && p.absorb > 0) { absorbed = Math.min(p.absorb, amount); p.absorb -= absorbed; amount -= absorbed; p.dirty = true; if (on(sim, p, 'shell') && socketed(p, 'spellthief')) p.save.mp = Math.min(p.stats.maxMp, p.save.mp + absorbed); }
-  amount = Math.round(amount);
-  if (amount >= p.save.hp && hasTalent(p, 'undying') && sim.time >= p.undyingAt) {
-    p.undyingAt = sim.time + UNDYING_EVERY; p.combatUntil = sim.time + 5;
-    p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.3);
-    return sim.notice(p, 'Not yet. Undying keeps you on your feet.', true);
-  }
-  if (amount >= p.save.hp && (cheatDeath(sim, p) || secondCandle(sim, p))) { p.combatUntil = sim.time + 5; return; }
+  amount = Math.round(toll(p, amount));
+  if (putOff(p, amount)) { p.combatUntil = sim.time + 5; sim.emit({ e: 'damage', target: p.save.id, source: source.id, amount: 0, crit: false, school, absorbed: Math.round(absorbed) }); afterHurt(sim, p, source, amount, raw); if (caught === 'halved') repay(sim, p, source, raw * 2); return; }
+  if (amount >= p.save.hp && spared(sim, p)) { p.combatUntil = sim.time + 5; return; }
   p.save.hp = Math.max(0, p.save.hp - amount);
   p.combatUntil = sim.time + 5;
   sim.emit({ e: 'damage', target: p.save.id, source: source.id, amount, crit: false, school, absorbed: Math.round(absorbed) });
@@ -135,10 +140,10 @@ export function stepCombat(sim: GameSim, dt: number) {
         } else launchRaw(sim, p, e, def.attack as BoltKind, def.attack === 'shot' ? 38 : 34, autoDamage(sim, p), def.attack === 'shot' ? 'physical' : 'arcane');
       }
     }
-    stepPath(sim, p, dt);
+    stepPath(sim, p, dt); stepFinds(sim, p, dt); if (p.dead) continue;
     // Regeneration: slow while fighting, quick after five seconds of peace. In the Deep, wounds stay until something heals them.
     const calm = t > p.combatUntil, closes = calm && !(cursed(p.save, 'blood') && !dark(sim, p)), clear = (mastered(p.save, 'swiftness') ? 1 : 0) + (fate(p.save, 'choirmaster', 'mercy') ? 1 : 0);
-    p.save.hp = Math.min(p.stats.maxHp, p.save.hp + p.stats.maxHp * (p.run ? 0 : closes ? 0.05 : 0.004) * dt);
+    p.save.hp = Math.min(p.stats.maxHp, p.save.hp + p.stats.maxHp * (p.run || barred(sim, p) ? 0 : closes ? 0.05 : 0.004) * dt);
     p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * (calm ? 0.07 : 0.02 * (1 + clear)) * dt);
   }
   stepGrounds(sim);
