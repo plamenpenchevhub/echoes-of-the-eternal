@@ -8,14 +8,14 @@ export type PathTab = 'runes' | 'echoes' | 'oaths' | 'growth' | 'curse' | 'choic
 export type SceneId = { kind: 'fate'; id: FateId } | { kind: 'curse'; id: CurseId } | { kind: 'memory'; id: string };
 export interface ChatLine { id: number; from?: string; text: string; tone: 'say' | 'system' | 'loot' | 'combat' | 'quest' | 'error' }
 export interface Toast { id: number; title: string; sub?: string; tone: 'level' | 'quest' | 'zone' | 'boss' | 'done' | 'path' }
-export interface Hint { kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory'; id: string; label: string }
+export interface Hint { kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot'; id: string; label: string }
 export type Session = { mode: 'local'; save: CharacterSave } | { mode: 'online'; id: string };
 
 interface GameState {
   screen: Screen; mode: 'local' | 'online'; account: string | null; session: Session | null; error: string | null; loading: { label: string; value: number };
   me: PlayerSnap | null; self: SelfState | null; target: EnemySnap | null; boss: EnemySnap | null; clockOffset: number; zone: string; clock: string; online: number; fps: number; graphics: string; softwareGraphics: boolean; /** Even the lowest preset is far too slow. */ slowGraphics: boolean; graphicsTest: { done: number; total: number; name: string; report: string } | null;
   pathTab: PathTab; pathGod: GodId | null; scene: SceneId | null; /** The waystone the player stands at. */ atStone: PlaceId | null;
-  windows: Partial<Record<WindowId, boolean>>; dialogue: string | null; loot: LootBag | null; chat: ChatLine[]; toasts: Toast[]; hint: Hint | null; warning: { id: number; text: string; good?: boolean } | null; diedAt: number | null;
+  windows: Partial<Record<WindowId, boolean>>; dialogue: string | null; /** Something found or learned, open to be read. */ reading: { title: string; text: string } | null; loot: LootBag | null; chat: ChatLine[]; toasts: Toast[]; hint: Hint | null; warning: { id: number; text: string; good?: boolean } | null; diedAt: number | null;
   set: (p: Partial<GameState>) => void;
   toggle: (w: WindowId, open?: boolean) => void;
   log: (text: string, tone: ChatLine['tone'], from?: string) => void;
@@ -23,7 +23,7 @@ interface GameState {
   warn: (text: string, good?: boolean) => void;
 }
 let uid = 1;
-const cleared = { me: null, self: null, target: null, boss: null, pathTab: 'runes' as PathTab, pathGod: null, scene: null, atStone: null, windows: {}, dialogue: null, loot: null, chat: [], toasts: [], hint: null, warning: null, diedAt: null, zone: '' };
+const cleared = { me: null, self: null, target: null, boss: null, pathTab: 'runes' as PathTab, pathGod: null, scene: null, atStone: null, windows: {}, dialogue: null, reading: null, loot: null, chat: [], toasts: [], hint: null, warning: null, diedAt: null, zone: '' };
 export const useGame = create<GameState>((set, get) => ({
   screen: 'title', mode: 'local', account: null, session: null, error: null, loading: { label: '', value: 0 }, clockOffset: 0, clock: '', online: 1, fps: 0, graphics: '', softwareGraphics: false, slowGraphics: false, graphicsTest: null, ...cleared,
   set: (p) => set(p),

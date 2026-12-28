@@ -6,7 +6,8 @@ import { FAVOUR_MAX, favourRank, GOD_IDS, GODS, OATH_LEVELS, type GodId } from '
 import { DISCIPLINE_IDS, growthNeed, GROWTH_CAP, growthRank, MASTERY_RANK, type Discipline } from '../data/growth';
 import { buyValue } from '../data/items';
 import { POWERS, type PowerDef } from '../data/powers';
-import type { ClassId } from '../data/progression';
+import { NPC_BY_ID } from '../data/npcs';
+import { CALLINGS } from '../data/spellbook';
 import { RUNES, runesFor, type RuneDef, type RuneId } from '../data/runes';
 import type { CharacterSave } from './types';
 
@@ -30,8 +31,8 @@ export interface PathSave {
 export const newPath = (): PathSave => ({ runes: [], sockets: {}, foes: {}, powers: [null, null], passives: [null, null, null], favour: {}, oaths: [], growth: {}, curse: null, fates: {}, depth: 0 });
 
 /** Runes the class can still find. Those for abilities it already has come first. */
-export function missingRunes(cls: ClassId, level: number, owned: RuneId[]): RuneDef[] {
-  const all = CLASS_ABILITIES[cls].map((a) => ({ a, left: runesFor(a.id).filter((r) => !owned.includes(r.id)) })), open = all.filter((x) => x.a.unlock <= level).flatMap((x) => x.left);
+export function missingRunes(s: Pick<CharacterSave, 'cls' | 'spells'>, owned: RuneId[] = (s as CharacterSave).path.runes): RuneDef[] {
+  const all = CLASS_ABILITIES[s.cls].map((a) => ({ a, left: runesFor(a.id).filter((r) => !owned.includes(r.id)) })), open = all.filter((x) => s.spells.includes(x.a.id)).flatMap((x) => x.left);
   return open.length ? open : all.flatMap((x) => x.left);
 }
 
@@ -44,7 +45,7 @@ function catchUp(s: CharacterSave): PathSave {
   if (done('q8')) { p.foes.king = 1; p.fates.king = 'pending'; }
   const finds = (['q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8'] as const).filter(done).length + Object.keys(s.chests).length;
   // One for each ability first, then the rest.
-  for (let i = 0; i < finds; i++) { const left = missingRunes(s.cls, s.level, p.runes); if (!left.length) break; const count = (r: RuneDef) => p.runes.filter((o) => RUNES[o].ability === r.ability).length; p.runes.push([...left].sort((a, b) => count(a) - count(b))[0].id); }
+  for (let i = 0; i < finds; i++) { const left = missingRunes(s, p.runes); if (!left.length) break; const count = (r: RuneDef) => p.runes.filter((o) => RUNES[o].ability === r.ability).length; p.runes.push([...left].sort((a, b) => count(a) - count(b))[0].id); }
   return p;
 }
 
@@ -68,6 +69,9 @@ export function sanitizePath(raw: unknown, s: CharacterSave): PathSave {
 }
 
 /* ---------- Questions the rules and the interface both ask ---------- */
+export const knows = (s: CharacterSave, id: AbilityId) => s.spells.includes(id);
+/** Who teaches a spell. */
+export const teacherOf = (id: AbilityId) => NPC_BY_ID[CALLINGS[ABILITIES[id].cls].teacher].name;
 export const rankOf = (s: CharacterSave, d: Discipline) => growthRank(d, s.path.growth[d] ?? 0);
 export const mastered = (s: CharacterSave, d: Discipline) => rankOf(s, d) >= MASTERY_RANK;
 export const echoRankOf = (s: CharacterSave, e: EchoSource) => echoRank(e, s.path.foes[e] ?? 0);

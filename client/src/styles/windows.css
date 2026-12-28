@@ -15,6 +15,17 @@
 /* Short windows of the browser: panels use the whole height and lie over the frames in the corners. */
 @media (max-height: 760px), (max-width: 1100px) { .windows { top: 0.8rem; bottom: 0.8rem; } .windows.left { left: 0.8rem; right: 0.8rem; } .windows.right { right: 0.8rem; } }
 .modal .settings { display: flex; flex-direction: column; max-height: 96vh; } .modal .settings .panel-body { overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6d5230 transparent; }
+
+/* Spells and their stories, pages to read, and answers that are remembered */
+.skill { border: 1px solid transparent; border-radius: 3px; padding: 0.15rem 0.4rem 0.15rem 0.15rem; grid-template-columns: 1fr auto; } .skill.sel { background: var(--well); border-color: var(--edge); } .spell { display: flex; gap: 0.8rem; align-items: center; text-align: left; padding: 0; background: none; border: 0; min-width: 0; } .spell b { display: block; font-size: 1.14rem; }
+.pages { display: grid; gap: 0.6rem; padding-top: 0.7rem; border-top: 1px solid var(--edge); } .pages h3 { font-size: 1.5rem; color: var(--gold-hi); } .pages h3 small { margin-left: 0.7rem; font: italic 1.1rem var(--quote); color: var(--teal); }
+.reading { width: 29rem; max-width: 94vw; } .reading .panel-body { gap: 0.9rem; } .reading .btn { justify-self: start; } .reading kbd { margin-left: 0.4rem; }
+.ask { font-weight: 700; color: var(--gold-hi); } .answers { display: grid; gap: 0.5rem; } .answers .verdict { display: grid; gap: 0.15rem; text-align: left; padding: 0.6rem 0.9rem; background: var(--well); border: 1px solid var(--edge); border-radius: 3px; } .answers .verdict:hover { border-color: var(--gold); background: #2b2036; } .answers b { font-size: 1.12rem; color: var(--gold-hi); } .answers span { color: var(--dim); }
+.journal h4.answer { color: var(--gold-hi); }
+
+.journal article { position: sticky; top: 0; align-self: start; }
+
+/* The region map and what has been found */
 .world-map .region { color: #cbbbe0; font-size: 1.15rem; } .world-map .unknown { color: #d8c9a0; opacity: 0.75; font-size: 1.6rem; }
 .world-map .waystone { position: absolute; translate: -50% -50%; rotate: 45deg; width: 1rem; height: 1rem; padding: 0; background: #7fe4ff; border: 2px solid #120c18; box-shadow: 0 0 0.6rem #7fe4ff; border-radius: 2px; } .world-map .waystone:disabled { background: #5f9fb3; box-shadow: none; opacity: 1; } .world-map .waystone:not(:disabled) { width: 1.4rem; height: 1.4rem; animation: call 1.6s infinite alternate; } .world-map .waystone:not(:disabled):hover, .world-map .waystone:focus-visible { background: #fff; } @keyframes call { to { box-shadow: 0 0 1.4rem 0.3rem #7fe4ff; } }
 .found { width: 17rem; display: flex; flex-direction: column; gap: 0.7rem; min-height: 0; max-height: min(80vh, 68vw); } .found .lead { color: #9febff; font-weight: 700; } .found dl { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; } .found dd { font-weight: 700; color: var(--gold-hi); } .found ul { overflow-y: auto; display: grid; gap: 0.3rem; align-content: start; scrollbar-width: thin; scrollbar-color: #6d5230 transparent; } .found li button { width: 100%; text-align: left; padding: 0.35rem 0.6rem; background: var(--well); border: 1px solid var(--edge); border-radius: 3px; font-weight: 700; display: grid; } .found li button:hover { border-color: var(--gold); } .found li small { color: var(--dim); font-weight: 400; } .found li blockquote { padding: 0.5rem 0.6rem; font-size: 1.05rem; }

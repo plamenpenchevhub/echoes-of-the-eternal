@@ -1,4 +1,4 @@
-import { CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, MEMORIES, PLACE_BY_ID, MASTERY_RANK, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
+import { CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, MEMORIES, PLACE_BY_ID, knows, MASTERY_RANK, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
 import { useState } from 'react';
 import { audio } from '../game/audio/Audio';
 import { bridge, useGame, type PathTab } from '../stores/game';
@@ -12,7 +12,7 @@ const act = (f: () => void) => () => { audio.ui('progress'); hideTip(); f(); };
 
 /** What the player could do on each tab right now. */
 export function pathTodo(s: CharacterSave): Partial<Record<PathTab, number>> {
-  const p = s.path, runes = CLASS_ABILITIES[s.cls].filter((a) => s.level >= a.unlock && !p.sockets[a.id] && p.runes.some((r) => RUNES[r].ability === a.id)).length, known = ECHO_SOURCES.filter((e) => echoRankOf(s, e) > 0).length;
+  const p = s.path, runes = CLASS_ABILITIES[s.cls].filter((a) => knows(s, a.id) && !p.sockets[a.id] && p.runes.some((r) => RUNES[r].ability === a.id)).length, known = ECHO_SOURCES.filter((e) => echoRankOf(s, e) > 0).length;
   const free = (levels: readonly number[], used: (EchoSource | null)[]) => Math.max(0, Math.min(levels.filter((l) => s.level >= l).length, known) - used.filter(Boolean).length);
   return { runes, echoes: free(POWER_SLOT_LEVELS, p.powers) + free(PASSIVE_SLOT_LEVELS, p.passives), oaths: Math.max(0, oathPlaces(s.level) - p.oaths.length), choices: pendingFates(s).length };
 }
@@ -20,7 +20,7 @@ export function pathTodo(s: CharacterSave): Partial<Record<PathTab, number>> {
 function Runes({ self }: { self: SelfState }) {
   const { save } = self, p = save.path, total = CLASS_ABILITIES[save.cls].length * 3;
   return <><p className="sub">A rune changes what an ability does. Set one in each, and swap them whenever you are not fighting. You have {p.runes.length} of {total}. Quests, chests, bosses and lucky kills hold the rest, and Hakon carves them for gold.</p>
-    <div className="rune-rows">{CLASS_ABILITIES[save.cls].map((a) => <section key={a.id}><span className="slot" {...tip(<AbilityTip id={a.id} />)}><AbilityIcon id={a.id} /></span><h4>{a.name}{save.level < a.unlock ? <small>Level {a.unlock}</small> : null}</h4>
+    <div className="rune-rows">{CLASS_ABILITIES[save.cls].map((a) => <section key={a.id}><span className="slot" {...tip(<AbilityTip id={a.id} />)}><AbilityIcon id={a.id} /></span><h4>{a.name}{knows(save, a.id) ? null : <small>Not learned yet</small>}</h4>
       <div>{runesFor(a.id).map((r) => { const have = p.runes.includes(r.id), on = p.sockets[a.id] === r.id; return <button key={r.id} className="rune" aria-pressed={on} disabled={!have} onClick={act(() => bridge.send({ c: 'socket', ability: a.id, rune: on ? null : r.id }))} {...tip(<RuneTip id={r.id} note={!have ? 'Not found yet' : on ? 'Click to take out' : 'Click to set'} />)}><span className="slot"><RuneIcon id={r.id} dim={!have} /></span><b>{r.name}</b></button>; })}</div></section>)}</div></>;
 }
 

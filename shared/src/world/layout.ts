@@ -1,6 +1,7 @@
 import { clamp, dist2, fbm, makeRng, TAU } from '../math';
 import { FAR_CHESTS, MEMORIES } from '../data/places';
 import { CURSES } from '../data/curses';
+import { SPOTS } from '../data/spots';
 import { OATH_STONES, RING } from '../data/gods';
 import { buildLandmarks, clearing, landmarkColliders, type LandmarkKind } from './landmarks';
 import { CRYPT_FLOOR, CRYPT_ROOMS, distToPath, heightAt, isCarved, PLACES, slopeAt, WORLD_HALF, naturalHeight } from './terrain';
@@ -194,7 +195,7 @@ function buildNature(structures: Structure[]) {
 }
 
 export const WOLF_DENS = [{ x: 58, z: 14 }, { x: 74, z: 36 }, { x: 50, z: -8 }, { x: -56, z: 34 }, { x: -72, z: 50 }, { x: 34, z: 112 }];
-export const SECRET_SPOTS = [{ x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }, ...MEMORIES.map((m) => ({ x: m.x, z: m.z })), ...FAR_CHESTS];
+export const SECRET_SPOTS = [{ x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }, ...MEMORIES.map((m) => ({ x: m.x, z: m.z })), ...FAR_CHESTS, ...Object.values(SPOTS).map((s) => ({ x: s.x, z: s.z }))];
 
 
 let cached: WorldLayout | null = null;

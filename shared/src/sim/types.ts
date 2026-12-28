@@ -4,6 +4,7 @@ import type { TalentId, TalentTier } from '../data/talents';
 import type { ItemStack, SlotId } from '../data/items';
 import type { ClassId, RaceId } from '../data/progression';
 import type { QuestId } from '../data/quests';
+import type { SpotId } from '../data/spots';
 import type { FateId, Verdict } from '../data/fates';
 import type { GodId } from '../data/gods';
 import type { CurseId } from '../data/curses';
@@ -15,12 +16,14 @@ import type { PlaceId } from '../data/places';
 
 /* ---------- Persistent data ---------- */
 export interface Appearance { skin: number; hair: number; hairStyle: number; /** Characters made before this choice existed have none, and are male. */ female?: boolean }
-export interface QuestState { status: 'active' | 'ready' | 'done'; progress: number[] }
+export interface QuestState { status: 'active' | 'ready' | 'done'; progress: number[]; /** What was answered when it was handed in. */ choice?: 0 | 1 }
 export interface CharacterSave {
   version: 1;
   id: string; name: string; race: RaceId; cls: ClassId; appearance: Appearance;
   level: number; xp: number; gold: number; skillPoints: number;
   hp: number; mp: number;
+  /** Spells the character has learned. */
+  spells: AbilityId[];
   ranks: Partial<Record<AbilityId, number>>;
   bag: (ItemStack | null)[];
   equipment: Partial<Record<SlotId, string>>;
@@ -32,6 +35,8 @@ export interface CharacterSave {
   wards: number[];
   /** Places found, waystones touched, and memories seen. */
   places: PlaceId[]; stones: PlaceId[]; memories: string[];
+  /** Story spots found for quests in progress. */
+  found: SpotId[];
   talents: Partial<Record<TalentTier, TalentId>>;
   path: PathSave;
   pos: { x: number; y: number; z: number; yaw: number };
@@ -50,11 +55,11 @@ export type Command =
   | { c: 'target'; id: number | null }
   | { c: 'attack'; on: boolean }
   | { c: 'ability'; id: AbilityId; target: number | null }
-  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory'; id: string }
+  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot'; id: string }
   | { c: 'travel'; to: PlaceId }
   | { c: 'loot'; source: string; index: number | 'all' }
   | { c: 'accept'; quest: QuestId }
-  | { c: 'turnin'; quest: QuestId }
+  | { c: 'turnin'; quest: QuestId; choice?: 0 | 1 }
   | { c: 'equip'; index: number }
   | { c: 'unequip'; slot: SlotId }
   | { c: 'moveItem'; from: number; to: number }
@@ -129,8 +134,10 @@ export type SimEvent =
   /** Lightning, chains and ricochets between two points. */
   | { e: 'arc'; from: [number, number, number]; to: [number, number, number]; school: School }
   | { e: 'dash'; source: string; x: number; y: number; z: number; fx: number; fz: number }
-  | { e: 'gain'; kind: 'rune' | 'echo' | 'favour' | 'growth' | 'curse'; id: string; rank: number }
+  | { e: 'gain'; kind: 'rune' | 'echo' | 'favour' | 'growth' | 'curse' | 'spell' | 'page'; id: string; rank: number }
   | { e: 'fate'; id: FateId }
+  /** Something to read: a thing that was found, or how a story ended. */
+  | { e: 'story'; title: string; text: string }
   | { e: 'oath'; god: GodId }
   | { e: 'temptation'; curse: CurseId }
   | { e: 'place'; id: PlaceId }
