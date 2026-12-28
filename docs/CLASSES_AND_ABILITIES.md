@@ -23,7 +23,7 @@ Six classes come from the master document. The **Ranger** and the **Reaver** wer
 - Y: the ultimate, for every class, from *What Answers* at level 5.
 - U and O: Rift Step and Arcane Nova, the Arcanist's two extra spells from the master document. They were added beside the five older spells, not in place of them.
 - 8 and 9: the two racial abilities.
-- T, H, N: deep spells, for the Templar, Arcanist, Ranger and Reaver.
+- T, H, N: the three deep spells of the class, at levels 4, 5 and 6, each lent by the class teacher for a lesson. The first asks for three omens, the second answers a heavy attack, and the third is about where and when.
 
 **Upgrades.** Each ability on keys 1 to 5 has five ranks and three runes that change how it works. Talents come at levels 3, 5, 7 and 9.
 
@@ -111,6 +111,9 @@ Six classes come from the master document. The **Ranger** and the **Reaver** wer
 | Umbral Daggers | Throw three daggers of dusk. Each seeks a different enemy near the target, and any left over find the target too. | Fan of Night, Poisoned Points, Thirsty Steel |
 | Crippling Cut | Cut where it will not close. Slows the target by 50% for 5 seconds, and the wound keeps hurting for 6. | Hamstring, Dropping In, Wide Cut |
 | Veil of Shadows | Step into the gap for 2.5 seconds. Nothing can see or hurt you, and your next hit deals double damage. | Left Behind, Quiet Breath, Open Door |
+| Quiet Work (deep) | One cut, placed rather than swung. It strikes harder for each omen. If it kills, Veil of Shadows is ready again at once. | |
+| The Other Side (deep) | Be hardly there for 0.9 seconds. Nothing touches you. A heavy attack, the kind that marks the ground, goes through where you were: you step out behind its owner, cut it, and it cannot find you for 1.6 seconds. | |
+| Two Places at Once (deep) | Leave your shadow where you stand, for 12 seconds. Press again to change places with it, up to 24 metres away. Everything within 4 metres of either end is cut, and harder the further apart the two of you were. | |
 | **Death's Embrace** (ultimate) | Step out of the target's own shadow, up to 18 metres away. Deals 80% more damage below 40% health. If it dies, you vanish for 2 seconds and this returns in half the time. | |
 
 **Specializations (Proposed).** *Assassin*: One cut, well chosen. Openers and finishing blows. *Shadowdancer*: Never where the blow lands. Dodges that feed damage. *Soulreaper*: Takes a little of what the Veil lets out. Kills that heal.
@@ -137,6 +140,9 @@ Six classes come from the master document. The **Ranger** and the **Reaver** wer
 | Siphon Life | Tie a thread to the target and pull for 6 seconds. You heal for 60% of what it loses. | Shared Cup, Deep Draught, Last Drop |
 | Crimson Chains | Chains rise from the target and from 2 enemies within 8 metres of it, and hold them in place for 2.5 seconds. | Many Links, Come Here, Barbed |
 | Blood Pact | Pay 15% of the health you have left. You gain 45 Blood Essence, and deal 20% more damage for 8 seconds. | Small Print, Red Seal, Signed Twice |
+| Boiling Point (deep) | Bring everything in the target to the boil. It strikes harder for each omen, and takes whatever your Siphon Life still had to take, all at once. You heal for a quarter of it, and what you cannot use becomes a shield. | |
+| The Red Cup (deep) | Hold out an empty cup for 0.9 seconds. It stops everything. A heavy attack, the kind that marks the ground, fills it for 8 seconds. Press again to drink it and heal, or throw it with your next Sanguine Bolt. | |
+| An Even Trade (deep) | Offer the target your wounds for its own. The nearer to death you are than it is, by share of health, the harder this strikes and the more it heals you. If you are the healthier one, it accepts, and the trade costs you. | |
 | **Crimson Dominion** (ultimate) | For 8 seconds every vein within 8 metres is yours. It drains all enemies around you as you move, and gives you 35% of it. | |
 
 **Specializations (Proposed).** *Hemomancer*: Blood as a tool. Chains, needles, area control. *Reaper*: Blood as a debt. High risk at low health. *Crimson Oracle*: Blood as a letter. Healing allies through enemies.
@@ -163,6 +169,9 @@ Six classes come from the master document. The **Ranger** and the **Reaver** wer
 | Thornbind | Thorns take hold of every enemy within 5.5 metres of you for 2 seconds and cut them for 6. They will all want a word with you. | Sleeping Thorn, Drinking Roots, Iron Briar |
 | Nature's Embrace | Moss, rain and patience. Heals you and allies within 12 metres over 8 seconds. | First Rain, Barkskin, Spring Water |
 | Spirit Companion | A wolf of moonlight runs at your side for 20 seconds and bites what you fight. | Two of Them, The Old One, Licked Wounds |
+| The Closing Hedge (deep) | The hedge shuts. It strikes harder for each omen, and with two or more it closes on every enemy within 3 metres of the target, and your wolf stays 8 seconds longer. | |
+| Standing Stone (deep) | Be a stone for 0.9 seconds. It stops everything. A heavy attack, the kind that marks the ground, goes through you into the earth. It comes up under its owner and every enemy within 7 metres, and roots them for 2.5 seconds. | |
+| Hold This Ground (deep) | Drive your spear in and stand by it. Every 2 seconds you stay within 3 metres adds a ring, up to 5, and each ring takes 5% off what hurts you. Press again to let them go and strike everything within 4 metres, and 1 more for each ring. Step away, and you lose them. | |
 | **Wrath of the Ancients** (ultimate) | The First Beast looks up. For 12 seconds you deal 20% more damage and take 25% less, and every 2 seconds the ground around you breaks open. | |
 
 **Specializations (Proposed).** *Beastwarden*: Runs with the wolf. Stronger companions. *Thornkeeper*: Is the hedge. Tanking by reflection. *Stormspeaker*: Asks the weather. Storm sweeps and quakes.
@@ -189,6 +198,9 @@ Six classes come from the master document. The **Ranger** and the **Reaver** wer
 | Wraithcall | Ask somebody to stay a little longer. A wraith fights beside you for 15 seconds. You can have 2. | Cold Company, Last Errand, Old Friend |
 | Spirit Ward | The dead stand between you and the living. Absorbs damage for 10 seconds, for you and allies within 12 metres. | Watchful Dead, Kept Warm, Thin Ward |
 | Soul Chains | Bind the target and up to 3 enemies within 9 metres of it. Slows them by half for 5 seconds and wears at them for 6. | Heavy Names, Shared Grief, Long Chain |
+| True Name (deep) | Say who it was. It strikes harder for each omen, and spends every Soul Fragment you hold. If it kills, the dead one stands up on your side for 15 seconds, stronger than any wraith. | |
+| Stand In (deep) | Ask one of them to stand in for you. For 0.9 seconds nothing reaches you. A heavy attack, the kind that marks the ground, takes the oldest of your dead instead, and comes back 35% harder for each one you have out, up to 4. It leaves you 2 Soul Fragments. | |
+| The Quiet Field (deep) | Set down three candles, 4 to 16 metres apart, within 16 seconds. When the third is lit, everyone between them is struck and held for 3 seconds. The closer the three stand, the harder it strikes. | |
 | **Army of the Forgotten** (ultimate) | Read out the whole list. Five of the forgotten stand up and fight for you for 12 seconds. | |
 
 **Specializations (Proposed).** *Spiritcaller*: More voices. A larger company of the dead. *Gravekeeper*: Quiet voices. Wards and rest for allies. *Soulreaver*: Asks less nicely. Spends fragments for burst damage.
@@ -256,5 +268,4 @@ Six classes come from the master document. The **Ranger** and the **Reaver** wer
 ## Still to do (Proposed)
 
 - Specializations are written down only. Nothing in the game shows a button for them.
-- Nightblade, Bloodweaver, Warden and Soulbinder have three-part class stories. The elder four have five parts, three deep spells and three class-only rare finds each.
-- Every rare find that is not tied to a class works for the new classes already.
+- Every class has a story of five parts, three deep spells and three rare finds of its own.

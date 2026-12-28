@@ -47,10 +47,12 @@ One short quest for each race, open after *A New Beginning*. It teaches a racial
 | Arcanist | The Unpaid Words | Maren | 5, and 3 deep spells |
 | Ranger | The Last Warden | Bram | 5, and 3 deep spells |
 | Reaver | The Red Ledger | Hakon | 5, and 3 deep spells |
-| Nightblade | The Thin Hand | Milo | 3 |
-| Bloodweaver | The Cook's Craft | Dobrava | 3 |
-| Warden | The Morning Promise | Anwen | 3 |
-| Soulbinder | The Names She Keeps | Ysolde | 3 |
+| Nightblade | The Thin Hand | Milo | 5, and 3 deep spells |
+| Bloodweaver | The Cook's Craft | Dobrava | 5, and 3 deep spells |
+| Warden | The Morning Promise | Anwen | 5, and 3 deep spells |
+| Soulbinder | The Names She Keeps | Ysolde | 5, and 3 deep spells |
+
+The last part of the four newer stories is a duel. Going to the right place calls somebody out: the one who followed Fen, the Steward of House Carrow, a guardian nobody relieved, and a name that was scratched out. Each fights in its own way. A hero who falls can go back and call them again.
 
 ## What the player knows, and when
 
