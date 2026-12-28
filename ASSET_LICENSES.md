@@ -31,7 +31,7 @@ The three packs of people, clothes and weapons were downloaded from https://gith
 
 `scripts/bake-animations.mjs` carries the animations over to the game's own bones (`moves.json`). KayKit's came from the npm package `@nice2dev/assets-3d-games` 1.1.0, whose THIRD_PARTY_NOTICES.md records CC0 1.0. Quaternius's came from the npm package `rigcheck` 0.1.2 (`demo/moves.glb`, with its CC0 licence file), and the wolf's from the same file as its body.
 
-`scripts/paint-people.py` then paints over that picture: deeper shading on skin, and brows, lips, blush and shadows on the faces. The game loads the result, `heroes-painted.webp`. The changes are original work on CC0 files.
+`scripts/paint-people.py` then paints over a copy of that picture, `heroes-painted.webp`, with deeper shading on skin. Only the Vargr wear the copy. The changes are original work on CC0 files.
 No other textures from these packs are included.
 
 The full font licence texts are installed at `node_modules/@fontsource/<font>/LICENSE`.
@@ -45,7 +45,7 @@ Source is this repository, and no attribution is needed. The code is under the M
 | Painted surfaces (stone, rock, planks, plaster, shingles, bark, cloth, metal, grass, earth, cobbles, fallen leaves) and cut-out leaves, needles, grass, flowers and ivy | `scripts/paint-textures.py` paints `client/src/assets/surfaces.webp` and `leaves.webp` | Everything in the world |
 | Trees, bushes and boulders of the Low to High presets | `client/src/game/render/Foliage.ts` | The world |
 | Robes, capes, armour plates, shoulder armour, crowns, metal, fur and cloth patterns | `scripts/bake-heroes.mjs`, `client/src/game/characters/humanoid.ts` | Clothes and armour |
-| Body and face proportions, wolf head of the Vargr | `client/src/game/characters/heroic.ts`, `client/src/game/characters/wolfHead.ts` | Characters |
+| Body proportions and wolf head of the Vargr | `client/src/game/characters/heroic.ts`, `client/src/game/characters/wolfHead.ts` | Characters |
 | Animation, recolouring and the way models are put together | `client/src/game/characters`, `client/src/game/render` | Player, villagers, enemies |
 | Statue, market stalls, palisade, watchtowers, campfires, crypt gate, crypt halls, ferns, flowers, training dummy | `client/src/game/world`, `client/src/game/characters` | The world |
 | Landmarks and small scenery (windmill, keep, broken church, bones, great oak, fallen star, statues, shut gate, waystones, signposts), waterfall, memory figures, deer, rabbits, crows | `client/src/game/world/Landmarks.ts`, `Wilds.ts`, `Wildlife.ts` | The world |

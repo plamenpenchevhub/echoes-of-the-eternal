@@ -61,7 +61,7 @@ export class Rig {
   /** Wears the light version on the Lowest preset, and a simpler body in the distance. */
   private dress() {
     if (!lighting.plain) { this.mesh.geometry = this.away ? this.shape.far : this.shape.full; this.mesh.material = this.material; return; }
-    this.liteSkin ??= liteMaterial('character', { uBones: this.material.uBones, uFlash: this.material.uFlash, uDissolve: this.material.uDissolve, tint: { value: this.material.color } });
+    this.liteSkin ??= liteMaterial('character', { uBones: this.material.uBones, uFlash: this.material.uFlash, uDissolve: this.material.uDissolve, tint: { value: this.material.color }, painting: this.painted });
     this.mesh.geometry = this.shape.lite; this.mesh.material = this.liteSkin;
   }
   /** Tells the body how far the camera is, in body heights. The gap between the two limits stops it from flickering back and forth. */
@@ -75,6 +75,9 @@ export class Rig {
   hit(color: THREE.ColorRepresentation = '#ff6a50') { this.flash = 1; this.flashColor.set(color); }
   private flashColor = new THREE.Color();
   tick(dt: number) { if (lighting.plain !== (this.mesh.material !== this.material)) this.dress(); const sk = this.mesh.skeleton; if (lighting.perVertex && sk.boneTexture) { sk.boneTexture.dispose(); sk.boneTexture = null; } this.flash = Math.max(0, this.flash - dt * 5); this.material.uFlash.value.copy(this.flashColor).multiplyScalar(this.flash * 0.8); }
+  /** The brush strokes on skin and clothes. */
+  set painting(t: THREE.Texture) { this.material.map = this.painted.value = t; }
+  private painted = { value: this.material.map };
   /** Hides the body but keeps what is attached to it. */
   set body(v: boolean) { this.mesh.visible = v; }
   set shadow(v: boolean) { this.mesh.castShadow = v; }

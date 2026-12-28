@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ITEMS, type Appearance, type ClassId, type NpcDef, type RaceId, type SlotId } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
-import { joints, reshape, type Paint } from '../render/models';
+import { beastPainting, heroPainting, joints, reshape, type Paint } from '../render/models';
 import { heroic } from './heroic';
 import { WOLF_EYE, wolfHead } from './wolfHead';
 import { type Body, type BoneDef, type Grip, Rig } from './Rig';
@@ -107,9 +107,9 @@ function head(b: GeoBuilder, l: Look, paint: Paint) {
 
 /** Large, layered shoulder armour. */
 function pauldrons(b: GeoBuilder, l: Look) {
-  const c = l.shoulders!, [ax, ay, az] = bonesOf(l)[B.armL].at, k = l.female ? 0.86 : 1;
+  const c = l.shoulders!, [ax, ay, az] = bonesOf(l)[B.armL].at, k = (l.female ? 0.86 : 1) * (l.race === 'vargr' ? 0.96 : 1.14);
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    const o = { bone: B['arm' + side], also: B.spine, smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.96, 0, -s * 0.32);
+    const o = { bone: B['arm' + side], also: B.spine, smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k, 0, -s * 0.32);
     // Three plates like roof tiles, the top one largest, each with a rolled rim
     for (const [i, [r, y, x]] of ([[0.128, -0.075, 0.034], [0.137, -0.03, 0.024], [0.15, 0.022, 0]] as const).entries()) {
       b.add(new THREE.SphereGeometry(r, 22, 9, 0, Math.PI * 2, 0, 1.5).scale(1, 0.72, 1.08), c.color, [s * x, y, 0], undefined, { ...o, shade: 0.6 });
@@ -255,5 +255,5 @@ export function npcLook(n: NpcDef): Look {
 /** How somebody holds what they carry, which decides how they stand and strike. */
 export const gripOf = (l: Look): Grip => (l.weapon === 'bow' ? 'bow' : l.weapon === 'staff' ? 'staff' : l.weapon === 'greataxe' || l.weapon === 'greatsword' || l.weapon === 'scythe' || (l.weapon === 'spear' && !l.offhand) ? 'two' : l.offhand?.kind === 'dagger' ? 'twin' : l.weapon === 'none' ? 'none' : 'one');
 export const buildHumanoid = (l: Look, shared?: Body) => { const r = new Rig(heroic(bonesOf(l), l).bones, shared ?? humanoidGeometry(l), 0.94); return dressed(r, l); };
-/** Tells the body what it wears now, for the poses. */
-export function dressed(r: Rig, l: Look) { r.grip = gripOf(l); r.undead = !!l.undead; r.shielded = l.offhand?.kind === 'shield'; return r; }
+/** Tells the body what it wears now, for the poses, and which painting covers it. */
+export function dressed(r: Rig, l: Look) { r.grip = gripOf(l); r.undead = !!l.undead; r.shielded = l.offhand?.kind === 'shield'; r.painting = l.race === 'vargr' ? beastPainting : heroPainting; return r; }
