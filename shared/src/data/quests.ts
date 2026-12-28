@@ -1,12 +1,14 @@
-import { xpToNext, type ClassId } from './progression';
+import { everyClass, perClass, xpToNext, type ClassId, type RaceId } from './progression';
 import { CHAMPIONS, SEAL, WARDS, type ChampionId, type EnemyType } from './enemies';
 import { NPC_BY_ID } from './npcs';
 import type { PlaceId } from './places';
-import type { AbilityId, DeepId } from './abilities';
+import type { PowerId } from './powers';
+import { ULTIMATES, type AbilityId, type DeepId } from './abilities';
 import type { RuneId } from './runes';
 import type { CharacterSave } from '../sim/types';
 import { SPOTS, type SpotId } from './spots';
 import { CALLING_QUESTS, type CallingId } from './callings';
+import { ECHO_QUESTS, KIN_QUESTS, type EchoQuestId, type KinQuestId } from './sundering';
 import { LESSON_QUESTS, type LessonId } from './lessons';
 
 /** Words that may depend on what the character has done so far. */
@@ -25,22 +27,24 @@ export type Objective = { at?: Marker } & (
   | { type: 'find'; spots: SpotId[]; label: string; count: number }
   /** Using a deep spell the way it is meant to be used. */
   | { type: 'well'; ability: DeepId; label: string; count: number }
+  /** Using an echo, a miracle or a gift of birth. */
+  | { type: 'power'; power: PowerId; label: string; count: number }
   | { type: 'cast'; ability: AbilityId; label: string; count: number });
 export interface Marker { x: number; z: number; r: number }
-export type QuestId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'b1' | 'b2' | 'b3' | 'b4' | CallingId | LessonId;
+export type QuestId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'b1' | 'b2' | 'b3' | 'b4' | EchoQuestId | KinQuestId | CallingId | LessonId;
 /** A question asked when the quest is handed in. The answer is remembered, and can leave a rune. */
 export interface QuestChoice { ask: string; options: [QuestOption, QuestOption] }
 export interface QuestOption { label: string; after: string; rune?: RuneId }
 export interface QuestDef {
-  id: QuestId; order: number; /** Bounties can be taken again after each turn-in. */ chapter: 1 | 2 | 3 | 'calling' | 'deep' | 'bounty'; /** Only this class can take it. */ cls?: ClassId; name: string; giver: string; turnIn: string; level: number; /** All of these must be done. */ requires?: QuestId[];
-  offer: Text; progress: Text; complete: Text; summary: string; choice?: QuestChoice; /** Spell learned when it is handed in. */ teaches?: AbilityId; /** Spell learned at the start, so that it can be practised. The five ordinary ones come first. */ lends?: DeepId;
+  id: QuestId; order: number; /** Bounties can be taken again after each turn-in. */ chapter: 1 | 2 | 3 | 'kin' | 'calling' | 'deep' | 'bounty'; /** Only this class, or this people, can take it. */ cls?: ClassId; race?: RaceId; name: string; giver: string; turnIn: string; level: number; /** All of these must be done. */ requires?: QuestId[];
+  offer: Text; progress: Text; complete: Text; summary: string; choice?: QuestChoice; /** Spell learned when it is handed in. */ teaches?: AbilityId | 'ultimate'; /** Spell learned at the start, so that it can be practised. The five ordinary ones come first. */ lends?: DeepId;
   objectives: Objective[];
   rewards: { xp: number; gold: number; /** Skill points. */ points?: number; items: Record<ClassId, [string, number][]> };
   /** Where the map marker points while the quest is active. */
   marker: Marker;
 }
-const both = (l: [string, number][]): Record<ClassId, [string, number][]> => ({ templar: l, arcanist: l, ranger: l, reaver: l });
-export const CHAPTERS: Record<QuestDef['chapter'], string> = { 1: 'The Awakening of the Crypt', 2: 'The King at the Door', 3: 'After the Door', calling: 'Your Calling', deep: 'Deep Spells', bounty: 'Bounties' };
+const both = (l: [string, number][]) => everyClass(l), own = (...l: Parameters<typeof perClass<[string, number][]>>) => perClass<[string, number][]>(...l);
+export const CHAPTERS: Record<QuestDef['chapter'], string> = { 1: 'The Awakening of the Crypt', 2: 'The King at the Door', 3: 'After the Door', kin: 'Your People', calling: 'Your Calling', deep: 'Deep Spells', bounty: 'Bounties' };
 const bounty = (id: 'b1' | 'b2' | 'b3' | 'b4', order: number, requires: QuestId, level: number, enemy: EnemyType, count: number, gold: number, marker: Marker, name: string, label: string, offer: string): QuestDef => ({
   id, order, chapter: 'bounty', name, giver: 'guard2', turnIn: 'guard2', level, requires: [requires], offer, summary: `${label}: ${count}. Ilka at the north gate pays for this as often as you like.`,
   progress: 'Coin when the work is done. Those are the rules, and I did not write them.', complete: 'Clean work. Here is your pay. Come back when you want more; there is always more.',
@@ -66,7 +70,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     progress: 'I can still hear them. East gate or west gate, it makes no difference. They are on both sides.',
     complete: 'Their eyes were already clouded, you say? Then it was not hunger that drove them. They were running from something. Go and see Anwen, by the stalls. Her brother walked out of here the same week, and she thinks that he was not running at all.',
     objectives: [{ type: 'kill', enemy: 'wolf', label: 'Forest Wolves slain', count: 5 }],
-    rewards: { xp: 170, gold: 12, items: { templar: [['militia_blade', 1]], arcanist: [['runed_staff', 1]], ranger: [['yew_longbow', 1]], reaver: [['raiders_cleaver', 1]] } }, marker: { x: 62, z: 24, r: 24 },
+    rewards: { xp: 170, gold: 12, items: own({ templar: [['militia_blade', 1]], arcanist: [['runed_staff', 1]], ranger: [['yew_longbow', 1]], reaver: [['raiders_cleaver', 1]] }, { nightblade: [['dusk_knife', 1]], bloodweaver: [['thread_staff', 1]], warden: [['gloam_spear', 1]], soulbinder: [['tally_scythe', 1]] }) }, marker: { x: 62, z: 24, r: 24 },
   },
   q3: {
     id: 'q3', order: 3, chapter: 1, name: 'The Missing Supplies', giver: 'dobrava', turnIn: 'dobrava', level: 2, requires: ['q2'],
@@ -75,7 +79,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     progress: 'Follow the west road from the north gate. You will smell the smoke before you see the palisade.',
     complete: 'Flour, salt, candles. You have bought us a month. And this ash on the lids... Sister Ysolde should hear about it. She knows ash the way that I know flour.',
     objectives: [{ type: 'kill', enemy: 'bandit', label: 'Corrupted Bandits defeated', count: 4 }, { type: 'crate', label: 'Supply crates recovered', count: 3 }],
-    rewards: { xp: 280, gold: 25, items: { templar: [['iron_chestplate', 1]], arcanist: [['starwoven_robe', 1]], ranger: [['trackers_jerkin', 1]], reaver: [['spiked_hauberk', 1]] } }, marker: { x: -100, z: 0, r: 22 },
+    rewards: { xp: 280, gold: 25, items: own({ templar: [['iron_chestplate', 1]], arcanist: [['starwoven_robe', 1]], ranger: [['trackers_jerkin', 1]], reaver: [['spiked_hauberk', 1]] }) }, marker: { x: -100, z: 0, r: 22 },
   },
   q4: {
     id: 'q4', order: 4, chapter: 1, name: 'The Forgotten Dead', giver: 'ysolde', turnIn: 'ysolde', level: 3, requires: ['q3', 'm1'],
@@ -93,7 +97,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     progress: 'Watch the ground in there. When it burns, be somewhere else.',
     complete: 'It is beating. Gods. The Guardian was only the first lock, then, and something on the other side has been knocking. You have given Hollowmere its dawn, champion. The rest of Eldoria will need you soon.',
     objectives: [{ type: 'enter', label: 'Enter the crypt', count: 1 }, { type: 'kill', enemy: 'guardian', label: 'Crypt Guardian defeated', count: 1 }, { type: 'artifact', label: 'Retrieve the Heart of the Eternal', count: 1 }],
-    rewards: { xp: 700, gold: 100, items: { templar: [['raven_helm', 1], ['wolfhide_mantle', 1]], arcanist: [['seers_hood', 1], ['wolfhide_mantle', 1]], ranger: [['stalkers_cowl', 1], ['wolfhide_mantle', 1]], reaver: [['bonebrow_helm', 1], ['wolfhide_mantle', 1]] } }, marker: { x: 0, z: -145, r: 30 },
+    rewards: { xp: 700, gold: 100, items: own({ templar: [['raven_helm', 1], ['wolfhide_mantle', 1]], arcanist: [['seers_hood', 1], ['wolfhide_mantle', 1]], ranger: [['stalkers_cowl', 1], ['wolfhide_mantle', 1]], reaver: [['bonebrow_helm', 1], ['wolfhide_mantle', 1]] }) }, marker: { x: 0, z: -145, r: 30 },
   },
   q6: {
     id: 'q6', order: 6, chapter: 2, name: 'Three Names', giver: 'maren', turnIn: 'maren', level: 6, requires: ['m3'],
@@ -115,7 +119,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     progress: 'Light the stone, then hold your ground beside it. If you fall or run, it goes cold again.',
     complete: 'All three. I can feel them from here, like candles in the next room. Now the door can be only in one place, and only from this side. We have made him a lock, champion. Maren holds the key, and she knows it. She has not been sleeping. Be kind to her, if you can.',
     objectives: [{ type: 'ward', label: 'Wardstones rekindled', count: 3 }],
-    rewards: { xp: 1150, gold: 110, items: { templar: [['sunforged_plate', 1]], arcanist: [['veilspun_robe', 1]], ranger: [['greenmans_coat', 1]], reaver: [['berserkers_hide', 1]] } }, marker: { x: 0, z: 0, r: 20 },
+    rewards: { xp: 1150, gold: 110, items: own({ templar: [['sunforged_plate', 1]], arcanist: [['veilspun_robe', 1]], ranger: [['greenmans_coat', 1]], reaver: [['berserkers_hide', 1]] }) }, marker: { x: 0, z: 0, r: 20 },
   },
   q8: {
     id: 'q8', order: 8, chapter: 2, name: 'The King at the Door', giver: 'maren', turnIn: 'maren', level: 8, requires: ['m4'],
@@ -186,6 +190,8 @@ export const QUESTS: Record<QuestId, QuestDef> = {
       { label: 'Give it to Mirrormere', after: 'You row out, you and Maren and Ilse, and nobody makes a speech. It goes down without a sound, shining green, then blue, then not at all. For a long time you watch the place. Then every bell in the drowned tower rings once, quite softly, as if somebody had come home.' }] },
     rewards: { xp: 500, gold: 120, items: both([['health_potion', 3], ['mana_potion', 3]]) }, marker: { x: 0, z: 50, r: 20 },
   },
+  ...ECHO_QUESTS,
+  ...KIN_QUESTS,
   ...CALLING_QUESTS,
   ...LESSON_QUESTS,
   b1: bounty('b1', 11, 'q2', 2, 'wolf', 6, 18, { x: 62, z: 24, r: 24 }, 'Bounty: Pelts', 'Forest Wolves slain', 'Six wolves, any size, any temper. The traders will not use the east road until it is quieter.'),
@@ -193,6 +199,8 @@ export const QUESTS: Record<QuestId, QuestDef> = {
   b3: bounty('b3', 13, 'q4', 4, 'skeleton', 6, 34, { x: 0, z: -80, r: 27 }, 'Bounty: Restless Bones', 'Skeleton Warriors laid to rest', 'Ysolde pays for this one out of her own purse, and pretends she does not. Six skeletons, back where they belong.'),
   b4: bounty('b4', 14, 'q5', 6, 'guardian', 1, 70, { x: 0, z: -160, r: 24 }, 'Bounty: The Old Oath', 'Crypt Guardian defeated', 'You put him down and he stood up again. Oaths are like that. Go and remind him that he is relieved of duty.'),
 };
+/** The spell a quest teaches this class, if it does. */
+export const taughtBy = (q: QuestDef, cls: ClassId): AbilityId | undefined => (q.teaches === 'ultimate' ? ULTIMATES[cls].id : q.teaches);
 /** Bounties pay a share of the next level, so they stay worth doing. */
 export const questXp = (q: QuestDef, level: number) => (q.chapter === 'bounty' ? Math.round(xpToNext(level) * (q.id === 'b4' ? 0.24 : 0.16)) : q.rewards.xp);
 /** Map markers for a quest in progress: unfinished places, or the person waiting for you. */
@@ -207,7 +215,7 @@ export function questMarkers(q: QuestDef, st: { status: string; progress: number
     return o.at ? [o.at] : [];
   });
   // A spell can be practised anywhere.
-  return own.length || q.objectives.every((o, i) => o.type === 'cast' || o.type === 'well' || st.progress[i] >= o.count) ? own : [q.marker];
+  return own.length || q.objectives.every((o, i) => o.type === 'cast' || o.type === 'power' || o.type === 'well' || st.progress[i] >= o.count) ? own : [q.marker];
 }
 export const QUEST_LIST = Object.values(QUESTS).sort((a, b) => a.order - b.order);
 

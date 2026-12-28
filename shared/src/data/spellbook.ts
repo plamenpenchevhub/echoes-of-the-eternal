@@ -12,6 +12,10 @@ export const CALLINGS: Record<ClassId, { name: string; teacher: string; text: st
   templar: { name: 'The Borrowed Dawn', teacher: 'ysolde', text: 'The light is not yours. Sister Ysolde knows who lends it.' },
   arcanist: { name: 'The Unpaid Words', teacher: 'maren', text: 'Every spell is a word torn out of one old contract. Elder Maren has read what is left of it.' },
   ranger: { name: 'The Last Warden', teacher: 'guard1', text: 'The wood had a keeper once. Bram at the gate was meant to be the next one.' },
+  nightblade: { name: 'The Thin Hand', teacher: 'milo', text: 'There are gaps in the world that a thin person can stand in. Milo sells fish now, and does not talk about it.' },
+  bloodweaver: { name: "The Cook's Craft", teacher: 'dobrava', text: 'The oldest houses never did their own cooking. Dobrava\'s family did, and took notes.' },
+  warden: { name: 'The Morning Promise', teacher: 'anwen', text: 'Somebody has to still be here tomorrow. Anwen\'s mother was one of those who were.' },
+  soulbinder: { name: 'The Names She Keeps', teacher: 'ysolde', text: 'The dead do not want much. Sister Ysolde has a list.' },
   reaver: { name: 'The Red Ledger', teacher: 'hakon', text: 'Every blow is a debt, and every debt has a name. Hakon keeps the book.' },
 };
 
@@ -151,4 +155,109 @@ export const SPELLBOOK: Record<AbilityId, SpellStory> = {
     'There is a red thread between any people who stand close together. All that you have done is pull it tight.',
     'When you cut one, the rest look down at themselves, surprised. You remember that look. You have worn it.',
     'There were three of them, and they swore it over bad ale: what is done to one is done to all of us. Then one died, and the other two have been dying of it for thirty years. It is the truest spell in the book. Do be careful whom you are standing next to.'] },
+
+  shadow_strike: { trueName: 'Both At Once', pages: [
+    'You go left, and your shadow goes right, and they can only watch one of you.',
+    'It has stopped copying you. It waits for you to move, and then it does the sensible thing.',
+    'You asked Milo which of the two cuts is yours. He said that Fen used to ask that. Both at once, that is the trick. You were never only one person.'] },
+  umbral_daggers: { trueName: 'Three Small Regrets', pages: [
+    'They are not made of anything. They are only the places where light had been going to be.',
+    'You have never once had to pick them up again. They come back at dusk, with everything else.',
+    'The Thin Hand threw one for each of them: one for the thing they took, one for leaving, one for not saying so. Three small regrets. They always find somebody.'] },
+  crippling_cut: { trueName: 'You May Stay Here', pages: [
+    'It is not a killing cut. It is a cut for getting home.',
+    'They look down, and then they look at the distance between you, and you can see them do the sum.',
+    'Fen used it on a watchman once, and sat with him till he had stopped being frightened, and then ran. You may stay here, she said. It hurts because she meant it.'] },
+  veil_of_shadows: { trueName: 'Hold Your Breath', pages: [
+    'Step sideways. Not that way. The other sideways.',
+    'It is quiet in there, and never quite empty. Once, you heard someone trying not to laugh.',
+    'Fen is four steps to the left. She has been there for thirty years, and she thinks that it has been a minute. Next time, you mean to tell her that it is safe. Hold your breath. Take her hand.'] },
+  sanguine_bolt: { trueName: 'A Little Of Yours', pages: [
+    'A needle and a thread. The needle goes out, the thread comes home, and it is not empty.',
+    'You used to aim for the heart. Now you aim for wherever they are not using it.',
+    'Marta wrote it on the side of a spice box: A LITTLE OF YOURS. It was how she asked to borrow a cup of sugar. She always gave it back.'] },
+  siphon_life: { trueName: 'Down To The Last Guest', pages: [
+    'Tie it on, and lean back. The houses drink. A cook decants.',
+    'You have learned to feel when somebody is nearly empty. It feels like the end of a party.',
+    'House Carrow taught that a guest should be finished. Marta taught that you stop at the last glass and walk him to his coach. Whichever of those you do, it is the same thread.'] },
+  crimson_chains: { trueName: 'Before The Soup', pages: [
+    'One length of his own thread, tied before the soup. He will not notice until he wants to get up.',
+    'They strain against it, and it only gets warmer. It is their own strength that you are holding them with.',
+    'For nine generations the cooks of House Carrow could have ended it on any evening. They had every one of them tied to his chair. They were waiting for somebody to be the first to stand up.'] },
+  blood_pact: { trueName: 'You First', pages: [
+    'The only rule in the craft that is worth anything. You start with your own.',
+    'It stings less than it did. That worries you a little, and it ought to.',
+    'The coachman signed it with his thumb, on the box, in the snow, and then he took his hat off after three hundred years and walked the other way. YOU FIRST. No house has ever been able to use this spell.'] },
+  wild_cleave: { trueName: 'Mind Your Backs', pages: [
+    'A low, wide sweep, as if you were clearing nettles from a path that somebody else will want to use.',
+    'The grass bends before the blade gets there. It has seen this before.',
+    'It is what a Warden shouts, before the swing. Not at the enemy. At the wrens. Mind your backs.'] },
+  thornbind: { trueName: 'A Word With You', pages: [
+    'The thorns were going that way already. You have only told them which ankles.',
+    'They hold on to people very much like a child who does not want you to leave.',
+    'A WORD WITH YOU, says the hedge. It has been trodden on by every army that has ever come through here, and it has remembered all of the boots.'] },
+  natures_embrace: { trueName: 'Stop Hurrying', pages: [
+    'You put your hand on the ground, and the ground, after thinking about it, puts its hand on you.',
+    "Your heart slows down to something else's. It beats perhaps four times in an hour. It is not worried.",
+    "Anwen's mother never called it a spell. She called it sitting down. Everything heals if it is let. STOP HURRYING. There will be a morning."] },
+  spirit_companion: { trueName: 'One Of The Grandchildren', pages: [
+    'It has moon in its coat, and it does not leave tracks, and it has already decided that you are its person.',
+    "Other people's dogs lie down when it goes by. It is very gracious about it.",
+    'Four women sat up all night with something old and tired, and it never forgot. ONE OF THE GRANDCHILDREN comes, when you whistle. The Beast has a great many. She sends you the one who asked.'] },
+  soul_lance: { trueName: 'Tell Them From Me', pages: [
+    'Somebody has something to say. You are only holding the door.',
+    'They are getting better at it. One of them has begun to rhyme.',
+    'It is everything that they did not have time to say, and it goes straight through armour because it was never meant for whoever is wearing it. TELL THEM FROM ME. You always do, afterwards, under your breath.'] },
+  wraithcall: { trueName: 'Stay For Supper', pages: [
+    'You ask, and one of them gets up. That is really all that there is to it. It is surprising how seldom anybody asks.',
+    'They have started to argue about whose turn it is.',
+    'Ysolde does it every evening with two extra bowls. STAY FOR SUPPER. Nobody dead has ever needed the soup. They need to be somebody who might have wanted it.'] },
+  spirit_ward: { trueName: 'Behind Us, Dear', pages: [
+    'They stand in front of you, shoulder to shoulder, in their good clothes.',
+    'The blows go into them like stones into a lake. You can feel them wince, and close up again.',
+    'Joan is always at the front, and she always says the same thing over her shoulder, brisk as a nurse: BEHIND US, DEAR. She has done this before.'] },
+  soul_chains: { trueName: 'Everyone Who Ever Said It', pages: [
+    'A name is a rope. You throw one end.',
+    'You do not know their names, any of these poor furious things. It works all the same. Somebody knew them once.',
+    'You are tied to EVERYONE WHO EVER SAID IT. It is the heaviest thing in the world, and it is the only thing that has ever pulled anyone out.'] },
+  rift_step: { trueName: 'See Over', pages: [
+    'Turn the page. You were on this side of it. Now you are on the other.',
+    "For an instant there is a margin, and you are in it, and it is full of other people's notes.",
+    'Somebody has written in the margin, over and over, in eleven hands: SEE OVER. You turn, and you see. The contract has a back.'] },
+  arcane_nova: { trueName: 'In So Many Words', pages: [
+    'All of them at once. They were never meant to be read together, and they do not like it either.',
+    'You said it a little more slowly today, and it was twice as loud.',
+    'A twelfth reader read the whole of it out, IN SO MANY WORDS, and it turned out that it did not amount to very much. That is the thing about contracts. They depend on nobody reading them aloud.'] },
+  divine_reckoning: { trueName: 'All Of Them, All Together', pages: [
+    'You ask who is there, and it is everybody. Every candle, every name, every hand that ever held a gate.',
+    'It does not feel like power. It feels like a door opening on a warm room full of people who have just stopped talking and turned round.',
+    'The first Templar said I. It took four hundred years for somebody to notice that it could be said as WE. All of them, all together. Not one step.'] },
+  cataclysm: { trueName: 'And Therefore Nothing', pages: [
+    'The last clause. Maren kept it from you for a while, and then she said that you may as well know what it was all for.',
+    'Fire, for the hearths. Frost, for the winter that came after. Storm, for the bill. You read them in order. Order matters.',
+    'AND THEREFORE NOTHING. That is how it ends. Eleven clever people wrote that at the bottom of the page and thought that it was a formality.'] },
+  wild_hunt: { trueName: 'Every One Who Ever Drew', pages: [
+    'You draw, and you hear forty other bows being drawn behind you. You know better than to look round.',
+    'One of them always looses a moment after the rest. You have started to wait for it.',
+    'Sorrel carried forty arrows. She counted forty-one. The last one is yours, and it has been in the air for thirty years, and EVERY ONE WHO EVER DREW is watching where it lands.'] },
+  final_account: { trueName: 'Settled', pages: [
+    'Everything that was ever taken from you, added up. It takes you about a second. You have been keeping count.',
+    'The worse things are, the more there is to collect. Hakon says that this is no way to live. He says it quite fondly.',
+    'You strike one line, right across the page, through all of it: the forty silver, the mule, the nine miles, the one who stayed. SETTLED. It has never been true yet. It is a little truer every time.'] },
+  deaths_embrace: { trueName: 'There You Are', pages: [
+    'You do not go to them. They have a shadow, and you were in it.',
+    'They always turn round. They always look almost relieved.',
+    'It is what Fen will say when somebody finally takes her hand in the dark. THERE YOU ARE. Death says it too. It is only a matter of who gets there first.'] },
+  crimson_dominion: { trueName: 'Nobody Leaves The Table', pages: [
+    'For as long as you can hold it, every heart in the room is beating to your time.',
+    'You can hear who had breakfast. You can hear who is sorry.',
+    'The Blood Sovereigns ruled for an age with this, and it was never strength. They only knew that a whole room can be held by a cook who has locked the door. NOBODY LEAVES THE TABLE. Afterwards, do wash up.'] },
+  wrath_of_the_ancients: { trueName: 'Good Morning', pages: [
+    'It does not roar. It only looks up, a very long way off, and everything between you and it goes flat.',
+    'Your footprints are too large. You try not to look back at them.',
+    'A promise was made that somebody would be here in the morning. It has been a long night. The First Beast opens one eye, sees you, and says the only word that it has ever cared to learn. GOOD MORNING.'] },
+  army_of_the_forgotten: { trueName: 'The Whole List', pages: [
+    'You read it out from the top. You have hardly started, and they are already getting up.',
+    'There is one at the end of the line who looks at you with such attention. You have no name for him. You nod. He nods.',
+    'Nine hands wrote it, and yours is the tenth. THE WHOLE LIST, and those I could not find out, and those I got wrong. Nobody is forgotten who is on a list like that. That is why they come.'] },
 };

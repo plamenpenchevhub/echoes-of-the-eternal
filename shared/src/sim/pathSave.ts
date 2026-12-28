@@ -6,6 +6,7 @@ import { FAVOUR_MAX, favourRank, GOD_IDS, GODS, OATH_LEVELS, type GodId } from '
 import { DISCIPLINE_IDS, growthNeed, GROWTH_CAP, growthRank, MASTERY_RANK, type Discipline } from '../data/growth';
 import { buyValue } from '../data/items';
 import { POWERS, type PowerDef } from '../data/powers';
+import { RACES } from '../data/races';
 import { NPC_BY_ID } from '../data/npcs';
 import { CALLINGS } from '../data/spellbook';
 import { RUNES, runesFor, type RuneDef, type RuneId } from '../data/runes';
@@ -72,7 +73,7 @@ export function sanitizePath(raw: unknown, s: CharacterSave): PathSave {
 /* ---------- Questions the rules and the interface both ask ---------- */
 export const knows = (s: CharacterSave, id: AbilityId) => s.spells.includes(id);
 /** Who teaches a spell. */
-export const teacherOf = (id: AbilityId) => NPC_BY_ID[CALLINGS[ABILITIES[id].cls].teacher].name;
+export const teacherOf = (id: AbilityId) => NPC_BY_ID[ABILITIES[id].kind === 'ultimate' ? 'ysolde' : CALLINGS[ABILITIES[id].cls].teacher].name;
 export const rankOf = (s: CharacterSave, d: Discipline) => growthRank(d, s.path.growth[d] ?? 0);
 export const mastered = (s: CharacterSave, d: Discipline) => rankOf(s, d) >= MASTERY_RANK;
 export const echoRankOf = (s: CharacterSave, e: EchoSource) => echoRank(e, s.path.foes[e] ?? 0);
@@ -86,11 +87,11 @@ export const oathPlaces = (level: number) => OATH_LEVELS.filter((l) => level >= 
 export const pendingFates = (s: CharacterSave) => FATE_IDS.filter((f) => s.path.fates[f] === 'pending');
 export const priceFor = (s: CharacterSave, item: string) => Math.ceil(buyValue(item) * (s.path.curse ? MARKUP : 1));
 
-export const POWER_KEYS = ['Z', 'X', 'V', 'G'] as const;
-/** The four extra buttons: two echoes, the first god's miracle, and the curse. */
+export const POWER_KEYS = ['Z', 'X', 'V', 'G', '8', '9'] as const;
+/** The extra buttons: two echoes, the first god's miracle, the curse, and the two gifts of birth. */
 export function powerSlots(s: CharacterSave): (PowerDef | null)[] {
   const patron = s.path.oaths[0], echo = (i: number) => (s.path.powers[i] ? POWERS[ECHOES[s.path.powers[i]!].power] : null);
-  return [echo(0), echo(1), patron && devotion(s, patron) >= 2 ? POWERS[GODS[patron].miracle] : null, s.path.curse ? POWERS[CURSES[s.path.curse.id].power] : null];
+  return [echo(0), echo(1), patron && devotion(s, patron) >= 2 ? POWERS[GODS[patron].miracle] : null, s.path.curse ? POWERS[CURSES[s.path.curse.id].power] : null, ...RACES[s.race].abilities.map((id) => POWERS[id])];
 }
 
 export interface Tuned extends AbilityDef { rune: RuneDef | null; /** Paid in health instead of mana. */ blood: number }
@@ -99,6 +100,18 @@ export function tune(s: CharacterSave, id: AbilityId): Tuned {
   const d = ABILITIES[id], socket = s.path.sockets[id], rune = socket ? RUNES[socket] : null, a: Tuned = { ...d, ...rune?.set, rune, blood: 0 }, k = rankMultiplier(s.ranks[id] ?? 1) * (rune?.k ?? 1);
   a.base *= k; a.coef *= k; a.weapon *= k; if (a.dot) a.dot = { base: a.dot.base * k, coef: a.dot.coef * k };
   if (id === 'arcane_shield' && Object.values(s.talents).includes('mirrorglass')) a.mana = 0;
+  const has = (t: string) => Object.values(s.talents).includes(t as never), stronger = (n: number) => { a.base *= n; a.coef *= n; a.weapon *= n; };
+  switch (id) {
+    case 'sanguine_bolt': if (has('rich_blood')) a.gain += 6; break;
+    case 'crippling_cut': if (has('cold_trail')) { a.mana = 0; a.dot = { base: a.dot!.base * 1.4, coef: a.dot!.coef * 1.4 }; } break;
+    case 'veil_of_shadows': if (has('long_night')) a.duration += 1.5; break;
+    case 'thornbind': if (has('deep_roots')) a.power += 1.5; break;
+    case 'natures_embrace': if (has('spring_flood')) stronger(1.5); break;
+    case 'spirit_companion': if (has('pack_leader')) stronger(1.5); break;
+    case 'wraithcall': if (has('third_voice')) a.power += 1; if (has('lantern_bearer')) stronger(1.35); break;
+    case 'army_of_the_forgotten': if (has('lantern_bearer')) stronger(1.35); break;
+    case 'spirit_ward': if (has('kept_promise')) stronger(1.5); break;
+  }
   a.mana = Math.round(a.mana * (1 - passive(s, 'never_let_go') / 100));
   const red = findPower(s, 'red_index'), hours = findPower(s, 'thief_of_hours');
   if (red) { a.castTime = 0; a.blood = Math.round((a.mana * red) / 100); a.mana = 0; } if (hours) a.cooldown = Math.round(a.cooldown * (10 + hours / 10)) / 10;

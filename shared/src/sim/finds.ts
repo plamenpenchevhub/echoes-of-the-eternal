@@ -29,7 +29,7 @@ export function spellSpent(sim: GameSim, p: Player, id: AbilityId) { if (on(sim,
 const quieted = (sim: GameSim, p: Player) => { if (has(p, 'quiet_door') && !on(sim, p, 'quiet')) { p.until.quiet = sim.time + 12; p.dirty = true; sim.emit({ e: 'impact', x: p.x, z: p.z, r: 2.4, school: 'holy' }); } };
 /** A heavy blow was stopped by an answer. */
 export const stopped = quieted;
-/** A blow landed on Divine Shield. */
+/** A blow landed on Aegis of Dawn. */
 export function shielded(sim: GameSim, p: Player) { const cd = p.cooldowns.divine_shield; if (cd && sim.time - cd.t0 <= 1) quieted(sim, p); }
 
 /** Sticks something in an enemy, and lets the oldest go when there are too many. */

@@ -1,10 +1,13 @@
 import type { School } from './abilities';
 
-/** Extra abilities from echoes, gods and curses. Any class can use them, so they grow with strength or intelligence, whichever the class uses. */
+/** Extra abilities from echoes, gods, curses and birth. Any class can use them, so they grow with strength or intelligence, whichever the class uses. */
 export type PowerId =
   | 'wolfs_leap' | 'black_vein_flask' | 'bone_ward' | 'grave_volley' | 'greymaws_howl' | 'ground_breaker' | 'dirge' | 'soulfire' | 'rift'
   | 'open_gate' | 'avalanche' | 'three_torches' | 'war_cry' | 'murder_of_crows' | 'living_wood' | 'axe_of_perun' | 'shed_skin'
-  | 'mist_form' | 'beast_form';
+  | 'mist_form' | 'beast_form'
+  | RacialId;
+/** What people are born with: two for each race. */
+export type RacialId = 'indomitable_will' | 'mortal_resolve' | 'ancient_sight' | 'elven_grace' | 'blood_essence' | 'blood_surge' | 'primal_instinct' | 'feral_transformation' | 'celestial_resistance' | 'radiant_pulse' | 'abyssal_resistance' | 'infernal_surge';
 export interface PowerDef { id: PowerId; name: string; text: string; school: School; target: 'enemy' | 'self'; range: number; mana: number; cooldown: number; /** Share of strength or intelligence added to each hit. 0 when it does no direct damage. */ coef: number }
 const P = (id: PowerId, name: string, school: School, target: 'enemy' | 'self', range: number, mana: number, cooldown: number, coef: number, text: string): PowerDef => ({ id, name, school, target, range, mana, cooldown, coef, text });
 export const POWERS: Record<PowerId, PowerDef> = {
@@ -29,4 +32,18 @@ export const POWERS: Record<PowerId, PowerDef> = {
 
   mist_form: P('mist_form', 'Red Mist Form', 'blood', 'self', 0, 0, 26, 0.45, 'You become mist for 2.5 seconds. Nothing can hurt you, you move faster, and you drink from everything within 4.5 metres.'),
   beast_form: P('beast_form', 'Beast Form', 'physical', 'self', 0, 0, 50, 0, 'You become the wolf for 18 seconds, or 27 in the dark. You run faster, your bites come quicker, hit harder and strike all around you, but you cannot use abilities or potions. Press again to turn back.'),
+
+  // Racial abilities cost nothing but time. See `races.ts`.
+  indomitable_will: P('indomitable_will', 'Indomitable Will', 'holy', 'self', 0, 0, 60, 0, 'You have been told to lie down before. Heals 30% of the health you have lost, and for 6 seconds you take 20% less damage.'),
+  mortal_resolve: P('mortal_resolve', 'Mortal Resolve', 'physical', 'self', 0, 0, 75, 0, 'There is not much time, so do it properly. For 8 seconds you deal 15% more damage. Restores 30% of what your abilities run on.'),
+  ancient_sight: P('ancient_sight', 'Ancient Sight', 'arcane', 'self', 0, 0, 45, 0, 'You have seen this before, and how it ended. For 8 seconds, enemies within 20 metres take 15% more damage from you.'),
+  elven_grace: P('elven_grace', 'Elven Grace', 'nature', 'self', 0, 0, 40, 0, 'For 5 seconds you run 30% faster and take 20% less damage. Your dodge is ready at once.'),
+  blood_essence: P('blood_essence', 'Blood Essence', 'blood', 'enemy', 10, 0, 40, 1.4, 'Take back what the target did not need. Heals you for all of the damage it deals.'),
+  blood_surge: P('blood_surge', 'Blood Surge', 'blood', 'self', 0, 0, 70, 0, 'For 8 seconds you heal for 12% of the damage you deal, and run 15% faster.'),
+  primal_instinct: P('primal_instinct', 'Primal Instinct', 'nature', 'self', 0, 0, 45, 0, 'You smell it before it moves. For 8 seconds you run 20% faster and your critical chance is 15% higher.'),
+  feral_transformation: P('feral_transformation', 'Feral Transformation', 'physical', 'self', 0, 0, 90, 0, 'Let her out halfway. For 12 seconds your basic attacks come 35% faster and hit 40% harder, and you take 10% less damage. You keep your hands, and your spells.'),
+  celestial_resistance: P('celestial_resistance', 'Celestial Resistance', 'holy', 'self', 0, 0, 65, 0, 'For 6 seconds you take 25% less damage and heal 3% of your health each second.'),
+  radiant_pulse: P('radiant_pulse', 'Radiant Pulse', 'holy', 'self', 0, 0, 45, 1.1, 'You stop holding it in. Strikes enemies within 8 metres, and heals you and allies there for 10% of their health.'),
+  abyssal_resistance: P('abyssal_resistance', 'Abyssal Resistance', 'fire', 'self', 0, 0, 60, 0, 'The embers close over you. Absorbs damage equal to 22% of your health for 8 seconds, and burns whoever strikes you.'),
+  infernal_surge: P('infernal_surge', 'Infernal Surge', 'fire', 'self', 0, 0, 45, 1.2, 'For once you do not count to ten. Fire strikes enemies within 7 metres and burns them for another 60% over 5 seconds.'),
 };

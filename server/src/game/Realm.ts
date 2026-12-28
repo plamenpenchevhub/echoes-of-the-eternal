@@ -35,11 +35,11 @@ export class Realm {
   private broadcast() {
     const events = this.pending.map((o) => ({ ...o, at: o.to ? null : this.place(o.ev) })); this.pending = []; if (!this.members.size) return;
     const snap = this.sim.snapshot(), r = (n: number) => Math.round(n * 100) / 100;
-    for (const e of snap.enemies) { e.x = r(e.x); e.y = r(e.y); e.z = r(e.z); e.yaw = r(e.yaw); } for (const p of snap.players) { p.x = r(p.x); p.y = r(p.y); p.z = r(p.z); p.yaw = r(p.yaw); }
+    for (const e of snap.enemies) { e.x = r(e.x); e.y = r(e.y); e.z = r(e.z); e.yaw = r(e.yaw); } for (const a of snap.allies) { a.x = r(a.x); a.y = r(a.y); a.z = r(a.z); a.yaw = r(a.yaw); } for (const p of snap.players) { p.x = r(p.x); p.y = r(p.y); p.z = r(p.z); p.yaw = r(p.yaw); }
     for (const [id, m] of this.members) {
       const p = this.sim.players.get(id)!, near = (o: { x: number; z: number }) => dist2(o.x, o.z, p.x, p.z) < VIEW; m.selfAge += TICK * SEND_EVERY; const self = p.dirty || m.selfAge > 1;
       if (self) { m.selfAge = 0; p.dirty = false; }
-      m.send({ snap: { t: snap.t, players: snap.players.filter(near), enemies: snap.enemies.filter(near) }, self: self ? this.sim.self(id)! : undefined, events: events.filter((e) => (e.to ? e.to === id : !e.at || near(e.at))).map((e) => e.ev) });
+      m.send({ snap: { t: snap.t, players: snap.players.filter(near), enemies: snap.enemies.filter(near), allies: snap.allies.filter(near) }, self: self ? this.sim.self(id)! : undefined, events: events.filter((e) => (e.to ? e.to === id : !e.at || near(e.at))).map((e) => e.ev) });
     }
   }
 }

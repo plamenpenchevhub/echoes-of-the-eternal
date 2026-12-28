@@ -43,7 +43,10 @@ transport it has, so solo and online play share all of their code.
 ## Adding content
 
 - **Item:** add it to `shared/src/data/items.ts`, then to a shop, chest, quest or loot table.
-- **Race:** `RACES` in `shared/src/data/progression.ts` for numbers and texts, `RACE_LOOKS` and `buildHumanoid` geometry in `client/src/game/characters/humanoid.ts` for the body.
+- **Lore first:** check [WORLD_LORE.md](WORLD_LORE.md) and the document for the subject. If a change contradicts them, write down how both can be true before touching the story.
+- **Race:** `RACES` in `shared/src/data/races.ts` for numbers and texts, `RACE_LOOKS` and `buildHumanoid` geometry in `client/src/game/characters/humanoid.ts` for the body.
+- **Class:** `CLASSES` in `progression.ts`, its resource in `resources.ts`, abilities in `abilities.ts`, runes, talents, a calling and spell pages. Effects are in `shared/src/sim/craft.ts`, drawn by `client/src/game/combat/callings.ts`, with a body in `humanoid.ts`, gestures in `animate.ts` and sounds in `Audio.ts`. `tests/callings.test.ts` tries every race with every class.
+- **Summoned ally:** `shared/src/sim/allies.ts` for its mind, `EntityViews.ts` for its body.
 - **Talent:** text in `shared/src/data/talents.ts`, effect in `shared/src/sim/combat.ts` or `character.ts`. The Talents tab reads the list.
 - **Rune:** text and numbers in `shared/src/data/runes.ts`. `tune()` applies the numbers. A rune with a new shape gets a case in `shared/src/sim/casting.ts`. `tests/path.test.ts` tries every rune, and `TABLE=1 node --import tsx --test tests/path.test.ts` prints their damage side by side.
 - **Echo or power:** `shared/src/data/echoes.ts` and `powers.ts` for texts and numbers, `shared/src/sim/powers.ts` for the effect.

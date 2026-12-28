@@ -13,6 +13,8 @@ export const THROWN: Partial<Record<Ev<'projectile'>['kind'], () => THREE.Mesh>>
   hammer: model((b) => { b.model('hammer', {}, [0, -0.5, 0], [0, 0, 0], 1.2); b.ball(0.2, '#ffe28a', [0, 0.35, 0], [1.3, 0.8, 0.8], { glow: 1.4 }, 0); }),
   axe: model((b) => b.model('axe', {}, [0, -0.5, 0], [0, 0, 0], 1.3)),
   skull: model((b) => { b.model('skull', {}, [0, -0.12, 0], [0, 0, 0], 0.6); for (const x of [-0.05, 0.05]) b.ball(0.04, '#7dffd8', [x, 0.02, 0.14], [1, 1, 1], { glow: 2 }, 0); }),
+  dagger: model((b) => { b.cone(0.05, 0.42, '#b8a8e8', [0, 0, 0.16], [Math.PI / 2, 0, 0], { glow: 0.5 }, 4); b.box(0.16, 0.03, 0.04, '#2a2238', [0, 0, -0.06]); b.cyl(0.02, 0.02, 0.16, '#2a2238', [0, 0, -0.14], [Math.PI / 2, 0, 0]); }),
+  spear: model((b) => { b.cyl(0.025, 0.025, 1.7, '#7a5a34', [0, 0, -0.3], [Math.PI / 2, 0, 0]); b.cone(0.07, 0.36, '#d8f0b8', [0, 0, 0.7], [Math.PI / 2, 0, 0], { glow: 0.4 }, 4); }),
   torch: model((b) => { b.cyl(0.05, 0.035, 0.5, '#5b3d28', [0, -0.15, 0]); b.ball(0.13, '#ffb04a', [0, 0.2, 0], [0.8, 1.6, 0.8], { glow: 1.8 }, 0); }),
 };
 

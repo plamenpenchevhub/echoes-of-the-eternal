@@ -95,6 +95,31 @@ export class AudioEngine {
       case 'falling_star': this.tone(o, 'sine', 1400, 180, { a: 0.4, d: 2.2, v: 0.12 }); this.hiss(o, 'bandpass', 3000, 300, 1, { a: 1.2, d: 1.4, v: 0.4 }); break;
       case 'road_of_light': [294, 440, 587, 880].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.02, d: 0.9, v: 0.13 }, i * 0.05)); break;
       case 'briar_line': for (let i = 0; i < 5; i++) this.hiss(o, 'bandpass', 420 + i * 160, 240, 5, { d: 0.1, v: 0.45 }, i * 0.05); break;
+      case 'shadow_strike': for (const t of [0, 0.09]) { this.hiss(o, 'bandpass', 2800, 900, 2.2, { a: 0.01, d: 0.13, v: 0.42 }, t); this.tone(o, 'triangle', 520, 190, { d: 0.1, v: 0.12 }, t); } break;
+      case 'umbral_daggers': for (let i = 0; i < 3; i++) this.hiss(o, 'bandpass', 3600, 1300, 3, { a: 0.01, d: 0.12, v: 0.34 }, i * 0.05); this.tone(o, 'sine', 196, 98, { d: 0.35, v: 0.14 }); break;
+      case 'crippling_cut': this.hiss(o, 'bandpass', 1900, 420, 1.8, { a: 0.02, d: 0.26, v: 0.5 }); this.tone(o, 'sawtooth', 140, 66, { d: 0.26, v: 0.13 }); break;
+      case 'veil_of_shadows': this.hiss(o, 'lowpass', 1800, 160, 1, { a: 0.02, d: 0.8, v: 0.5 }); [294, 349, 415].forEach((f, i) => this.tone(o, 'sine', f, f * 0.5, { a: 0.03, d: 0.9, v: 0.09 }, i * 0.04)); break;
+      case 'deaths_embrace': this.hiss(o, 'lowpass', 300, 2600, 1, { a: 0.16, d: 0.12, v: 0.5 }); this.tone(o, 'sine', 70, 34, { d: 0.9, v: 0.5 }, 0.16); for (const t of [0.16, 0.24]) this.hiss(o, 'bandpass', 3200, 700, 2, { d: 0.18, v: 0.5 }, t); break;
+      case 'sanguine_bolt': this.tone(o, 'sine', 420, 130, { d: 0.22, v: 0.2 }); this.hiss(o, 'bandpass', 1300, 480, 3, { d: 0.18, v: 0.22 }); break;
+      case 'siphon_life': for (let i = 0; i < 4; i++) this.tone(o, 'sine', 62, 46, { a: 0.02, d: 0.2, v: 0.4 }, i * 0.42 + (i % 2) * -0.24); this.tone(o, 'triangle', 233, 349, { a: 0.4, d: 1.2, v: 0.08 }); break;
+      case 'crimson_chains': case 'soul_chains': for (let i = 0; i < 7; i++) this.tone(o, 'square', 1500 + (i % 3) * 320, 1050, { d: 0.05, v: 0.05 }, i * 0.05); this.tone(o, 'triangle', id === 'soul_chains' ? 175 : 116, 70, { d: 0.6, v: 0.26 }, 0.1); break;
+      case 'blood_pact': this.tone(o, 'sine', 58, 42, { d: 0.24, v: 0.55 }); this.tone(o, 'sine', 58, 42, { d: 0.3, v: 0.55 }, 0.26); [208, 247, 311].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.1, d: 0.8, v: 0.08 }, 0.2 + i * 0.04)); break;
+      case 'crimson_dominion': this.tone(o, 'sawtooth', 52, 104, { a: 0.4, d: 1.8, v: 0.24 }); [156, 185, 233, 311].forEach((f, i) => this.tone(o, 'triangle', f, f * 1.01, { a: 0.3, d: 1.9, v: 0.1 }, i * 0.08)); this.hiss(o, 'lowpass', 300, 1500, 1, { a: 0.5, d: 1, v: 0.35 }); break;
+      case 'wild_cleave': this.hiss(o, 'bandpass', 420, 1500, 1.2, { a: 0.05, d: 0.24, v: 0.55 }); this.tone(o, 'triangle', 210, 150, { d: 0.2, v: 0.18 }); break;
+      case 'thornbind': for (let i = 0; i < 9; i++) this.hiss(o, 'bandpass', 380 + i * 130, 220, 5, { d: 0.08, v: 0.5 }, i * 0.035); this.tone(o, 'triangle', 82, 52, { d: 0.5, v: 0.38 }); break;
+      case 'natures_embrace': [294, 370, 440, 587].forEach((f, i) => this.tone(o, 'sine', f, f, { a: 0.12, d: 1.3, v: 0.1 }, i * 0.11)); this.hiss(o, 'highpass', 4200, 2600, 1, { a: 0.4, d: 1.2, v: 0.07 }); break;
+      case 'spirit_companion': this.tone(o, 'triangle', 330, 660, { a: 0.24, d: 0.8, v: 0.16 }); this.tone(o, 'sine', 333, 640, { a: 0.28, d: 0.9, v: 0.1 }, 0.03); break;
+      case 'wrath_of_the_ancients': this.tone(o, 'sawtooth', 41, 62, { a: 0.3, d: 1.9, v: 0.42 }); this.tone(o, 'sawtooth', 82, 110, { a: 0.35, d: 1.6, v: 0.18 }); this.hiss(o, 'lowpass', 260, 900, 1, { a: 0.4, d: 1.3, v: 0.6 }); break;
+      case 'soul_lance': this.tone(o, 'triangle', 700, 350, { a: 0.02, d: 0.3, v: 0.14 }); this.tone(o, 'sine', 1050, 525, { a: 0.03, d: 0.36, v: 0.08 }); break;
+      case 'wraithcall': [220, 262, 330].forEach((f, i) => this.tone(o, 'sine', f, f * 1.06, { a: 0.22, d: 1, v: 0.1 }, i * 0.12)); this.hiss(o, 'bandpass', 700, 1700, 4, { a: 0.3, d: 0.8, v: 0.2 }); break;
+      case 'spirit_ward': [196, 294, 392].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.08, d: 1.1, v: 0.12 }, i * 0.05)); this.hiss(o, 'bandpass', 1100, 600, 4, { a: 0.1, d: 0.7, v: 0.16 }); break;
+      case 'army_of_the_forgotten': [110, 131, 165, 220, 262].forEach((f, i) => this.tone(o, 'sine', f, f * 1.03, { a: 0.4, d: 2.2, v: 0.13 }, i * 0.16)); this.tone(o, 'sine', 55, 55, { a: 0.02, d: 2.6, v: 0.4 }); this.hiss(o, 'bandpass', 500, 1500, 3, { a: 0.8, d: 1.4, v: 0.28 }); break;
+      case 'divine_reckoning': [262, 392, 523, 659, 784].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.02, d: 1.9, v: 0.15 }, i * 0.04)); this.hiss(o, 'highpass', 5000, 900, 1, { d: 0.5, v: 0.5 }, 0.05); this.tone(o, 'sine', 72, 36, { d: 1.1, v: 0.5 }); break;
+      case 'cataclysm': this.tone(o, 'sawtooth', 55, 220, { a: 0.5, d: 0.5, v: 0.2 }); this.hiss(o, 'lowpass', 300, 2600, 1, { a: 0.5, d: 0.6, v: 0.5 }); break;
+      case 'rift_step': this.hiss(o, 'bandpass', 3400, 500, 2, { d: 0.22, v: 0.4 }); this.tone(o, 'sine', 990, 330, { d: 0.2, v: 0.14 }); break;
+      case 'arcane_nova': this.tone(o, 'sine', 130, 48, { d: 0.7, v: 0.5 }); this.hiss(o, 'bandpass', 700, 3400, 1, { a: 0.02, d: 0.5, v: 0.5 }); [554, 831].forEach((f) => this.tone(o, 'triangle', f, f * 0.7, { d: 0.5, v: 0.1 })); break;
+      case 'wild_hunt': [196, 294, 392].forEach((f, i) => this.tone(o, 'sawtooth', f, f * 1.01, { a: 0.12, d: 1.1, v: 0.08 }, i * 0.18)); this.tone(o, 'triangle', 98, 98, { a: 0.1, d: 1.6, v: 0.26 }); break;
+      case 'final_account': this.hiss(o, 'bandpass', 380, 2600, 1, { a: 0.1, d: 0.5, v: 0.7 }); this.tone(o, 'sawtooth', 98, 36, { d: 0.9, v: 0.34 }, 0.08); this.tone(o, 'square', 1700, 1200, { d: 0.07, v: 0.05 }, 0.3); break;
       case 'shared_debt': this.tone(o, 'sawtooth', 147, 98, { a: 0.05, d: 0.8, v: 0.2 }); for (let i = 0; i < 4; i++) this.tone(o, 'square', 1200 + i * 90, 900, { d: 0.06, v: 0.05 }, i * 0.09); break;
     }
   }

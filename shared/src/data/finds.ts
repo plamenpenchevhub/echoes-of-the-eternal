@@ -43,7 +43,7 @@ const foe = (who: EnemyType | ChampionId): FindHome => ({ of: 'foe', who });
 export const FINDS: Record<FindId, FindDef> = {
   /* ---------- Templar ---------- */
   quiet_door: F('quiet_door', 'templar', foe('captain'), 0.25, 0.12, {
-    power: 'Stop a heavy blow with Answering Shield, or any blow in the first second of Divine Shield, and your next spell is free and {n}% stronger.', price: 'Nothing heals you while you fight.', at: [30, 45, 60, 80],
+    power: 'Stop a heavy blow with Answering Shield, or any blow in the first second of Aegis of Dawn, and your next spell is free and {n}% stronger.', price: 'Nothing heals you while you fight.', at: [30, 45, 60, 80],
     hint: 'Somebody shut a door and never came out from behind it.', clue: { from: { npc: 'guard1' }, says: 'My great-great-uncle was a captain down in the Deep, they say. He shut the door on the whole lot of it, with himself on the wrong side. We still have the bill for the door.', leads: 'The Captain Who Shut the Door carries it, in the Restless Deep.' },
     item: { name: 'The Quiet Door', description: 'There are knocks on the inside. Do not answer them.', slot: 'offhand', armor: 22, str: 3, sta: 7, icon: 'shield', color: '#6a4a34', accent: '#d8b25a' },
   }),

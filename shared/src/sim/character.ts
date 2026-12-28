@@ -1,7 +1,8 @@
-import { ABILITIES, CLASS_ABILITIES, DEEP_SPELLS, type AbilityId } from '../data/abilities';
+import { ABILITIES, ARTS, CLASS_ABILITIES, DEEP_SPELLS, ULTIMATES, type AbilityId } from '../data/abilities';
 import { BAG_SIZE, itemAt, ITEMS, SLOTS } from '../data/items';
-import { CLASSES, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
-import { QUESTS, type QuestId } from '../data/quests';
+import { resourceOf } from '../data/resources';
+import { CLASSES, ELF_CRIT, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
+import { QUESTS, taughtBy, type QuestId } from '../data/quests';
 import { WARDS } from '../data/enemies';
 import { MEMORIES, PLACE_BY_ID, WAYSTONE_BY_ID, type PlaceId } from '../data/places';
 import { newDelve, sanitizeDelve } from '../data/delve';
@@ -21,11 +22,11 @@ export function createCharacter(id: string, name: string, cls: ClassId, appearan
   def.starting.bag.forEach(([item, qty], i) => (bag[i] = { id: item, qty }));
   const save: CharacterSave = {
     version: 1, id, name, race, cls, appearance, level: 1, xp: 0, gold: 0, skillPoints: 0, hp: 1, mp: 1, spells: CLASS_ABILITIES[cls].filter((a) => a.unlock <= 1).map((a) => a.id), ranks: {},
-    bag, equipment: { ...def.starting.equipment }, quests: { q1: { status: 'active', progress: QUESTS.q1.objectives.map(() => 0) } },
+    bag, equipment: { ...def.starting.equipment, [ITEMS[RACES[race].heirloom].slot!]: RACES[race].heirloom }, quests: { q1: { status: 'active', progress: QUESTS.q1.objectives.map(() => 0) } },
     chests: {}, crates: [], wards: [], places: ['village'], stones: ['village'], memories: [], found: [], talents: {}, path: newPath(), delve: newDelve(), finds: newFinds(), pos: { x: START_POS.x, y: heightAt(START_POS.x, START_POS.z), z: START_POS.z, yaw: START_POS.yaw }, playedSeconds: 0, updatedAt: Date.now(),
   };
   const s = computeStats(save);
-  save.hp = s.maxHp; save.mp = s.maxMp;
+  save.hp = s.maxHp; save.mp = Math.round(s.maxMp * resourceOf(cls).rest);
   return save;
 }
 
@@ -40,7 +41,7 @@ export function computeStats(save: CharacterSave): Stats {
   }
   const path = pathStats(save);
   str = Math.round(str); int = Math.round(int); sta = Math.round(sta); armor = Math.round(armor);
-  return { str, int, sta, armor, weapon, maxHp: Math.round((40 + sta * 6) * (talents.includes('iron_blood') ? 1.12 : 1) * path.hp), maxMp: Math.round((40 + int * 5) * path.mp), power: def.primary === 'str' ? str : int, crit: (talents.includes('keen_edge') ? 0.12 : 0.06) + (str + int) * 0.0008 + path.crit, speed: path.speed };
+  return { str, int, sta, armor, weapon, maxHp: Math.round((40 + sta * 6) * (talents.includes('iron_blood') ? 1.12 : 1) * path.hp), maxMp: Math.round((resourceOf(save.cls).max ?? 40 + int * 5) * path.mp), power: def.primary === 'str' ? str : int, crit: (talents.includes('keen_edge') ? 0.12 : 0.06) + (str + int) * 0.0008 + path.crit + (save.race === 'elf' ? ELF_CRIT : 0), speed: path.speed };
 }
 
 export const summarize = (s: CharacterSave): CharacterSummary => ({ id: s.id, name: s.name, race: s.race, cls: s.cls, level: s.level, appearance: s.appearance, equipment: s.equipment, updatedAt: s.updatedAt });
@@ -71,9 +72,11 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   for (const id of Object.keys(ABILITIES) as AbilityId[]) if (r.ranks?.[id]) ranks[id] = num(r.ranks[id], 1, 5, 1) | 0;
   // Before spells were taught by the story, they came with levels. Nobody loses one.
   const spells = CLASS_ABILITIES[r.cls].filter((a) => (Array.isArray(r.spells) ? a.unlock <= 1 || r.spells.includes(a.id) : a.unlock <= level)).map((a) => a.id);
-  if (Array.isArray(r.spells)) for (const a of DEEP_SPELLS[r.cls]) if (r.spells.includes(a.id)) spells.push(a.id);
+  if (Array.isArray(r.spells)) for (const a of [...DEEP_SPELLS[r.cls], ULTIMATES[r.cls], ...ARTS[r.cls]]) if (r.spells.includes(a.id)) spells.push(a.id);
   // A lesson that has begun always comes with its spell.
   for (const id of Object.keys(quests) as QuestId[]) { const a = QUESTS[id].lends; if (a && QUESTS[id].cls === r.cls && !spells.includes(a)) spells.push(a); }
+  // So does everything that a finished quest teaches, also when the lesson was added later.
+  for (const id of Object.keys(quests) as QuestId[]) { const q = QUESTS[id], a = quests[id]!.status === 'done' && (!q.cls || q.cls === r.cls) ? taughtBy(q, r.cls) : undefined; if (a && !spells.includes(a)) spells.push(a); }
   const chests: CharacterSave['chests'] = {};
   for (const [k, v] of Object.entries(r.chests ?? {})) if (Array.isArray(v)) chests[k] = v.filter((s) => s && ITEMS[s.id]).map((s) => ({ id: s.id, qty: num(s.qty, 1, 20, 1) | 0 }));
   const talents: CharacterSave['talents'] = {};

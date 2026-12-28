@@ -1,5 +1,5 @@
-import { ABILITIES, CLASSES, DELVE_LEVEL, DELVE_NAME, enemyName, FATES, isAvailable, nextDeep, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, tune, type QuestDef, type SelfState } from '@echoes/shared';
-import { useRef, useState } from 'react';
+import { ABILITIES, CLASSES, DELVE_LEVEL, DELVE_NAME, enemyName, FATES, isAvailable, nextDeep, nextKin, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, resourceOf, tune, type QuestDef, type SelfState } from '@echoes/shared';
+import { useRef, useState, type CSSProperties } from 'react';
 import { bridge, useGame } from '../stores/game';
 import { ActionBar, CastBar, MenuBar } from './ActionBar';
 import { RunPanel } from './Delve';
@@ -12,14 +12,16 @@ import { tip } from './Tooltip';
 
 const Bar = ({ kind, v, max, label }: { kind: string; v: number; max: number; label?: string }) => <div className={`bar ${kind}`}><i style={{ transform: `scaleX(${max ? Math.max(0, Math.min(1, v / max)) : 0})` }} /><b style={{ transform: `scaleX(${max ? Math.max(0, Math.min(1, v / max)) : 0})` }} /><span>{label ?? `${v} / ${max}`}</span></div>;
 
-const effectText = (e: SelfState['effects'][number], save: SelfState['save']) => (e.id === 'divine_shield' ? `Damage taken reduced by ${Math.round(tune(save, 'divine_shield').power * 100)}%.` : e.id === 'healing_light' || e.id === 'arcane_shield' ? `Absorbs ${e.amount} more damage.` : e.id === 'consecration' ? 'The ground around you burns with holy light.' : ABILITIES[e.id].description);
+const effectText = (e: SelfState['effects'][number], save: SelfState['save']) => (e.id === 'divine_shield' ? `Damage taken reduced by ${Math.round(tune(save, 'divine_shield').power * 100)}%.` : e.id === 'healing_light' || e.id === 'arcane_shield' || e.id === 'spirit_ward' ? `Absorbs ${e.amount} more damage.` : e.id === 'consecration' ? 'The ground around you burns with holy light.' : ABILITIES[e.id].description);
 /** Seconds left on a buff. It blinks when it is about to run out. */
 function TimeLeft({ until }: { until: number }) { const el = useRef<HTMLElement>(null); useFrame(() => { const s = until - bridge.now(), t = s > 0 ? (s < 60 ? String(Math.ceil(s)) : `${Math.ceil(s / 60)}m`) : ''; if (!el.current || el.current.textContent === t) return; el.current.textContent = t; el.current.parentElement!.classList.toggle('ending', s < 4); }); return <small ref={el} />; }
 function Buffs() {
   const { effects, boons } = useSteady((s) => ({ effects: s.self?.effects ?? [], boons: s.self?.boons ?? [] })), save = useGame.getState().self?.save; if (!save) return null;
   return <div className="buffs">{effects.map((e) => <span key={e.id} className="buff" {...tip(<><h4>{ABILITIES[e.id].name}</h4><p>{effectText(e, save)}</p></>)}><AbilityIcon id={e.id} /><TimeLeft until={e.until} /></span>)}{boons.map((b) => <span key={b.id} className="buff boon" style={{ color: b.color }} {...tip(<><h4 style={{ color: b.color }}>{b.name}</h4><p>{b.text}</p></>)}>{b.name[0]}{b.n ? <small>{b.n}</small> : null}</span>)}</div>;
 }
-function Vitals() { const [hp, maxHp, mp, maxMp] = useSteady((s) => (s.me ? [s.me.hp, s.me.maxHp, s.me.mp, s.me.maxMp] : [0, 1, 0, 1])); return <><Bar kind={`hp ${hp / maxHp < 0.3 ? 'low' : ''}`} v={hp} max={maxHp} /><Bar kind="mp" v={mp} max={maxMp} /></>; }
+/** A handful of something, counted one by one. */
+const Shards = ({ n, of }: { n: number; of: number }) => <div className="shards" role="img" aria-label={`${n} of ${of}`}>{Array.from({ length: of }, (_, i) => <i key={i} className={i < Math.floor(n) ? 'on' : ''} />)}</div>;
+function Vitals() { const [hp, maxHp, mp, maxMp] = useSteady((s) => (s.me ? [s.me.hp, s.me.maxHp, s.me.mp, s.me.maxMp] : [0, 1, 0, 1])), cls = useGame((s) => s.me?.cls); if (!cls) return null; const r = resourceOf(cls); return <><Bar kind={`hp ${hp / maxHp < 0.3 ? 'low' : ''}`} v={hp} max={maxHp} /><div style={{ '--c': r.color, '--light': r.light } as CSSProperties} {...tip(<><h4 style={{ color: r.light }}>{r.name}</h4><p>{r.text}</p></>)}>{r.max && r.max < 20 ? <Shards n={mp} of={maxMp} /> : <Bar kind="mp" v={mp} max={maxMp} label={`${mp} / ${maxMp}`} />}</div></>; }
 function PlayerFrame() {
   const who = useSteady((s) => s.me && { name: s.me.name, level: s.me.level, race: s.me.race, cls: s.me.cls, appearance: s.me.appearance, equipment: s.me.equipment }), fighting = useGame((s) => !!s.self?.inCombat), src = usePortrait(who); if (!who) return null;
   return <div className={`unit player ${fighting ? 'fighting' : ''}`}><button className="portrait" onClick={() => useGame.getState().toggle('character')} aria-label="Open character window" {...tip(<><h4>{who.name}</h4><p className="dim">Level {who.level} {RACES[who.race].name} {CLASSES[who.cls].name}</p><p>{fighting ? 'You are in a fight.' : 'You are not in a fight.'}</p></>)}>{src ? <img src={src} alt="" /> : null}<em>{who.level}</em></button><div className="unit-body"><h3>{who.name}</h3><Vitals /><Buffs /></div></div>;
@@ -35,9 +37,9 @@ function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; retu
 interface Tracked { id: string; name: string; tag?: string; lines: { text: string; now?: number; of?: number; ready?: boolean }[] }
 /** What to do next, worked out from the journal. */
 function tracked(save: SelfState['save'] | undefined): Tracked[] {
-  if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '')), next = nextQuest(save), lesson = nextLesson(save), deep = nextDeep(save);
-  const kind = (q: QuestDef) => (q.chapter === 'bounty' ? 'Bounty' : q.chapter === 'calling' ? 'Calling' : q.chapter === 'deep' ? 'Deep spell' : undefined);
-  const offer = (q: QuestDef): Tracked => ({ id: q.id, name: q.name, tag: kind(q), lines: [{ text: `Speak to ${NPC_BY_ID[q.giver].name}`, ready: true }] }), waiting = [...(next && !act.some((q) => typeof q.chapter === 'number') ? [next] : []), ...(lesson ? [lesson] : []), ...(deep && !act.some((q) => q.chapter === 'deep') ? [deep] : [])].map(offer);
+  if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '')), next = nextQuest(save), lesson = nextLesson(save), deep = nextDeep(save), kin = nextKin(save);
+  const kind = (q: QuestDef) => (q.chapter === 'bounty' ? 'Bounty' : q.chapter === 'calling' ? 'Calling' : q.chapter === 'deep' ? 'Deep spell' : q.chapter === 'kin' ? 'Your people' : undefined);
+  const offer = (q: QuestDef): Tracked => ({ id: q.id, name: q.name, tag: kind(q), lines: [{ text: `Speak to ${NPC_BY_ID[q.giver].name}`, ready: true }] }), waiting = [...(next && !act.some((q) => typeof q.chapter === 'number') ? [next] : []), ...(lesson ? [lesson] : []), ...(kin ? [kin] : []), ...(deep && !act.some((q) => q.chapter === 'deep') ? [deep] : [])].map(offer);
   if (save.level >= DELVE_LEVEL && !save.delve.runs) waiting.push({ id: 'delve', name: DELVE_NAME, tag: 'Dungeon', lines: [{ text: 'Find the stone door west of the crypt road', ready: true }] });
   if (act.length) return [...act.map((q) => { const st = save.quests[q.id]!; return { id: q.id, name: q.name, tag: kind(q), lines: st.status === 'ready' ? [{ text: `Return to ${NPC_BY_ID[q.turnIn].name}`, ready: true }] : q.objectives.map((o, i) => ({ text: o.label, now: Math.min(o.count, Math.floor(st.progress[i])), of: o.count })) }; }), ...waiting];
   if (waiting.length) return waiting;

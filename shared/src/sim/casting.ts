@@ -7,6 +7,8 @@ import { burst, damageEnemy, enemiesWithin, hasTalent, targetProblem } from './c
 import { castDeep, inscribe } from './deep';
 import { abandoned, biteBack, errands, feastK, heat, kindle, lingers, lodge, nail, oneGround, sicken, smoulder, spellFree, spellSpent, swallow } from './finds';
 import { begin, healOver, on, shield, socketed } from './path';
+import { castCraft } from './craft';
+import { resourceOf } from '../data/resources';
 import { devotion, fate, knows, teacherOf, tune, type Tuned } from './pathSave';
 import type { Blast, Bolt, BoltKind, Enemy, Ground, Player } from './types';
 import type { GameSim } from './GameSim';
@@ -30,7 +32,7 @@ export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: numbe
   if (on(sim, p, 'beast')) return sim.notice(p, 'The wolf knows no spells. Press G to turn back.');
   if (p.casting || sim.time < p.gcdUntil - EARLY) return;
   if ((p.cooldowns[id]?.t1 ?? 0) - EARLY > sim.time) return;
-  if (p.save.mp < costOf(sim, p, a)) return sim.notice(p, 'Not enough mana.');
+  if (p.save.mp < costOf(sim, p, a)) return sim.notice(p, `Not enough ${resourceOf(p.save.cls).name.toLowerCase()}.`);
   if (a.target === 'enemy') {
     const e = target === null ? undefined : sim.enemies.get(target);
     const problem = targetProblem(sim, p, e, a.range);
@@ -60,14 +62,14 @@ function extras(sim: GameSim, p: Player, e: Enemy, key: string, h: HitExtra, amo
   if (h.slow) sim.ai.slow(e, h.slow.k, h.slow.s); if (h.root) root(sim, p, e, h.root); if (h.stun) stun(sim, p, e, h.stun);
 }
 /** One hit of an ability on one enemy, at `k` of its strength. */
-function strike(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1, raw = force(p, a) * luck(sim)) {
+export function strike(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1, raw = force(p, a) * luck(sim)) {
   const h = a.rune?.hit; let amount = raw * k; if (h?.execute && e.hp < e.maxHp * 0.35) amount *= 1 + h.execute;
   const dealt = damageEnemy(sim, p, e, amount, 'roll', a.school, 'ability', a.id);
   if (h) extras(sim, p, e, a.id, h, amount, dealt, a.school); if (a.dot) wound(sim, p, e, a, k); inscribe(sim, p, e, a.id);
   return { amount, dealt };
 }
 export function wound(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1) {
-  sim.afflict(p, e, a.id, a.school, (a.dot!.base + p.stats.power * a.dot!.coef) * k, a.duration, { leech: socketed(p, 'red_harvest') ? 0.4 : 0, spread: a.id === 'venom_arrow' && socketed(p, 'spreading_rot') ? 'all' : undefined });
+  sim.afflict(p, e, a.id, a.school, (a.dot!.base + p.stats.power * a.dot!.coef) * k, a.duration, { leech: a.id === 'siphon_life' ? a.power : socketed(p, 'red_harvest') || socketed(p, 'shared_grief') ? 0.4 : 0, spread: (a.id === 'venom_arrow' && socketed(p, 'spreading_rot')) || (a.id === 'siphon_life' && socketed(p, 'last_drop')) ? 'all' : undefined });
   if (a.id === 'venom_arrow') sicken(sim, p, e);
 }
 /** Jumps from enemy to enemy, each at most once. */
@@ -102,12 +104,12 @@ function layTrap(sim: GameSim, p: Player, a: Tuned, r: number) {
   const zone = nextZone++; p.traps.push({ id: a.id, zone, x: p.x, y: p.y, z: p.z, r, armedAt: sim.time + 0.6, until: sim.time + 40 });
   sim.emit({ e: 'zone', id: zone, source: p.save.id, follow: false, shape: 'circle', x: p.x, z: p.z, r: 1.3, yaw: 0, time: 40, school: a.school, look: 'trap' });
 }
-function launch(sim: GameSim, p: Player, e: Enemy, a: Tuned, kind: BoltKind, k = 1) {
+export function launch(sim: GameSim, p: Player, e: Enemy, a: Tuned, kind: BoltKind, k = 1) {
   const time = Math.max(0.08, dist2(p.x, p.z, e.x, e.z) / a.speed); sim.bolts.push({ kind, owner: p.save.id, target: e.id, at: sim.time + time, ability: a.id, k });
   sim.emit({ e: 'projectile', kind, source: p.save.id, target: e.id, from: [p.x, p.y + 1.4, p.z], to: [e.x, e.y + 1, e.z], time, school: a.school });
 }
 /** The target and others near it. When there are too few enemies, the rest hit the target for half. */
-function spread(sim: GameSim, e: Enemy, n: number): { e: Enemy; k: number }[] {
+export function spread(sim: GameSim, e: Enemy, n: number): { e: Enemy; k: number }[] {
   const more = [...enemiesWithin(sim, e.x, e.y, e.z, 12)].filter((o) => o !== e && o.type !== 'dummy' && o.state !== 'return').sort((a, b) => dist2(e.x, e.z, a.x, a.z) - dist2(e.x, e.z, b.x, b.z)).slice(0, n - 1), l = [{ e, k: 1 }, ...more.map((o) => ({ e: o, k: 1 }))];
   while (l.length < n) l.push({ e, k: 0.5 }); return l;
 }
@@ -123,6 +125,8 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
   if (a.target === 'enemy') { const problem = targetProblem(sim, p, e, a.range + 4); if (problem) return sim.notice(p, problem); }
   const cost = costOf(sim, p, a);
   if (p.save.mp < cost) return;
+  if (a.id !== p.last.id) p.last = { id: a.id, school: a.school, turned: p.last.school !== null && p.last.school !== a.school };
+  else p.last.turned = false;
   if (a.deep) { castDeep(sim, p, a, e, cost); return; }
   pay(sim, p, a, cost); p.casts++;
   const lucky = a.cooldown > 2 && devotion(p.save, 'hecate') >= 3 && sim.rng() < 0.2;
@@ -187,6 +191,7 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
       break;
     }
     case 'whirlwind': area(form?.f === 'distant' ? e! : p, hasTalent(p, 'cyclone') ? 2 : 0, form?.f !== 'distant', socketed(p, 'maelstrom') ? 8 : 0); break;
+    default: castCraft(sim, p, a, e, { gain, around });
   }
 }
 /** Talent: Cleave renews Rend. */
@@ -203,6 +208,7 @@ export function landBolt(sim: GameSim, b: Bolt) {
   if (form?.f === 'wall') return raiseWall(sim, p, e, a);
   if (a.id === 'fireball' && smoulder(sim, p, e, force(p, a) * luck(sim) * b.k)) return;
   const near = a.radius ? [...enemiesWithin(sim, e.x, e.y, e.z, a.radius)].filter((o) => o !== e) : [], at = { x: e.x, y: e.y, z: e.z }, r = strike(sim, p, e, a, b.k);
+  if (a.id === 'soul_lance' && hasTalent(p, 'cold_lance')) sim.ai.slow(e, 0.35, 3); if (a.id === 'shadow_strike' && hasTalent(p, 'long_knives')) for (const o of [...enemiesWithin(sim, at.x, at.y, at.z, 3.8)]) if (o !== e) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id);
   if (a.radius) { sim.emit({ e: 'impact', x: at.x, z: at.z, r: a.radius, school: a.school }); for (const o of near) { damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } }
   if (a.id === 'cleave') rewound(sim, p, [e, ...near]); if (a.id === 'swift_shot') lodge(sim, p, e, r.dealt);
   if (a.id === 'holy_strike' && hasTalent(p, 'zealot')) for (const o of [...enemiesWithin(sim, at.x, at.y, at.z, 3.6)]) if (o !== e) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id);
@@ -246,7 +252,7 @@ export function stepGrounds(sim: GameSim) {
       const drop = () => { p.traps = p.traps.filter((o) => o !== trap); sim.emit({ e: 'zoneEnd', id: trap.zone }); }; if (t > trap.until) { drop(); continue; }
       if (t < trap.armedAt || ![...enemiesWithin(sim, trap.x, trap.y, trap.z, 1.5)].some((e) => e.type !== 'dummy')) continue; drop();
       const a = tune(p.save, trap.id); sim.emit({ e: 'impact', x: trap.x, z: trap.z, r: trap.r, school: a.school });
-      for (const e of [...enemiesWithin(sim, trap.x, trap.y, trap.z, trap.r)]) { strike(sim, p, e, a); if (trap.id === 'bramble_snare') root(sim, p, e, a.duration); }
+      for (const e of [...enemiesWithin(sim, trap.x, trap.y, trap.z, trap.r)]) { strike(sim, p, e, a); if (trap.id === 'bramble_snare') root(sim, p, e, a.duration); if (trap.id === 'thornbind') root(sim, p, e, a.power); }
     }
   }
   const due = sim.blasts.filter((b) => b.at <= t); if (!due.length) return; sim.blasts = sim.blasts.filter((b) => b.at > t);

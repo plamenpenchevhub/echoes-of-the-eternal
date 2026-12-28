@@ -1,7 +1,7 @@
 import { clamp, smoothstep, TAU } from '@echoes/shared';
 import type { Pose, Rig } from './Rig';
 
-export type ActionKind = 'melee' | 'bash' | 'cast' | 'raise' | 'bow' | 'heavy' | 'slam' | 'hurt';
+export type ActionKind = 'melee' | 'bash' | 'cast' | 'raise' | 'bow' | 'heavy' | 'slam' | 'hurt' | 'twin' | 'low' | 'fling' | 'draw' | 'heart' | 'burst' | 'sweep' | 'plant' | 'lift';
 export interface AnimState {
   /** Horizontal speed in m/s and heading relative to where the body faces. */
   speed: number; heading: number; airborne: boolean; vy: number;
@@ -66,6 +66,18 @@ export function animateHumanoid(rig: Rig, a: AnimState, dt: number, scale = 1) {
     else if (act.kind === 'cast') { p.armR = [-1.1 * k - 0.45 * h, 0, -0.35 * k + 0.35 * h]; p.foreR = [-1.2 * k + 1.1 * h, 0, 0]; p.spine = [-0.1 * k + 0.2 * h, -0.3 * k + 0.45 * h, 0]; p.armL = [-0.9 * k, 0, 0.5]; p.foreL = [-0.5, 0, 0]; }
     else if (act.kind === 'raise') { p.armR = [-2.7 * k, 0, -0.45]; p.armL = [-2.7 * k, 0, 0.45]; p.foreR = p.foreL = [-0.25, 0, 0]; p.spine = [-0.2 * k + 0.25 * h, 0, 0]; p.head = [-0.3 * k, 0, 0]; }
     else if (act.kind === 'bow') { p.spine = [0, 1.15 * k, 0]; p.head = [0, -1.05 * k, 0]; p.armR = [-0.35, 0, -1.4 * k]; p.foreR = [0, 0, 0]; p.armL = [-1.5 * k, 0, -0.35]; p.foreL = [-1.5 * k + 0.9 * h, 0, 0]; }
+    // Two knives, one after the other
+    else if (act.kind === 'twin') { const g = smoothstep(act.wind + act.hit * 0.3, act.wind + act.hit * 0.75, act.t); p.armR = [-1.6 * k + 1.1 * h, 0, -0.9 * k + 1.5 * h]; p.foreR = [-1.3 * k + 1.1 * h, 0, 0]; p.armL = [-1.7 + 1.2 * g, 0, 0.95 - 1.5 * g]; p.foreL = [-1.3 + 1.1 * g, 0, 0]; p.spine = [0.3, -0.5 * k + 1.1 * h - 1.2 * g, 0]; p.legL = [-0.5, 0, 0.1]; p.shinL = [0.6, 0, 0]; y -= 0.1 * h; z = 0.14 * h; }
+    else if (act.kind === 'low') { p.armR = [-0.9 * k + 0.2 * h, 0, -1.2 * k + 1.7 * h]; p.foreR = [-0.6 * k + 0.5 * h, 0, 0]; p.armL = [-0.5, 0, 0.6]; p.spine = [0.55, -0.7 * k + 1.4 * h, 0]; p.head = [-0.4, 0, 0]; p.legL = [-0.85, 0, 0.12]; p.shinL = [1.1, 0, 0]; p.legR = [0.35, 0, -0.1]; p.shinR = [0.6, 0, 0]; y -= 0.24; }
+    else if (act.kind === 'fling') { p.armR = [-2.3 * k + 1.1 * h, 0, -0.5 * k + 0.9 * h]; p.foreR = [-1.5 * k + 1.45 * h, 0, 0]; p.armL = [-1.1 * h, 0, 0.4]; p.spine = [0.15 * h, -0.8 * k + 1.3 * h, 0]; }
+    // Hands that take hold of something far away and pull
+    else if (act.kind === 'draw') { p.armR = [-1.5 * k + 0.5 * h, 0, -0.1 - 0.2 * h]; p.armL = [-1.5 * k + 0.5 * h, 0, 0.1 + 0.2 * h]; p.foreR = p.foreL = [-1.5 * h, 0, 0]; p.spine = [0.2 * k - 0.4 * h, 0, 0]; }
+    else if (act.kind === 'heart') { p.armR = [-0.9 * k - 0.1 * h, 0, 0.3 * k - 0.9 * h]; p.armL = [-0.9 * k - 0.1 * h, 0, -0.3 * k + 0.9 * h]; p.foreR = p.foreL = [-1.9 * k + 1.5 * h, 0, 0]; p.head = [0.35 * k - 0.6 * h, 0, 0]; p.spine = [0.25 * k - 0.4 * h, 0, 0]; }
+    else if (act.kind === 'burst') { p.armR = [-0.7 * k, 0, 0.35 * k - 1.9 * h]; p.armL = [-0.7 * k, 0, -0.35 * k + 1.9 * h]; p.foreR = p.foreL = [-1.6 * k + 1.5 * h, 0, 0]; p.spine = [0.5 * k - 0.8 * h, 0, 0]; p.head = [0.3 * k - 0.7 * h, 0, 0]; y -= 0.16 * k - 0.2 * h; }
+    // Both hands on a long shaft
+    else if (act.kind === 'sweep') { p.armR = [-1.1, 0, -1.1 * k + 1.7 * h]; p.armL = [-1.1, 0, -0.5 * k + 1.3 * h]; p.foreR = [-0.3, 0, 0]; p.foreL = [-0.7, 0, 0]; p.spine = [0.18, -1 * k + 2 * h, 0]; p.legL = [-0.35, 0, 0.2]; p.legR = [0.3, 0, -0.2]; p.shinR = [0.35, 0, 0]; y -= 0.08; }
+    else if (act.kind === 'plant') { p.armR = [-2.4 * k + 1.7 * h, 0, -0.2]; p.foreR = [-0.9 * k + 0.4 * h, 0, 0]; p.armL = [-0.3 - 1.1 * h, 0, 0.5]; p.foreL = [-0.4, 0, 0]; p.spine = [-0.2 * k + 0.55 * h, 0, 0]; p.legL = [-0.95 * h, 0, 0.08]; p.shinL = [1.2 * h, 0, 0]; p.legR = [0.2 * h, 0, 0]; p.shinR = [1.1 * h, 0, 0]; y -= 0.3 * h; }
+    else if (act.kind === 'lift') { p.armR = [-0.3 * k - 1.6 * h, 0, -0.5 - 0.4 * h]; p.armL = [-0.3 * k - 1.6 * h, 0, 0.5 + 0.4 * h]; p.foreR = p.foreL = [-0.9 * k + 0.5 * h, 0, 0]; p.spine = [0.35 * k - 0.5 * h, 0, 0]; p.head = [0.3 * k - 0.6 * h, 0, 0]; }
     else if (act.kind === 'hurt') { const u = 1 - h; p.spine = [-0.25 * u, 0.3 * u, 0]; p.head = [-0.3 * u, 0, 0]; }
   }
   if (a.spin > 0) { p.weapon = [0, 0, 0]; p.armR = [-1.45, 0, -0.75]; p.armL = [-1.2, 0, 0.9]; p.foreR = p.foreL = [-0.1, 0, 0]; p.spine = [0.18, 0, 0]; p.cape = [1, 0, 0]; rate = 24; }

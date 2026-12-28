@@ -1,15 +1,19 @@
 import { ABILITIES, type School } from '../data/abilities';
+import { CLASS_TRAITS } from '../data/progression';
+import { resourceOf } from '../data/resources';
 import { BLOOD, CURE_COST, CURSE_LEVEL, CURSES, curseDepth, MOON, type CurseId } from '../data/curses';
 import { ECHOES, PASSIVE_SLOT_LEVELS, POWER_SLOT_LEVELS, type EchoSource } from '../data/echoes';
 import { FATES } from '../data/fates';
 import { FAVOUR_MAX, favourRank, GODS, OATH_STONES, RING, type GodId } from '../data/gods';
 import { GROWTH_CAP, growthNeed, growthRank, type Discipline } from '../data/growth';
 import { carveCost, RUNES, type RuneId } from '../data/runes';
+import { POWERS, type RacialId } from '../data/powers';
 import { dist2, isNight } from '../math';
 import { insideCrypt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } from './combat';
 import { refreshStats } from './inventory';
-import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf } from './pathSave';
+import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf, tune } from './pathSave';
+import { stepCraft, strikeBack } from './craft';
 import { deepBoons, newDeep } from './deep';
 import { farCrit, findBoons, findDodge, findFelled, findHit, findHurt } from './finds';
 import { blessed, delveDodge, delveRune } from './delve';
@@ -32,7 +36,7 @@ export const socketed = (p: Player, rune: string) => p.save.path.sockets[RUNES[r
 export const dark = (sim: GameSim, p: Player) => isNight(sim.time) || insideCrypt(p.x, p.y, p.z);
 /** Nothing can hurt or see the player. */
 export const immune = (sim: GameSim, p: Player) => on(sim, p, 'mist') || on(sim, p, 'veil');
-export const speedOf = (sim: GameSim, p: Player) => p.stats.speed * (sim.time < p.graceUntil ? GRACE_SPEED : 1) * (on(sim, p, 'beast') ? 1.3 : 1) * (on(sim, p, 'mist') ? 1.4 : 1) * (on(sim, p, 'shell') && p.absorb > 0 && socketed(p, 'featherward') ? 1.3 : 1) * (1 + blessed(p, 'swiftness') * 0.12);
+export const speedOf = (sim: GameSim, p: Player) => p.stats.speed * (sim.time < p.graceUntil ? GRACE_SPEED : 1) * (on(sim, p, 'beast') ? 1.3 : 1) * (on(sim, p, 'mist') ? 1.4 : 1) * (on(sim, p, 'shell') && p.absorb > 0 && socketed(p, 'featherward') ? 1.3 : 1) * (1 + blessed(p, 'swiftness') * 0.12) * (on(sim, p, 'grace') ? 1.3 : 1) * (on(sim, p, 'surge') ? 1.15 : 1) * (on(sim, p, 'instinct') ? 1.2 : 1);
 export const shield = (sim: GameSim, p: Player, amount: number, seconds: number) => { p.absorb = Math.min(p.stats.maxHp * 0.8, (sim.time < p.absorbUntil ? p.absorb : 0) + amount); p.absorbUntil = Math.max(p.absorbUntil, sim.time + seconds); p.dirty = true; };
 const hindered = (sim: GameSim, e: Enemy) => e.state === 'stunned' || sim.time < e.slowUntil || sim.time < e.rootUntil;
 
@@ -59,7 +63,7 @@ export function giveRune(sim: GameSim, p: Player, id: RuneId): boolean {
 
 /* ---------- Dealing damage ---------- */
 export function critChance(sim: GameSim, p: Player, e: Enemy, school: School) {
-  return farCrit(p, e) ?? p.stats.crit + (devotion(p.save, 'morrigan') && e.hp < e.maxHp * 0.5 ? 0.15 : 0) + (school === 'storm' && mastered(p.save, 'storm') ? 0.12 : 0);
+  return farCrit(p, e) ?? p.stats.crit + (devotion(p.save, 'morrigan') && e.hp < e.maxHp * 0.5 ? 0.15 : 0) + (school === 'storm' && mastered(p.save, 'storm') ? 0.12 : 0) + (on(sim, p, 'instinct') ? 0.15 : 0);
 }
 /** Extra damage from the path, as one sum, so that no mix multiplies out of hand. */
 export function bonus(sim: GameSim, p: Player, e: Enemy, school: School, tag: HitTag): number {
@@ -76,10 +80,21 @@ export function bonus(sim: GameSim, p: Player, e: Enemy, school: School, tag: Hi
   if (t < e.hexUntil && e.hexBy === s.id) b += 0.25;
   if (on(sim, p, 'warcry')) b += 0.25; if (t < p.graceUntil && socketed(p, 'updraft')) b += 0.25;
   if (tag === 'basic') b += passive(s, 'dead_aim') / 100 + (moon && on(sim, p, 'beast') ? MOON.form[moon - 1] : 0);
+  b += craftBonus(sim, p, e, tag);
   if (!direct) return b;
+  if (s.cls === 'ranger' && e.hp >= e.maxHp) b += CLASS_TRAITS.firstArrow; if (s.cls === 'arcanist' && tag === 'ability' && p.last.turned) b += CLASS_TRAITS.resonance;
   if (devotion(s, 'skadi') >= 3 && e.hp >= e.maxHp) b += 0.7;
   if (e.type !== 'dummy' && fate(s, 'greymaw', 'power') && !p.until.opened) { p.until.opened = Infinity; b += 1; }
-  for (const [key, k] of [['snake', 0.8], ['counter', 0.4], ['skin', 1.5]] as const) if (on(sim, p, key)) { delete p.until[key]; b += k; }
+  for (const [key, k] of [['snake', 0.8], ['counter', 0.4], ['skin', 1.5], ['gap', 1], ['step', CLASS_TRAITS.unseenEdge]] as const) if (on(sim, p, key)) { delete p.until[key]; b += k; }
+  return b;
+}
+/** What class traits, talents and gifts of birth add. */
+function craftBonus(sim: GameSim, p: Player, e: Enemy, tag: HitTag): number {
+  const s = p.save, has = (id: string) => Object.values(s.talents).includes(id as never); let b = 0;
+  if (s.cls === 'reaver') b += CLASS_TRAITS.openAccount * (1 - s.hp / p.stats.maxHp);
+  if (on(sim, p, 'resolve')) b += 0.15; if (on(sim, p, 'sight') && dist2(p.x, p.z, e.x, e.z) <= 20) b += 0.15; if (tag === 'basic' && on(sim, p, 'feral')) b += 0.4;
+  if (on(sim, p, 'pact')) b += tune(s, 'blood_pact').power; if (on(sim, p, 'wrath')) b += ABILITIES.wrath_of_the_ancients.power;
+  if (has('executioner') && e.hp < e.maxHp * 0.35) b += 0.25; if (has('bound_fate') && sim.time < e.rootUntil) b += 0.25; if (has('full_cup') && s.mp >= 60) b += 0.15;
   return b;
 }
 const crowd = (sim: GameSim, p: Player) => { let n = 0; for (const e of sim.enemies.values()) if (e.state !== 'dead' && e.type !== 'dummy' && dist2(e.x, e.z, p.x, p.z) < 8 && Math.abs(e.y - p.y) < 5) n++; return n; };
@@ -87,9 +102,9 @@ const crowd = (sim: GameSim, p: Player) => { let n = 0; for (const e of sim.enem
 /** Everything a hit sets off once its damage is known. */
 export function afterHit(sim: GameSim, p: Player, e: Enemy, amount: number, crit: boolean, school: School, tag: HitTag) {
   const s = p.save, t = sim.time, direct = tag === 'ability' || tag === 'basic'; if (e.type !== 'dummy') practise(sim, p, school, amount); findHit(sim, p, e, tag);
-  const drink = (cursed(s, 'blood') ? BLOOD.leech[cursed(s, 'blood') - 1] : 0) + (school === 'holy' && mastered(s, 'holy') ? 0.05 : 0) + (school === 'shadow' && mastered(s, 'shadow') ? 0.08 : 0) + (on(sim, p, 'warcry') ? 0.15 : 0) + (devotion(s, 'morrigan') >= 3 && s.hp < p.stats.maxHp * 0.4 ? 0.06 : 0);
+  const drink = (cursed(s, 'blood') ? BLOOD.leech[cursed(s, 'blood') - 1] : 0) + (school === 'holy' && mastered(s, 'holy') ? 0.05 : 0) + (school === 'shadow' && mastered(s, 'shadow') ? 0.08 : 0) + (on(sim, p, 'warcry') ? 0.15 : 0) + (devotion(s, 'morrigan') >= 3 && s.hp < p.stats.maxHp * 0.4 ? 0.06 : 0) + (school === 'blood' && s.cls === 'bloodweaver' ? CLASS_TRAITS.openVein : 0) + (on(sim, p, 'surge') ? 0.12 : 0);
   if (drink) sim.mend(p, amount * drink);
-  if (school === 'arcane' && mastered(s, 'arcane')) s.mp = Math.min(p.stats.maxMp, s.mp + amount * 0.04);
+  if (school === 'arcane' && mastered(s, 'arcane')) s.mp = Math.min(p.stats.maxMp, s.mp + amount * 0.04 * resourceOf(s.cls).unit);
   if (devotion(s, 'ares') && direct) stack(sim, p, 'fever', 10, 5);
   if (e.hp <= 0 || e.type === 'dummy') return;
   if (school === 'frost' && mastered(s, 'frost')) sim.ai.slow(e, 0.25, 3);
@@ -109,11 +124,14 @@ export function afterHit(sim: GameSim, p: Player, e: Enemy, amount: number, crit
 export function guard(sim: GameSim, p: Player, src: Enemy): number {
   const s = p.save; let k = 1 - passive(s, 'rattling_guard') / 100;
   if (mastered(s, 'endurance')) k *= 0.92; if (fate(s, 'guardian', 'mercy')) k *= 0.9; if (devotion(s, 'ares') >= 3 && crowd(sim, p) >= 2) k *= 0.85; if (on(sim, p, 'beast')) k *= 0.8; if (sim.time < src.weakUntil) k *= 0.88;
+  for (const [key, less] of [['will', 0.8], ['grace', 0.8], ['feral', 0.9], ['mantle', 0.75], ['bark', 0.8], ['wrath', 0.75]] as const) if (on(sim, p, key)) k *= less; if (Object.values(s.talents).includes('old_bark')) k *= 0.88;
   return k;
 }
 /** Answers a hit that landed: practice, thorns and last-moment shields. */
 export function afterHurt(sim: GameSim, p: Player, src: Enemy, amount: number, raw: number) {
   practise(sim, p, 'endurance', amount); findHurt(sim, p, amount);
+  p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * (resourceOf(p.save.cls).hurt ?? 0));
+  if (p.save.cls === 'warden') strikeBack(sim, p, src, raw * CLASS_TRAITS.thornhide, 'nature'); if (on(sim, p, 'cinders') && src.state !== 'dead') sim.afflict(p, src, 'cinders', 'fire', powerHit(p, 0.7), 3);
   if (devotion(p.save, 'cernunnos') >= 3) damageEnemy(sim, p, src, raw * 0.5, false, 'nature', 'proc');
   const oath = passive(p.save, 'old_oath'); if (oath && !p.dead && p.save.hp < p.stats.maxHp * 0.35 && once(sim, p, 'oldOath', 45)) { shield(sim, p, (p.stats.maxHp * oath) / 100, 10); sim.notice(p, 'The old oath closes around you.', true); }
 }
@@ -129,7 +147,7 @@ export function slipped(sim: GameSim, p: Player) {
 }
 export const dodgeCooldown = (sim: GameSim, p: Player) => (1 - rankOf(p.save, 'evasion') * 0.03) * (sim.time < p.graceUntil && socketed(p, 'slipstream') ? 0.34 : 1);
 export function dodgeStarted(sim: GameSim, p: Player) {
-  delveDodge(sim, p); findDodge(sim, p);
+  delveDodge(sim, p); findDodge(sim, p); if (p.save.cls === 'nightblade') begin(sim, p, 'step', 3);
   if (devotion(p.save, 'perun') < 3 || !once(sim, p, 'stormstep', 2)) return;
   sim.emit({ e: 'arc', from: [p.x, p.y + 11, p.z], to: [p.x, p.y + 0.2, p.z], school: 'storm' }); burst(sim, p, p, 4, powerHit(p, 0.9), 'storm');
 }
@@ -151,6 +169,7 @@ export function felled(sim: GameSim, p: Player, e: Enemy, crit: boolean) {
   if (named) for (const g of path.oaths) earnFavour(sim, p, g, boss ? 40 : 20);
   if (sim.rng() < (boss ? (p.run ? 0 : 1) : e.champion || e.prime ? 0.4 : 0.03) && !delveRune(p)) findRune(sim, p);
   p.dirty = true; findFelled(sim, p, e); if (p.dead) return;
+  s.mp = Math.min(p.stats.maxMp, s.mp + p.stats.maxMp * (resourceOf(s.cls).kill ?? 0)); if (s.cls === 'soulbinder') sim.mend(p, p.stats.maxHp * CLASS_TRAITS.gatherer);
   if (passive(s, 'hollow_crown')) stack(sim, p, 'crown', 5, 20);
   if (fate(s, 'king', 'mercy')) sim.mend(p, p.stats.maxHp * 0.03);
   if (sim.time < p.howlUntil && socketed(p, 'battle_trance')) p.howlUntil += 3;
@@ -166,6 +185,7 @@ export function stepPath(sim: GameSim, p: Player, dt: number) {
   if (t < p.divineUntil && socketed(p, 'open_hand')) sim.mend(p, max * 0.04 * dt);
   if (p.until.lastLight && t >= p.divineUntil) { delete p.until.lastLight; sim.emit({ e: 'impact', x: p.x, z: p.z, r: 7, school: 'holy' }); burst(sim, p, p, 7, powerHit(p, 1.4), 'holy'); }
   if (p.until.volatile && (p.absorb <= 0 || t >= p.absorbUntil)) { delete p.until.volatile; sim.emit({ e: 'impact', x: p.x, z: p.z, r: 7, school: 'arcane' }); burst(sim, p, p, 7, powerHit(p, 1.5), 'arcane'); }
+  stepCraft(sim, p);
   const nearby = (r: number) => [...enemiesWithin(sim, p.x, p.y, p.z, r)].filter((e) => e.type !== 'dummy' && e.state !== 'return').sort((a, b) => dist2(p.x, p.z, a.x, a.z) - dist2(p.x, p.z, b.x, b.z));
   if (on(sim, p, 'torches') && once(sim, p, 'torch', 0.7)) { const e = nearby(16)[0]; if (e) launchRaw(sim, p, e, 'torch', 20, powerHit(p, 0.45) * miracleK(p, 'hecate'), 'fire'); }
   if (on(sim, p, 'dirge') && once(sim, p, 'voice', 0.5)) { const l = nearby(20), e = l[Math.floor(sim.rng() * Math.min(4, l.length))]; if (e) launchRaw(sim, p, e, 'skull', 14, powerHit(p, 0.6) * (p.stacks.dirgeK?.n ?? 1), 'shadow'); }
@@ -174,6 +194,8 @@ export function stepPath(sim: GameSim, p: Player, dt: number) {
 /** Miracles grow once the god's last gift is open. */
 export const miracleK = (p: Player, god: GodId) => (devotion(p.save, god) >= 3 ? 1.3 : 1);
 
+const BORN: [string, RacialId][] = [['will', 'indomitable_will'], ['resolve', 'mortal_resolve'], ['sight', 'ancient_sight'], ['grace', 'elven_grace'], ['surge', 'blood_surge'], ['instinct', 'primal_instinct'], ['feral', 'feral_transformation'], ['mantle', 'celestial_resistance'], ['cinders', 'abyssal_resistance']];
+const BIRTH_COLOR: Partial<Record<School, string>> = { holy: '#ffe08a', arcane: '#c08bff', nature: '#8fd06a', blood: '#ff4a5a', fire: '#ff8a3a' };
 /** Buffs shown beside the ability effects. */
 export function boons(sim: GameSim, p: Player): Boon[] {
   const s = p.save, l: Boon[] = [], timed = (key: string, name: string, text: string, color: string) => { if (on(sim, p, key)) l.push({ id: key, name, text, color }); }, n = (key: string) => stacks(sim, p, key);
@@ -181,8 +203,10 @@ export function boons(sim: GameSim, p: Player): Boon[] {
   if (n('crown')) l.push({ id: 'crown', name: 'Hollow Crown', text: `${n('crown') * passive(s, 'hollow_crown')}% more damage.`, color: '#c08bff', n: n('crown') });
   timed('snake', 'Snake in the Grass', 'Your next hit deals 80% more damage.', GODS.veles.color); timed('counter', 'Counterstep', 'Your next hit deals 40% more damage.', '#cfe0ff'); timed('skin', 'Shed Skin', 'Your next hit deals 150% more damage.', GODS.veles.color);
   timed('warcry', 'War Cry', '25% more damage, and you heal for 15% of it.', GODS.ares.color); timed('torches', 'Three Torches', 'Torches strike the nearest enemies.', GODS.hecate.color); timed('veil', 'Unseen', 'Nothing can hurt you.', GODS.veles.color); timed('mist', 'Red Mist', 'Nothing can hurt you.', CURSES.blood.color); timed('beast', 'Beast Form', 'You are the wolf. Press G to turn back.', CURSES.moon.color); timed('wood', 'Living Wood', 'You heal, and thorns surround you.', GODS.cernunnos.color); timed('gate', 'The Open Gate', 'You take half of what it drains.', GODS.hel.color);
+  timed('gap', 'Out of the Gap', 'Your next hit deals double damage.', '#9a7bff'); timed('step', 'Unseen Edge', 'Your next hit deals 40% more damage.', '#9a7bff'); timed('bark', 'Barkskin', 'You take 20% less damage.', '#8fd06a');
+  for (const [key, id] of BORN) if (on(sim, p, key)) l.push({ id, name: POWERS[id].name, text: POWERS[id].text, color: BIRTH_COLOR[POWERS[id].school] ?? '#e8dcc0' });
   l.push(...deepBoons(sim, p), ...findBoons(sim, p));
-  if (devotion(s, 'hecate') && p.casts % 3 === 2) l.push({ id: 'road', name: 'Third Road', text: 'Your next ability costs no mana.', color: GODS.hecate.color });
+  if (devotion(s, 'hecate') && p.casts % 3 === 2) l.push({ id: 'road', name: 'Third Road', text: 'Your next ability costs nothing.', color: GODS.hecate.color });
   if (s.path.curse?.id === 'blood') { const day = !dark(sim, p), i = cursed(s, 'blood') - 1; l.push({ id: day ? 'day' : 'dark', name: day ? 'Daylight' : 'Darkness', text: day ? `You deal ${Math.round(BLOOD.day[i] * 100)}% less damage, and your wounds do not close by themselves.` : `You deal ${Math.round(BLOOD.dark[i] * 100)}% more damage.`, color: day ? '#ffcf5a' : CURSES.blood.color }); }
   return l;
 }

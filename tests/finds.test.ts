@@ -95,13 +95,13 @@ const CHECKS: Record<FindId, () => void> = {
 };
 for (const id of FIND_IDS) test(`rare find: ${ITEMS[id].name}`, () => CHECKS[id]());
 
-test('three finds for each class and eight for anyone, each with a home, a hint and a place in the book', () => {
-  assert.equal(FIND_IDS.length, 20); assert.equal(new Set(FIND_IDS.map((id) => ITEMS[id].name)).size, 20); for (const c of CLASS_IDS) assert.equal(FIND_IDS.filter((id) => FINDS[id].cls === c).length, 3); assert.equal(FIND_IDS.filter((id) => !FINDS[id].cls).length, 8);
+test('three finds for each elder class and eight for anyone, each with a home, a hint and a place in the book', () => {
+  assert.equal(FIND_IDS.length, 20); assert.equal(new Set(FIND_IDS.map((id) => ITEMS[id].name)).size, 20); const elder = ['templar', 'arcanist', 'ranger', 'reaver']; for (const c of CLASS_IDS) assert.equal(FIND_IDS.filter((id) => FINDS[id].cls === c).length, elder.includes(c) ? 3 : 0); assert.equal(FIND_IDS.filter((id) => !FINDS[id].cls).length, 8);
   for (const id of FIND_IDS) {
     const d = FINDS[id], t = findText(id, 1); assert.equal(d.at.length, FIND_RANKS); assert.ok(d.hint && ITEMS[id].slot && ITEMS[id].rarity === 'find'); assert.ok(!/\{n\}/.test(t.power + (t.price ?? ''))); assert.match(d.power + (d.price ?? ''), /\{n\}/); assert.notEqual(findText(id, 4).power + findText(id, 4).price, t.power + t.price);
     if (d.clue) { const { from } = d.clue; if ('npc' in from) assert.ok(NPC_BY_ID[from.npc] && d.clue.says); else assert.ok(MEMORIES.some((m) => m.id === from.memory)); } if (d.home.of === 'hidden') assert.ok(d.clue);
   }
-  for (const c of CLASS_IDS) assert.ok(findsFor(c).filter((id) => FINDS[id].home.of === 'prime' || (FINDS[id].home.of === 'foe' && ['captain', 'mason', 'teeth', 'bellkeeper'].includes((FINDS[id].home as { who: string }).who))).length >= 5, 'the Deep should be the main place to hunt');
+  for (const c of CLASS_IDS) assert.ok(findsFor(c).filter((id) => FINDS[id].home.of === 'prime' || (FINDS[id].home.of === 'foe' && ['captain', 'mason', 'teeth', 'bellkeeper'].includes((FINDS[id].home as { who: string }).who))).length >= (elder.includes(c) ? 5 : 3), 'the Deep should be the main place to hunt');
 });
 
 test('bad luck runs out, and a find is never lost, sold or in the way', () => {

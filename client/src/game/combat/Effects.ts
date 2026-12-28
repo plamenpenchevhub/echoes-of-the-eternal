@@ -56,7 +56,7 @@ export class Effects {
 
   decal(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, color: string, life: number, mode: 0 | 1, inner = 0): Timed & { mesh: THREE.Mesh } {
     const u = { color: { value: new THREE.Color(color) }, fill: { value: 0 }, alpha: { value: 0 }, mode: { value: mode }, uTime: { value: 0 }, cone: { value: shape === 'circle' ? 0 : 1 } };
-    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y, inner), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
+    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y, inner), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode && color !== SCHOOL_COLOR.blood ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
     return Object.assign(this.add(life, (k) => { u.fill.value = k; u.uTime.value = this.time; u.alpha.value = Math.min(1, k * 8) * (mode ? Math.min(1, (1 - k) * 6) : 1) * 0.9; }, () => this.drop(m)), { mesh: m });
   }
   telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0), d = this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0, e.inner), end = d.end; d.end = () => { end(); this.telegraphs.delete(e.id); }; this.telegraphs.set(e.id, d); }
@@ -64,13 +64,13 @@ export class Effects {
 
   projectile(e: Ev<'projectile'>) {
     const from = new THREE.Vector3(...e.from), to = new THREE.Vector3(...e.to), at = new THREE.Vector3(), prev = from.clone();
-    let m: THREE.Mesh; const arrow = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'swift_shot' || e.kind === 'venom_arrow' || e.kind === 'bone', thrown = THROWN[e.kind], usual = e.kind === 'venom_arrow' ? 'nature' : e.kind === 'fireball' ? 'fire' : e.kind === 'arcane_bolt' || e.kind === 'wand' ? 'arcane' : 'physical', color = e.school && e.school !== usual ? SCHOOL_COLOR[e.school] : e.kind === 'fireball' ? '#ff8a35' : e.kind === 'arrow' ? '#cfe8a0' : e.kind === 'wand' ? '#9f8bff' : e.kind === 'venom_arrow' ? '#8ee06a' : arrow ? '#ffe2b8' : '#c98bff';
+    let m: THREE.Mesh; const arrow = e.kind === 'arrow' || e.kind === 'shot' || e.kind === 'swift_shot' || e.kind === 'venom_arrow' || e.kind === 'bone', thrown = THROWN[e.kind], usual = e.kind === 'venom_arrow' ? 'nature' : e.kind === 'fireball' ? 'fire' : e.kind === 'dagger' || e.kind === 'soul_lance' ? 'shadow' : e.kind === 'sanguine_bolt' ? 'blood' : e.kind === 'spear' ? 'nature' : e.kind === 'arcane_bolt' || e.kind === 'wand' ? 'arcane' : 'physical', color = e.school && e.school !== usual ? SCHOOL_COLOR[e.school] : e.kind === 'fireball' ? '#ff8a35' : e.kind === 'arrow' ? '#cfe8a0' : e.kind === 'wand' ? '#9f8bff' : e.kind === 'venom_arrow' || e.kind === 'spear' ? '#8ee06a' : e.kind === 'sanguine_bolt' ? '#ff3a4a' : e.kind === 'soul_lance' ? '#3dffc4' : e.kind === 'dagger' ? '#8f7ad8' : arrow ? '#ffe2b8' : '#c98bff';
     if (thrown) { m = thrown(); m.position.copy(from); this.group.add(m); } else if (arrow) { m = this.mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 4).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.school && e.school !== 'physical' ? SCHOOL_COLOR[e.school] : '#e8dcc0' })); m.lookAt(to.clone().sub(from).add(m.position)); }
     else m = this.mesh(new THREE.IcosahedronGeometry(e.kind === 'fireball' ? 0.3 : e.kind === 'wand' ? 0.13 : 0.19, 1), this.glow(new THREE.Color(color).multiplyScalar(1.6)), 4);
     const c = new THREE.Color(color);
     this.add(e.time, (k) => {
       if (e.target !== null) { const p = this.locate(e.target, 0.55); if (p) to.copy(p); }
-      at.lerpVectors(from, to, k); if (e.kind === 'fireball') at.y += Math.sin(k * Math.PI) * 0.7; m.position.copy(at); if (e.kind === 'skull') m.lookAt(to); else if (!arrow) { m.rotation.x += 0.3; m.rotation.y += 0.2; }
+      at.lerpVectors(from, to, k); if (e.kind === 'fireball') at.y += Math.sin(k * Math.PI) * 0.7; m.position.copy(at); if (e.kind === 'skull' || e.kind === 'dagger' || e.kind === 'spear') m.lookAt(to); else if (!arrow) { m.rotation.x += 0.3; m.rotation.y += 0.2; }
       const d = at.distanceTo(prev), n = Math.ceil(d * (e.kind === 'fireball' ? 7 : e.kind === 'venom_arrow' ? 4 : arrow ? 1.5 : 5) * this.particles.density);
       for (let i = 0; i < n; i++) { const u = i / n, j = e.kind === 'fireball' ? 0.3 : 0.1; this.particles.emit(prev.x + (at.x - prev.x) * u + (Math.random() - 0.5) * j, prev.y + (at.y - prev.y) * u + (Math.random() - 0.5) * j, prev.z + (at.z - prev.z) * u + (Math.random() - 0.5) * j, 0, e.kind === 'fireball' ? 0.8 : 0.1, 0, c.r, c.g, c.b, e.kind === 'fireball' ? 0.4 : 0.2, e.kind === 'fireball' ? 0.4 : 0.28); }
       prev.copy(at);
@@ -148,7 +148,7 @@ export class Effects {
   clear() { for (const a of this.active) a.end(); this.active = []; this.telegraphs.clear(); }
 }
 
-const SHIELDS = { divine: ['#ffce55', 1], arcane: ['#a06bff', 1], wind: ['#8ee06a', 0.6], rage: ['#ff3a3a', 0.28] } as const;
+const SHIELDS = { divine: ['#ffce55', 1], arcane: ['#a06bff', 1], wind: ['#8ee06a', 0.6], rage: ['#ff3a3a', 0.28], spirit: ['#4fe8c8', 0.8] } as const;
 /** Soft glowing bubble around a protected or enraged player. */
 export function shieldMesh() {
   const u = { color: { value: new THREE.Color() }, uTime: { value: 0 }, power: { value: 0 } };
