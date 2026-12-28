@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import raw from '../../assets/models.json?raw';
 import heroes from '../../assets/heroes.json?raw';
-import painting from '../../assets/heroes.webp';
+import painting from '../../assets/heroes-painted.webp';
 
 /**
  * The free models from KayKit and Quaternius, slimmed down by scripts/bake-models.mjs and scripts/bake-heroes.mjs.
@@ -34,6 +34,8 @@ export function model(name: string): Model {
   const lum = (c: THREE.Color) => c.r * 0.3 + c.g * 0.59 + c.b * 0.11, mesh = ([n, ni, p, o, x, u, s]: Stored): Mesh => {
     const w = hero ? 5 : 6, q = new Int16Array(data.buffer, p, n * 3), r = new Int8Array(data.buffer, o, n * w), out: Mesh = { count: n, pos: new Float32Array(n * 3), nor: new Int8Array(n * 3), bone: new Uint8Array(n), pal: new Uint8Array(n), shade: new Float32Array(n), idx: new Uint16Array(data.buffer, x, ni) };
     for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { out.pos[i * 3 + k] = f.min[k] + (q[i * 3 + k] + 32767) * f.step; out.nor[i * 3 + k] = r[i * w + k]; } if (hero) { out.pal[i] = r[i * w + 3]; out.shade[i] = (r[i * w + 4] & 255) / 127.5; } else { out.bone[i] = r[i * w + 3]; out.pal[i] = r[i * w + 4]; out.shade[i] = (r[i * w + 5] + 128) / 64; } }
+    // The light versions were stored without directions. Smooth-lit materials need them, or those corners turn into blinding white spots.
+    if (!out.nor.some((v) => v)) { const sum = new Float32Array(n * 3), [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()), at = out.idx; for (let i = 0; i < at.length; i += 3) { a.fromArray(out.pos, at[i] * 3); b.fromArray(out.pos, at[i + 1] * 3).sub(a); c.fromArray(out.pos, at[i + 2] * 3).sub(a); b.cross(c); for (let k = 0; k < 3; k++) { const j = at[i + k] * 3; sum[j] += b.x; sum[j + 1] += b.y; sum[j + 2] += b.z; } } for (let i = 0; i < n; i++) { a.fromArray(sum, i * 3); if (!a.lengthSq()) a.set(0, 1, 0); a.normalize().multiplyScalar(127).toArray(out.nor, i * 3); } }
     if (u !== undefined) out.uv = Float32Array.from(new Uint16Array(data.buffer, u, n * 2), (v) => v / 65535); if (s !== undefined) { out.skin = new Uint8Array(data.buffer, s, n * 8); for (let i = 0; i < n; i++) out.bone[i] = out.skin[i * 8]; }
     return out;
   };
@@ -41,6 +43,9 @@ export function model(name: string): Model {
   for (const s of swatches) if (s.region) { const same = swatches.filter((o) => o.region === s.region), mean = same.reduce((a, o) => a + lum(o.color), 0) / same.length; s.tone = Math.min(1.5, Math.max(0.6, lum(s.color) / (mean || 1))); }
   cache.set(name, (m = { min: f.min, size: f.size, swatches, full: mesh(f.full), lite: mesh(f.lite) })); return m;
 }
+
+/** Adds a model that is made in code, the first time somebody asks for it. */
+export function register(name: string, make: () => Model) { if (!cache.has(name)) cache.set(name, make()); }
 
 /** Works out the final colour of every swatch. */
 export function mix(m: Model, paint: Paint) {

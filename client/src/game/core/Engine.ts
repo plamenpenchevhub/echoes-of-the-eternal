@@ -20,6 +20,7 @@ import { speedCheck } from '../render/SpeedCheck';
 import { shared } from '../render/materials';
 import { Renderer } from '../render/Renderer';
 import type { Quality } from '../render/quality';
+import { loadSurfaces } from '../render/surfaces';
 import { Sky } from '../render/Sky';
 import { Ambience } from '../world/Ambience';
 import { buildStructures } from '../world/Buildings';
@@ -49,11 +50,11 @@ export class Engine {
     const s = useSettings.getState();
     const step = async (label: string, v: number) => { progress(label, v); await breathe(); if (this.disposed) throw new Error('cancelled'); };
     await step('Waking the old stones', 0.05); this.physics = await Physics.create();
-    await step('Lighting the sky', 0.2); this.renderer = new Renderer(this.canvas, s.auto ? 'low' : s.quality); const { scene, camera, quality } = this.renderer; this.sky = new Sky(scene); this.sky.setShadows(quality.shadows);
+    await step('Lighting the sky', 0.2); this.renderer = new Renderer(this.canvas, s.auto ? 'low' : s.quality); const { scene, camera, quality } = this.renderer; await loadSurfaces(); this.sky = new Sky(scene); this.sky.setShadows(quality.shadows);
     await step('Painting Eldoria', 0.3); const ground = paintGround(quality.ground); this.terrain = buildTerrain(ground); scene.add(this.terrain); bridge.minimap = paintMinimap(ground);
     await step('Raising Hollowmere', 0.5); this.buildings = buildStructures(); scene.add(this.buildings); this.water = buildWater(); scene.add(this.water.mesh);
     await step('Opening the crypt', 0.6); this.crypt = buildCrypt(); scene.add(this.crypt);
-    await step('Growing the Gloamwood', 0.72); this.veg = new Vegetation(); this.veg.setDensity(quality.grass); scene.add(this.veg.group);
+    await step('Growing the Gloamwood', 0.72); this.veg = new Vegetation(); this.veg.ground = ground; this.veg.setDensity(quality.grass); scene.add(this.veg.group);
     await step('Gathering the villagers', 0.86); this.props = new Props(); this.sacred = new Sacred(); this.wilds = new Wilds(); scene.add(this.delve.group, this.props.group, this.sacred.group, this.wilds.group, this.ring.mesh);
     this.fx = new Effects(scene); this.zones = new Zones(this.fx); this.fx.particles.density = quality.particles; this.ambience = new Ambience(scene); this.ambience.setLights(quality.lights);
     this.views = new EntityViews(scene, this.net.delay, this.net.playerId); this.fx.locate = (id, h) => this.views.locate(id, h); this.fx.alive = (id) => { const s = this.views.enemies.get(id)?.snap; return !!s && s.state !== 'dead'; };
@@ -123,7 +124,7 @@ export class Engine {
       if (ev.dodged) { this.net.send({ c: 'dodge' }); if (mine) mine.anim.dodge = 0.42; audio.dodge(); const p = this.player.pos; this.fx.particles.burst({ x: p.x, y: p.y + 0.2, z: p.z, n: 12, color: '#8a7a66', speed: 2, size: 0.4, life: 0.5, gravity: 0 }); }
       this.sendT += gdt; const p = this.player.pos, l = this.lastSent; this.moveDirty = Math.abs(p.x - l.x) + Math.abs(p.y - l.y) + Math.abs(p.z - l.z) > 0.004 || Math.abs(angleDiff(l.yaw, this.player.yaw)) > 0.02 || l.g !== this.player.grounded;
       if (this.sendT > 1 / 20 && this.moveDirty && !dead && !paused) { this.sendT = 0; this.lastSent = { x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, g: this.player.grounded }; this.net.send({ c: 'move', ...this.lastSent }); }
-      if (this.player.grounded && this.player.dodgeT <= 0) { this.stepDist += this.player.speed * gdt; if (this.stepDist > (this.player.speed > 6 ? 2.5 : 2.05)) { this.stepDist = 0; audio.footstep(this.surface()); if (this.player.speed > 6) this.fx.dust(this.player.pos.x, this.player.pos.y, this.player.pos.z, 3, 0.8); } }
+      if (this.player.grounded && this.player.dodgeT <= 0) { this.stepDist += this.player.speed * gdt; if (this.stepDist > (this.player.speed > 6 ? 2.5 : 2.3)) { this.stepDist = 0; audio.footstep(this.surface()); if (this.player.speed > 6) this.fx.dust(this.player.pos.x, this.player.pos.y, this.player.pos.z, 3, 0.8); } }
       if (this.queued) { if (this.views.now > this.queued.until) this.queued = null; else if (this.queued.power ? this.powerReady(this.queued.slot) : this.ready(this.queued.slot)) { const { power, slot } = this.queued; this.queued = null; if (power) this.power(slot); else this.ability(slot); } }
     }
     this.net.update(dt);

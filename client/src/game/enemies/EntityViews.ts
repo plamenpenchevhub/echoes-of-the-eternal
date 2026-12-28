@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ABILITIES, angleDiff, type AbilityId, type AllySnap, TAU, CHAMPIONS, ENEMIES, GUARD_ANGLE, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
 import { animateDummy, animateHumanoid, animateWolf, newAnim, play, type ActionKind, type AnimState } from '../characters/animate';
-import { buildHumanoid, ENEMY_LOOKS, humanoidGeometry, playerLook } from '../characters/humanoid';
+import { buildHumanoid, dressed, ENEMY_LOOKS, humanoidGeometry, playerLook } from '../characters/humanoid';
 import { Body, type Rig } from '../characters/Rig';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
@@ -86,7 +86,7 @@ export class EntityViews {
       v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : n.prime ? '#ffd9a0' : TINT[n.type] ?? '#ffffff');
       if (v.shield) v.shield.visible = !!n.guard; if (v.light) { v.light.visible = n.state !== 'dead'; v.light.position.y = 2.45 + Math.sin(this.clock * 3) * 0.08; v.light.rotation.y += dt * 2; }
       dressStuck(v, n.embers ?? 0, n.arrows ?? 0); if (v.stuck) v.stuck.visible = n.state !== 'dead';
-      if (isBeast(n.type)) animateWolf(v.rig, v.anim, dt); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
+      v.anim.heading = v.anim.speed > 0.5 ? angleDiff(v.yaw, Math.atan2(n.x - p.x, n.z - p.z)) : 0; if (isBeast(n.type)) animateWolf(v.rig, v.anim, dt, v.scale); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
     }
     for (const [id, v] of this.enemies) if (!seenE.has(id)) { v.rig.dispose(); this.enemies.delete(id); }
 
@@ -94,11 +94,11 @@ export class EntityViews {
     const prevP = new Map(a.snap.players.map((e) => [e.id, e])), latest = new Map(newest.players.map((e) => [e.id, e])), seenP = new Set<string>();
     for (const n0 of b.snap.players) {
       const n = latest.get(n0.id) ?? n0; seenP.add(n.id); const p = prevP.get(n.id) ?? n0, v = this.players.get(n.id) ?? this.makePlayer(n), key = lookKey(n);
-      if (key !== v.look) { v.look = key; v.rig.setGeometry(humanoidGeometry(playerLook(n.cls, n.appearance, n.equipment, n.race))); }
+      if (key !== v.look) { const look = playerLook(n.cls, n.appearance, n.equipment, n.race); v.look = key; v.rig.setGeometry(humanoidGeometry(look)); dressed(v.rig, look); }
       v.snap = n; const an = v.anim; if (n.dead) { if (an.dead < 0) an.dead = 0; } else an.dead = -1; an.casting = !!n.cast; an.spin = n.spinning && !n.dead ? an.spin + dt : 0;
       if (n.id === this.selfId) { v.x = self.pos.x; v.y = self.pos.y; v.z = self.pos.z; v.yaw = self.yaw; an.speed = self.speed; an.airborne = !self.grounded; an.vy = self.vy; an.heading = self.heading; }
-      else { const x = lerp(p.x, n0.x, k), y = lerp(p.y, n0.y, k), z = lerp(p.z, n0.z, k), sp = dt > 0 ? Math.hypot(x - v.x, z - v.z) / dt : 0; an.speed = lerp(an.speed, Math.min(sp, 14), Math.min(1, dt * 10)); an.airborne = !n0.g; an.vy = dt > 0 ? (y - v.y) / dt : 0; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n0.yaw) * k) * Math.min(1, dt * 16); }
-      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw - an.spin * 13; this.guise(v, n, dt); this.copyOf(v, n, dt); v.rig.distance = n.id === this.selfId ? 0 : Math.hypot(v.x - cam.x, v.z - cam.z); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
+      else { const x = lerp(p.x, n0.x, k), y = lerp(p.y, n0.y, k), z = lerp(p.z, n0.z, k), sp = dt > 0 ? Math.hypot(x - v.x, z - v.z) / dt : 0; an.speed = lerp(an.speed, Math.min(sp, 14), Math.min(1, dt * 10)); an.heading = an.speed > 0.5 ? angleDiff(v.yaw, Math.atan2(n0.x - p.x, n0.z - p.z)) : 0; an.airborne = !n0.g; an.vy = dt > 0 ? (y - v.y) / dt : 0; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n0.yaw) * k) * Math.min(1, dt * 16); }
+      v.rig.root.position.set(v.x, v.y, v.z); v.rig.root.rotation.y = v.yaw; this.guise(v, n, dt); this.copyOf(v, n, dt); v.rig.distance = n.id === this.selfId ? 0 : Math.hypot(v.x - cam.x, v.z - cam.z); v.rig.tick(dt); v.shield.update(dt, n.dead ? 'none' : n.shield);
     }
     for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); v.wolf?.dispose(); v.copy?.dispose(); if (v.copy) this.group.remove(v.copy.root); this.players.delete(id); }
   }
@@ -123,7 +123,7 @@ export class EntityViews {
   private copyOf(v: PlayerView, n: PlayerSnap, dt: number) {
     if (!n.copy) { if (v.copy?.root.visible) v.copy.root.visible = false; return; }
     if (!v.copy) { v.copy = buildHumanoid(playerLook(n.cls, n.appearance, n.equipment, n.race)); v.copy.root.scale.setScalar(RACES[n.race].size); v.copy.material.color.set('#8fb8ff'); this.group.add(v.copy.root); }
-    else if (!v.copy.root.visible) v.copy.setGeometry(humanoidGeometry(playerLook(n.cls, n.appearance, n.equipment, n.race)));
+    else if (!v.copy.root.visible) { const look = playerLook(n.cls, n.appearance, n.equipment, n.race); v.copy.setGeometry(humanoidGeometry(look)); dressed(v.copy, look); }
     v.copy.root.visible = true; v.copy.root.position.set(n.copy.x, n.copy.y, n.copy.z); v.copy.root.rotation.y = n.copy.yaw; v.copy.material.uDissolve.value = 0.38; v.copyAnim.combat = true; animateHumanoid(v.copy, v.copyAnim, dt); v.copy.tick(dt);
   }
   /** Beast form, mist and circling torches. */

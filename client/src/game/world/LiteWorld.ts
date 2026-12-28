@@ -12,8 +12,8 @@ export class LiteWorld {
 
   constructor(terrain: THREE.Object3D, buildings: THREE.Object3D, crypt: THREE.Object3D, veg: Vegetation) {
     const world = liteMaterial('world'), out = new LiteCells(SQUARE), away = new LiteCells(SQUARE), within = new LiteCells(30), m = new THREE.Matrix4(), tint = new THREE.Color(), models = new Map<THREE.BufferGeometry, ReturnType<typeof liteModel>[]>();
-    buildings.traverse((o) => { if ((o as THREE.Mesh).isMesh) { out.add((o as THREE.Mesh).geometry, 0.6); away.add((o as THREE.Mesh).geometry, 1.5); } });
-    for (const im of veg.solid) { let l = models.get(im.geometry); if (!l) models.set(im.geometry, (l = [liteModel(im.geometry, 1.3), liteModel(im.geometry, 2)])); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); im.getColorAt(i, tint); out.instance(l[0], m, tint); away.instance(l[1], m, tint); } }
+    buildings.traverse((o) => { if ((o as THREE.Mesh).isMesh) { out.add((o as THREE.Mesh).geometry, 0.6); away.add((o as THREE.Mesh).geometry, 1.08); } });
+    for (const im of veg.solid) { let l = models.get(im.geometry); const old = im.geometry.userData.lite as THREE.BufferGeometry; if (!l) models.set(im.geometry, (l = [liteModel(old, 1.3), liteModel(old, 2)])); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); im.getColorAt(i, tint); out.instance(l[0], m, tint); away.instance(l[1], m, tint); } }
     crypt.traverse((o) => { if ((o as THREE.Mesh).isMesh) within.add((o as THREE.Mesh).geometry, 1.75, 3); });
     this.outside = out.build(world); this.distant = away.build(world); this.inside = within.build(world);
     let map: THREE.Texture | null = null; terrain.traverse((o) => { if (o.name === 'terrain') map = ((o as THREE.Mesh).material as THREE.MeshLambertMaterial).map; });

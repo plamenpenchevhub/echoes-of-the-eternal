@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lighting, releaseMaterials } from './materials';
+import { foliageMaterial, lighting, releaseMaterials } from './materials';
 import { Post } from './Post';
 import { QUALITY, type Quality } from './quality';
 
@@ -38,7 +38,7 @@ export class Renderer {
   setQuality(q: Quality) {
     this.q = q;
     const p = QUALITY[q];
-    this.gl.shadowMap.enabled = p.shadows > 0; lighting.perVertex = q === 'low' || q === 'lowest'; lighting.plain = q === 'lowest';
+    this.gl.shadowMap.enabled = p.shadows > 0; lighting.perVertex = q === 'low' || q === 'lowest'; lighting.plain = q === 'lowest'; foliageMaterial.alphaToCoverage = p.samples > 0; /* only smooths leaves where there is multisampling */
     this.post?.dispose(); this.post = p.bloom ? new Post(this.gl, p) : null;
     this.scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true; });
     this.frame = 0; this.resize();

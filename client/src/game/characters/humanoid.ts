@@ -2,11 +2,17 @@ import * as THREE from 'three';
 import { ITEMS, type Appearance, type ClassId, type NpcDef, type RaceId, type SlotId } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { joints, reshape, type Paint } from '../render/models';
-import { type Body, Rig, type BoneDef } from './Rig';
+import { heroic } from './heroic';
+import { WOLF_EYE, wolfHead } from './wolfHead';
+import { type Body, type BoneDef, type Grip, Rig } from './Rig';
 
 /** The order matches the bone numbers stored in the models. Keep in step with BONES in scripts/bake-heroes.mjs. */
-const PARENTS: Record<string, string | null> = { hips: null, spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', armR: 'spine', foreR: 'armR', legL: 'hips', shinL: 'legL', legR: 'hips', shinR: 'legR', weapon: 'foreR', shield: 'foreL', cape: 'spine', tail: 'hips' };
-const skeleton = (rig: 'man' | 'woman'): BoneDef[] => joints(rig).map(({ name, at }) => ({ name, at, parent: PARENTS[name] }));
+const PARENTS: Record<string, string | null> = { hips: null, spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', armR: 'spine', foreR: 'armR', legL: 'hips', shinL: 'legL', legR: 'hips', shinR: 'legR', weapon: 'handR', shield: 'handL', cape: 'spine', tail: 'hips', handL: 'foreL', handR: 'foreR', footL: 'shinL', footR: 'shinR' };
+/** The stored bodies have no wrists or ankles, so those joints are added at the end. */
+const skeleton = (rig: 'man' | 'woman'): BoneDef[] => {
+  const own = joints(rig), at = Object.fromEntries(own.map((j) => [j.name, j.at])), add = (['L', 'R'] as const).map((s) => { const f = at['fore' + s], g = at[s === 'L' ? 'shield' : 'weapon']; return { name: 'hand' + s, at: f.map((v, i) => v + (g[i] - v) * 0.72) as [number, number, number] }; });
+  for (const s of ['L', 'R']) add.push({ name: 'foot' + s, at: [at['shin' + s][0], 0.1, at['shin' + s][2] - 0.01] }); return [...own, ...add].map(({ name, at: p }) => ({ name, at: p, parent: PARENTS[name] }));
+};
 const MAN = skeleton('man'), WOMAN = skeleton('woman');
 const B = Object.fromEntries(MAN.map((d, i) => [d.name, i])) as Record<string, number>;
 
@@ -44,7 +50,7 @@ const blend = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(n
 function weapon(b: GeoBuilder, l: Look) {
   const [x, y, z] = bonesOf(l)[B.weapon].at, o = { bone: B.weapon }, c = l.weaponColor, a = l.weaponAccent, g = l.weaponGlow ?? 0;
   // Weapons point forward (+z) from the hand while the arm hangs down.
-  b.push(x, y, z, 0, 1, Math.PI / 2 - 0.25);
+  b.push(x, y, z, 0, 1.14, Math.PI / 2 - 0.25);
   const metal: Paint = { edge: g ? [blend(c, '#ffffff', 0.25), 0.45 * g] : [blend(c, '#ffffff', 0.25), -1], blade: g ? [c, 0.2 * g] : [c, -1], guard: [a, -1], grip: '#4a3022', wood: '#7a5234', string: '#d8d2c4' };
   if (l.weapon === 'sword') b.model('w.claymore', metal, [0, 0, 0], [0, 0, 0], [0.72, 0.74, 0.72], o);
   else if (l.weapon === 'greatsword') b.model('w.claymore', metal, [0, 0, 0], [0, 0, 0], [1.15, 1.06, 1], o);
@@ -103,10 +109,11 @@ function head(b: GeoBuilder, l: Look, paint: Paint) {
 function pauldrons(b: GeoBuilder, l: Look) {
   const c = l.shoulders!, [ax, ay, az] = bonesOf(l)[B.armL].at, k = l.female ? 0.86 : 1;
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    const o = { bone: B['arm' + side], smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.92, 0, -s * 0.32);
+    const o = { bone: B['arm' + side], also: B.spine, smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.96, 0, -s * 0.32);
     // Three plates like roof tiles, the top one largest, each with a rolled rim
     for (const [i, [r, y, x]] of ([[0.128, -0.075, 0.034], [0.137, -0.03, 0.024], [0.15, 0.022, 0]] as const).entries()) {
       b.add(new THREE.SphereGeometry(r, 22, 9, 0, Math.PI * 2, 0, 1.5).scale(1, 0.72, 1.08), c.color, [s * x, y, 0], undefined, { ...o, shade: 0.6 });
+      if (i % 2 === 0) b.add(new THREE.SphereGeometry(r * 0.97, 14, 6, 0, Math.PI * 2, 0, 1.5).scale(-1, 0.7, 1.06), blend(c.color, '#0c0a10', 0.72), [s * x, y, 0], undefined, { bone: o.bone, also: o.also, smooth: true }); // lining, seen when an arm goes up
       b.add(new THREE.TorusGeometry(r, 0.0085, 6, 28).rotateX(Math.PI / 2).scale(1, 1, 1.08), c.accent, [s * x, y + 0.006, 0], undefined, { ...o, shade: 0.8 }); void i;
     }
     if (c.fur) for (const z of [-0.075, 0, 0.075]) b.add(new THREE.ConeGeometry(0.02, 0.13 - Math.abs(z) * 0.5, 8), c.accent, [s * 0.055, 0.15 - Math.abs(z) * 0.25, z], [z * 4, 0, -s * 0.45], o);
@@ -151,14 +158,20 @@ export function humanoidGeometry(l: Look): GeoBuilder {
 
   const [, hy, hz] = at('head');
   if (vargr) {
-    wear('neck'); const s = l.female ? 0.56 : 0.62;
-    // The wolf's neck sits at (0, 1.01, 0.72) in its own model
-    b.push(0, hy + 0.055, hz - 0.02, 0, s, 0.12).model('head.wolf', { skin, muzzle: l.muzzle }, [0, -1.01, -0.72], [0, 0, 0], 1, { bone: B.head, tex: 'fur' });
-    for (const x of [-1, 1]) b.add(new THREE.SphereGeometry(0.021, 10, 8), l.eyes ?? '#ffb02a', [x * 0.1, 0.165, 0.366], undefined, { ...o('head'), glow: 1.6 }); b.pop();
-    // A ruff of fur hides where the neck ends, and a mane runs down the back
-    for (let r = 0; r < 3; r++) for (let i = 0; i < 16; i++) { const a = ((i + r * 0.5) / 16) * Math.PI * 2, d = 0.075 + r * 0.014; b.add(new THREE.ConeGeometry(0.034, 0.13, 6), r === 1 ? blend(skin, l.muzzle ?? skin, 0.5) : skin, [Math.sin(a) * d, hy + 0.035 - r * 0.035, hz - 0.012 + Math.cos(a) * d], [Math.cos(a) * (2.75 - r * 0.1), 0, -Math.sin(a) * (2.75 - r * 0.1)], { ...o(r ? 'spine' : 'head'), tex: 'fur' }); }
-    if (!l.hood && !l.helm && l.hairStyle % 4 !== 3) for (let i = 0, n = l.hairStyle === 1 ? 9 : 6; i < n; i++) for (const x of [-1, 0, 1]) b.add(new THREE.ConeGeometry(0.042, l.hairStyle === 2 ? 0.24 : 0.18, 6), l.hair, [x * 0.034, hy + 0.23 - i * 0.045 - Math.abs(x) * 0.02, hz - 0.03 - i * 0.012], [l.hairStyle === 2 ? -0.9 - i * 0.16 : -1.5 - i * 0.16, 0, -x * 0.35], { ...o('head'), tex: 'fur' });
-    if (l.female && l.hairStyle === 4 && !l.hood && !l.helm) braids(b, l, 0.105, hy + 0.05, hz + 0.07);
+    wear('neck'); const s = l.female ? 0.9 : 1;
+    b.push(0, hy - 0.005, hz, 0, s).model(wolfHead(), { skin, muzzle: l.muzzle, half: l.muzzle && blend(skin, l.muzzle, 0.5), nose: '#1d1a20', ear: blend(skin, '#c98a80', 0.55) }, [0, 0, 0], [0, 0, 0], 1, { bone: B.head });
+    for (const x of [-1, 1]) {
+      b.add(new THREE.SphereGeometry(0.0155, 14, 10), '#120e10', [x * WOLF_EYE.x, WOLF_EYE.y, WOLF_EYE.z - 0.003], undefined, o('head')); b.add(new THREE.SphereGeometry(0.0125, 14, 10), l.eyes ?? '#f09a1c', [x * (WOLF_EYE.x + 0.001), WOLF_EYE.y, WOLF_EYE.z + 0.002], undefined, { ...o('head'), glow: 0.3 }); b.add(new THREE.SphereGeometry(0.0058, 10, 8), '#0c0808', [x * (WOLF_EYE.x + 0.003), WOLF_EYE.y - 0.001, WOLF_EYE.z + 0.0105], undefined, o('head'));
+      // Heavy lids that slant down towards the nose
+      b.add(new THREE.SphereGeometry(0.0185, 14, 7, 0, Math.PI * 2, 0, 1.12), blend(skin, '#100c12', 0.62), [x * WOLF_EYE.x, WOLF_EYE.y + 0.001, WOLF_EYE.z - 0.001], [0.4, 0, x * 0.34], o('head')); b.add(new THREE.SphereGeometry(0.0178, 14, 6, 0, Math.PI * 2, 0, 1.05), blend(skin, '#100c12', 0.7), [x * WOLF_EYE.x, WOLF_EYE.y - 0.001, WOLF_EYE.z - 0.002], [Math.PI - 0.3, 0, -x * 0.3], o('head'));
+      b.add(new THREE.ConeGeometry(0.0052, 0.024, 8), '#efe6d2', [x * 0.0215, 0.07, 0.212], [Math.PI, 0, 0], o('head')); b.add(new THREE.ConeGeometry(0.0045, 0.018, 8), '#efe6d2', [x * 0.0165, 0.083, 0.194], undefined, o('head'));
+    }
+    b.pop();
+    // A ruff of fur hides where the neck ends, and a mane runs from the brow down the back
+    const tuft = (r: number, h: number) => new THREE.LatheGeometry([[0, -0.5], [0.55, -0.42], [0.95, -0.24], [0.9, -0.02], [0.5, 0.28], [0, 0.55]].map(([x, y]) => new THREE.Vector2(x * r, y * h)), 9).scale(1, 1, 0.45);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 15; i++) { const a = ((i + (r % 2) * 0.5) / 15) * Math.PI * 2, d = 0.074 + r * 0.013, lean = 2.95 - r * 0.13; b.add(tuft(0.03, 0.12), blend(skin, r % 2 ? (l.muzzle ?? skin) : '#1c1a22', r % 2 ? 0.45 : 0.16), [Math.sin(a) * d, hy + 0.045 - r * 0.034, hz - 0.012 + Math.cos(a) * d], [lean, a, 0], { ...o(r > 1 ? 'spine' : 'head'), tex: 'fur' }); }
+    if (!l.hood && !l.helm && l.hairStyle % 4 !== 3) for (let i = 0, n = l.hairStyle === 1 ? 13 : 9; i < n; i++) for (const x of [-1.5, -0.5, 0.5, 1.5]) { const u = i / 9, long = l.hairStyle === 2 ? 0.17 : 0.125; b.add(tuft(0.024, long * (1 - Math.abs(x) * 0.12)), i % 2 ? l.hair : blend(l.hair, '#ffffff', 0.1), [x * (0.017 + u * 0.008), hy + s * (0.218 - u * u * 0.2), hz + 0.035 - Math.min(1, u * 1.15) * 0.135], [(l.hairStyle === 2 ? -0.75 : -1.15) - u * 1.1, 0, -x * 0.16], { ...o('head'), tex: 'fur' }); }
+    if (l.female && l.hairStyle === 4 && !l.hood && !l.helm) braids(b, l, 0.088, hy + 0.045, hz + 0.045);
     b.model('tail.wolf', { skin, hair: l.hair }, [at('tail')[0], at('tail')[1] - 0.72, at('tail')[2] + 0.44], [0, 0, 0], 0.72, { bone: B.tail, tex: 'fur' });
   } else if (l.undead) {
     wear('neck'); const cy = hy + 0.02; b.model('skull', { plaster: skin, '': blend(skin, '#1a120c', 0.45) }, [0, cy, hz + 0.035], [0, 0, 0], [0.19, 0.25, 0.23], { bone: B.head });
@@ -180,9 +193,9 @@ export function humanoidGeometry(l: Look): GeoBuilder {
     else if (kind === 'lantern') { b.cyl(0.008, 0.008, 0.16, '#2a2a30', [x, y - 0.08, z + 0.02], undefined, s, 6); b.cyl(0.05, 0.05, 0.025, color, [x, y - 0.17, z + 0.02], undefined, s, 8); b.cone(0.05, 0.05, color, [x, y - 0.13, z + 0.02], undefined, s, 8); b.ball(0.042, accent, [x, y - 0.235, z + 0.02], [1, 1.25, 1], { ...s, glow: 2 }, 1); b.cyl(0.052, 0.052, 0.025, color, [x, y - 0.3, z + 0.02], undefined, s, 8); for (let i = 0; i < 4; i++) b.cyl(0.006, 0.006, 0.13, color, [x + Math.sin(i * 1.57) * 0.046, y - 0.235, z + 0.02 + Math.cos(i * 1.57) * 0.046], undefined, s, 5); }
     else if (kind === 'charm') { b.cyl(0.006, 0.006, 0.14, '#5a4030', [x, y - 0.07, z + 0.02], undefined, s, 5); b.ball(0.055, color, [x, y - 0.19, z + 0.02], [1, 1.15, 0.7], s, 1); b.ball(0.022, accent, [x, y - 0.19, z + 0.055], [1, 1, 0.6], { ...s, glow: 1.6 }, 1); for (const i of [-1, 1]) b.cone(0.016, 0.12, accent, [x + i * 0.035, y - 0.28, z + 0.02], [Math.PI, 0, i * 0.25], s, 5); }
     else if (kind === 'tome') b.model('tome', { c12: color, c51: accent, c31: [accent, 0.8] }, [x + 0.03, y - 0.03, z + 0.05], [0, Math.PI / 2, 0], 0.62, s);
-    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.045, y + 0.08, z + 0.04], [0, 0.85, 0], [0.92, 0.92, 0.6], s);
+    else b.model(l.undead ? 'w.targe' : 'w.heater', { wood: color, blade: [accent, -1], edge: [blend(accent, '#ffffff', 0.2), -1], grip: '#4a3022' }, [x + 0.045, y + 0.08, z + 0.04], [0, 0.85, 0], [1.06, 1.06, 0.72], s);
   }
-  return b;
+  Object.assign(b, heroic(defs, l)); return b;
 }
 
 const item = (e: Partial<Record<SlotId, string>>, s: SlotId) => (e[s] ? ITEMS[e[s]!] : undefined);
@@ -239,4 +252,8 @@ export function npcLook(n: NpcDef): Look {
     weapon: k.staff ? 'staff' : k.kind === 'smith' ? 'hammer' : k.kind === 'guard' ? 'spear' : 'none', weaponColor: k.staff ? '#6a4a34' : '#9aa3b2', weaponAccent: k.staff ? '#ffcf6a' : '#c9a24d',
   };
 }
-export const buildHumanoid = (l: Look, shared?: Body) => new Rig(bonesOf(l), shared ?? humanoidGeometry(l), 0.94);
+/** How somebody holds what they carry, which decides how they stand and strike. */
+export const gripOf = (l: Look): Grip => (l.weapon === 'bow' ? 'bow' : l.weapon === 'staff' ? 'staff' : l.weapon === 'greataxe' || l.weapon === 'greatsword' || l.weapon === 'scythe' || (l.weapon === 'spear' && !l.offhand) ? 'two' : l.offhand?.kind === 'dagger' ? 'twin' : l.weapon === 'none' ? 'none' : 'one');
+export const buildHumanoid = (l: Look, shared?: Body) => { const r = new Rig(heroic(bonesOf(l), l).bones, shared ?? humanoidGeometry(l), 0.94); return dressed(r, l); };
+/** Tells the body what it wears now, for the poses. */
+export function dressed(r: Rig, l: Look) { r.grip = gripOf(l); r.undead = !!l.undead; r.shielded = l.offhand?.kind === 'shield'; return r; }
