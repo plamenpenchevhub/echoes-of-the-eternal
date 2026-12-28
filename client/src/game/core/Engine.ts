@@ -124,7 +124,7 @@ export class Engine {
       if (ev.dodged) { this.net.send({ c: 'dodge' }); if (mine) mine.anim.dodge = 0.42; audio.dodge(); const p = this.player.pos; this.fx.particles.burst({ x: p.x, y: p.y + 0.2, z: p.z, n: 12, color: '#8a7a66', speed: 2, size: 0.4, life: 0.5, gravity: 0 }); }
       this.sendT += gdt; const p = this.player.pos, l = this.lastSent; this.moveDirty = Math.abs(p.x - l.x) + Math.abs(p.y - l.y) + Math.abs(p.z - l.z) > 0.004 || Math.abs(angleDiff(l.yaw, this.player.yaw)) > 0.02 || l.g !== this.player.grounded;
       if (this.sendT > 1 / 20 && this.moveDirty && !dead && !paused) { this.sendT = 0; this.lastSent = { x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, g: this.player.grounded }; this.net.send({ c: 'move', ...this.lastSent }); }
-      if (this.player.grounded && this.player.dodgeT <= 0) { this.stepDist += this.player.speed * gdt; if (this.stepDist > (this.player.speed > 6 ? 2.5 : 2.05)) { this.stepDist = 0; audio.footstep(this.surface()); if (this.player.speed > 6) this.fx.dust(this.player.pos.x, this.player.pos.y, this.player.pos.z, 3, 0.8); } }
+      if (this.player.grounded && this.player.dodgeT <= 0) { this.stepDist += this.player.speed * gdt; if (this.stepDist > (this.player.speed > 6 ? 2.5 : 2.3)) { this.stepDist = 0; audio.footstep(this.surface()); if (this.player.speed > 6) this.fx.dust(this.player.pos.x, this.player.pos.y, this.player.pos.z, 3, 0.8); } }
       if (this.queued) { if (this.views.now > this.queued.until) this.queued = null; else if (this.queued.power ? this.powerReady(this.queued.slot) : this.ready(this.queued.slot)) { const { power, slot } = this.queued; this.queued = null; if (power) this.power(slot); else this.ability(slot); } }
     }
     this.net.update(dt);

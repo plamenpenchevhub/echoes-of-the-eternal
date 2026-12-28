@@ -25,7 +25,7 @@ export function applyLighting(s: { vertexShader: string; fragmentShader: string 
 }
 
 /** Most bones any character has. */
-export const MAX_BONES = 16;
+export const MAX_BONES = 20;
 interface Extra { sway?: boolean; character?: boolean }
 export interface CharacterMaterial extends THREE.MeshLambertMaterial { uFlash: { value: THREE.Color }; uDissolve: { value: number }; uBones: { value: Float32Array | null } }
 

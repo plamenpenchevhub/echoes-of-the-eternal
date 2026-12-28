@@ -4,11 +4,15 @@ import { GeoBuilder } from '../render/GeoBuilder';
 import { joints, reshape, type Paint } from '../render/models';
 import { heroic } from './heroic';
 import { WOLF_EYE, wolfHead } from './wolfHead';
-import { type Body, Rig, type BoneDef } from './Rig';
+import { type Body, type BoneDef, type Grip, Rig } from './Rig';
 
 /** The order matches the bone numbers stored in the models. Keep in step with BONES in scripts/bake-heroes.mjs. */
-const PARENTS: Record<string, string | null> = { hips: null, spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', armR: 'spine', foreR: 'armR', legL: 'hips', shinL: 'legL', legR: 'hips', shinR: 'legR', weapon: 'foreR', shield: 'foreL', cape: 'spine', tail: 'hips' };
-const skeleton = (rig: 'man' | 'woman'): BoneDef[] => joints(rig).map(({ name, at }) => ({ name, at, parent: PARENTS[name] }));
+const PARENTS: Record<string, string | null> = { hips: null, spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', armR: 'spine', foreR: 'armR', legL: 'hips', shinL: 'legL', legR: 'hips', shinR: 'legR', weapon: 'handR', shield: 'handL', cape: 'spine', tail: 'hips', handL: 'foreL', handR: 'foreR', footL: 'shinL', footR: 'shinR' };
+/** The stored bodies have no wrists or ankles, so those joints are added at the end. */
+const skeleton = (rig: 'man' | 'woman'): BoneDef[] => {
+  const own = joints(rig), at = Object.fromEntries(own.map((j) => [j.name, j.at])), add = (['L', 'R'] as const).map((s) => { const f = at['fore' + s], g = at[s === 'L' ? 'shield' : 'weapon']; return { name: 'hand' + s, at: f.map((v, i) => v + (g[i] - v) * 0.72) as [number, number, number] }; });
+  for (const s of ['L', 'R']) add.push({ name: 'foot' + s, at: [at['shin' + s][0], 0.1, at['shin' + s][2] - 0.01] }); return [...own, ...add].map(({ name, at: p }) => ({ name, at: p, parent: PARENTS[name] }));
+};
 const MAN = skeleton('man'), WOMAN = skeleton('woman');
 const B = Object.fromEntries(MAN.map((d, i) => [d.name, i])) as Record<string, number>;
 
@@ -105,11 +109,11 @@ function head(b: GeoBuilder, l: Look, paint: Paint) {
 function pauldrons(b: GeoBuilder, l: Look) {
   const c = l.shoulders!, [ax, ay, az] = bonesOf(l)[B.armL].at, k = l.female ? 0.86 : 1;
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    const o = { bone: B['arm' + side], smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.96, 0, -s * 0.32);
+    const o = { bone: B['arm' + side], also: B.spine, smooth: true, tex: 'metal' as const, glow: -1 }; b.push(s * (ax + 0.036), ay + 0.002, az, 0, k * 0.96, 0, -s * 0.32);
     // Three plates like roof tiles, the top one largest, each with a rolled rim
     for (const [i, [r, y, x]] of ([[0.128, -0.075, 0.034], [0.137, -0.03, 0.024], [0.15, 0.022, 0]] as const).entries()) {
       b.add(new THREE.SphereGeometry(r, 22, 9, 0, Math.PI * 2, 0, 1.5).scale(1, 0.72, 1.08), c.color, [s * x, y, 0], undefined, { ...o, shade: 0.6 });
-      if (i % 2 === 0) b.add(new THREE.SphereGeometry(r * 0.97, 14, 6, 0, Math.PI * 2, 0, 1.5).scale(-1, 0.7, 1.06), blend(c.color, '#0c0a10', 0.72), [s * x, y, 0], undefined, { bone: o.bone, smooth: true }); // lining, seen when an arm goes up
+      if (i % 2 === 0) b.add(new THREE.SphereGeometry(r * 0.97, 14, 6, 0, Math.PI * 2, 0, 1.5).scale(-1, 0.7, 1.06), blend(c.color, '#0c0a10', 0.72), [s * x, y, 0], undefined, { bone: o.bone, also: o.also, smooth: true }); // lining, seen when an arm goes up
       b.add(new THREE.TorusGeometry(r, 0.0085, 6, 28).rotateX(Math.PI / 2).scale(1, 1, 1.08), c.accent, [s * x, y + 0.006, 0], undefined, { ...o, shade: 0.8 }); void i;
     }
     if (c.fur) for (const z of [-0.075, 0, 0.075]) b.add(new THREE.ConeGeometry(0.02, 0.13 - Math.abs(z) * 0.5, 8), c.accent, [s * 0.055, 0.15 - Math.abs(z) * 0.25, z], [z * 4, 0, -s * 0.45], o);
@@ -248,4 +252,8 @@ export function npcLook(n: NpcDef): Look {
     weapon: k.staff ? 'staff' : k.kind === 'smith' ? 'hammer' : k.kind === 'guard' ? 'spear' : 'none', weaponColor: k.staff ? '#6a4a34' : '#9aa3b2', weaponAccent: k.staff ? '#ffcf6a' : '#c9a24d',
   };
 }
-export const buildHumanoid = (l: Look, shared?: Body) => new Rig(heroic(bonesOf(l), l).bones, shared ?? humanoidGeometry(l), 0.94);
+/** How somebody holds what they carry, which decides how they stand and strike. */
+export const gripOf = (l: Look): Grip => (l.weapon === 'bow' ? 'bow' : l.weapon === 'staff' ? 'staff' : l.weapon === 'greataxe' || l.weapon === 'greatsword' || l.weapon === 'scythe' || (l.weapon === 'spear' && !l.offhand) ? 'two' : l.offhand?.kind === 'dagger' ? 'twin' : l.weapon === 'none' ? 'none' : 'one');
+export const buildHumanoid = (l: Look, shared?: Body) => { const r = new Rig(heroic(bonesOf(l), l).bones, shared ?? humanoidGeometry(l), 0.94); return dressed(r, l); };
+/** Tells the body what it wears now, for the poses. */
+export function dressed(r: Rig, l: Look) { r.grip = gripOf(l); r.undead = !!l.undead; r.shielded = l.offhand?.kind === 'shield'; return r; }

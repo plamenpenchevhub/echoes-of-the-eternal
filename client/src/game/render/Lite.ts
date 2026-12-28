@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import type { Part, Placed, Warp } from './GeoBuilder';
+import { type Part, type Placed, rebind, type Warp } from './GeoBuilder';
 import { heroPainting } from './models';
-import { shared } from './materials';
+import { MAX_BONES, shared } from './materials';
 
 /**
  * A second, very light version of every model for the Lowest preset.
@@ -23,7 +23,8 @@ export class LiteBuffer {
     const c = (v: number) => Math.min(255, Math.round(Math.sqrt(Math.max(0, v)) * 255)); this.pos.push(x, y, z); this.col.push(c(r), c(g), c(b), Math.min(255, Math.round((Math.max(0, glow) / GLOW) * 255))); this.bone.push(bone); if (n) this.nor.push(Math.round(n.x * 127), Math.round(n.y * 127), Math.round(n.z * 127), 0); else this.nor.push(0, 0, 0, 0); return this.pos.length / 3 - 1;
   }
   /** Copies the light version of a ready-made model in. */
-  model({ mesh: g, matrix, colors, bone }: Placed, warp?: Warp) {
+  model({ mesh: g0, matrix, colors, bone, loose }: Placed, warp?: Warp) {
+    let g = g0; if (warp && !loose && bone === undefined && g.skin) { const skin = g.skin.slice(), at = new THREE.Vector3(), i4 = [0, 0, 0, 0], w4 = [0, 0, 0, 0]; for (let i = 0; i < g.count; i++) { at.fromArray(g.pos, i * 3).applyMatrix4(matrix); for (let k = 0; k < 4; k++) { i4[k] = skin[i * 8 + k]; w4[k] = skin[i * 8 + 4 + k]; } if (rebind(warp, at, i4, w4)) for (let k = 0; k < 4; k++) { skin[i * 8 + k] = i4[k]; skin[i * 8 + 4 + k] = Math.round(w4[k]); } } g = { ...g, skin }; }
     const p = new THREE.Vector3(), o = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(matrix), base = this.pos.length / 3;
     for (let i = 0; i < g.count; i++) { v.fromArray(g.pos, i * 3).applyMatrix4(matrix); if (warp) { if (bone === undefined && g.skin) { p.copy(v); v.set(0, 0, 0); for (let k = 0; k < 4; k++) { const f = g.skin[i * 8 + 4 + k] / 255; if (f > 0) { o.copy(p); warp(o, g.skin[i * 8 + k]); v.addScaledVector(o, f); } } } else warp(v, bone ?? g.bone[i]); } n.fromArray(g.nor, i * 3); if (n.lengthSq() > 0) n.applyMatrix3(nm).normalize(); const c = colors[g.pal[i]], b = c.glow > 0 ? 1 : g.shade[i]; this.push(v.x, v.y, v.z, c.color.r * b, c.color.g * b, c.color.b * b, c.glow, bone ?? g.bone[i], n, g.uv, bone === undefined ? g.skin : undefined, i); }
     for (const i of g.idx) this.idx.push(base + i);
@@ -79,7 +80,7 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
         attribute vec4 color; varying vec4 vC;
       #endif
       #ifdef CHARACTER
-        attribute vec4 bone, weight; uniform mat4 uBones[16]; varying vec2 vPaint;
+        attribute vec4 bone, weight; uniform mat4 uBones[${MAX_BONES}]; varying vec2 vPaint;
       #endif
       void main(){
         #ifdef CHARACTER

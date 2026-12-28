@@ -57,7 +57,13 @@ export function heroic(defs: BoneDef[], who: { female?: boolean; race?: RaceId; 
     does[leg] = (p) => { const t = 1 - S(p.y, at[shin].y, at[leg].y - 0.08), s = mix(1 + (k.thigh - 1) * 0.6, k.thigh, t); p.x = mix(to[leg].x, to[shin].x, t) + (p.x - mix(at[leg].x, at[shin].x, t)) * s; p.z = at[leg].z + (p.z - at[leg].z) * s; };
     does[shin] = (p) => { const t = 1 - S(p.y, 0.1, 0.4), s = mix(mix(k.thigh, k.shin, S(at[shin].y - p.y, 0, 0.12)), k.foot, t); p.x = to[shin].x + (p.x - at[shin].x) * s; p.z = at[shin].z + (p.z - at[shin].z) * s; if (p.y > 0.02 && p.y < 0.2) p.y += (k.foot - 1) * 0.12 * bump(p.y - 0.08, 0.05); };
   }
+  // Hands and feet move like the end of the limb they belong to
+  const index = Object.fromEntries(defs.map((d, i) => [d.name, i])), ends: ([to: number, share: (p: THREE.Vector3) => number] | undefined)[] = [];
+  for (const s of ['L', 'R']) {
+    const fore = 'fore' + s, shin = 'shin' + s, d = at[s === 'L' ? 'shield' : 'weapon'].clone().sub(at[fore]); does['hand' + s] = does[fore]; does['foot' + s] = does[shin]; joint('hand' + s, does[fore]); joint('foot' + s, does[shin]);
+    ends[index[fore]] = [index['hand' + s], (p) => S(dlDot(p, at[fore], d), 0.62, 0.82)]; ends[index[shin]] = [index['foot' + s], (p) => 1 - S(p.y, 0.07, 0.14)];
+  }
   const list = defs.map((d) => does[d.name]);
-  return { bones: defs.map((d) => ({ ...d, at: to[d.name].toArray() as [number, number, number] })), warp: Object.assign((p: THREE.Vector3, bone: number) => list[bone](p), { detailed: plain ? -1 : defs.findIndex((d) => d.name === 'head') }) };
+  return { bones: defs.map((d) => ({ ...d, at: to[d.name].toArray() as [number, number, number] })), warp: Object.assign((p: THREE.Vector3, bone: number) => list[bone](p), { detailed: plain ? -1 : defs.findIndex((d) => d.name === 'head'), split: (p: THREE.Vector3, bone: number): [number, number] | null => { const e = ends[bone]; return e ? [e[0], e[1](p)] : null; } }) };
 }
 const dlDot = (p: THREE.Vector3, a: THREE.Vector3, d: THREE.Vector3) => ((p.x - a.x) * d.x + (p.y - a.y) * d.y + (p.z - a.z) * d.z) / d.lengthSq();

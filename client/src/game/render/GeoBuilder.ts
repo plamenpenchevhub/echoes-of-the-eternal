@@ -8,6 +8,8 @@ export interface PartOpts {
   glow?: number;
   /** Bone index, for skinned characters. */
   bone?: number;
+  /** A second bone that pulls just as hard, for things worn on a joint. */
+  also?: number;
   /** Brightness at the bottom of the part. The gradient gives surfaces a hand-painted look. */
   shade?: number;
   /** Random brightness per triangle. */
@@ -26,14 +28,24 @@ export interface PartOpts {
   fine?: boolean;
 }
 /** A ready-made model inside a merged mesh. The Lowest preset draws its light version instead. */
-export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number; /** Wind at the top, and where bottom and top are. */ sway: number; low: number; tall: number }
+export interface Placed { mesh: Mesh; matrix: THREE.Matrix4; colors: ReturnType<typeof mix>; bone?: number; size: number; /** Wind at the top, and where bottom and top are. */ sway: number; low: number; tall: number; /** Cloth that hangs past a joint and should not bend with it. */ loose?: boolean }
 /** Moves a corner that hangs on a bone. Corners of the bone `detailed` also turn with the bend, which faces need. */
-export type Warp = ((p: THREE.Vector3, bone: number) => void) & { detailed: number };
+export type Warp = ((p: THREE.Vector3, bone: number) => void) & { detailed: number; /** Hands and feet are not in the stored models. This says which bone takes over from `bone` near `p`, and how much of it. */ split?(p: THREE.Vector3, bone: number): [bone: number, share: number] | null };
+/** Passes the pull of forearms and shins on to hands and feet. Changes the four bones and weights of one corner, and tells whether it did. */
+export function rebind(warp: Warp, p: THREE.Vector3, bones: number[], pull: number[]) {
+  let done = false;
+  for (let k = 0; k < 4; k++) {
+    const s = pull[k] > 0 && warp.split?.(p, bones[k]); if (!s || s[1] <= 0) continue; const [to, share] = s; done = true;
+    if (share >= 1) { bones[k] = to; continue; } let free = 0; for (let j = 1; j < 4; j++) if (pull[j] < pull[free]) free = j;
+    if (free === k || pull[free] > pull[k] * Math.min(share, 1 - share)) { if (share > 0.5) bones[k] = to; continue; } const lost = pull[free]; bones[free] = to; pull[free] = pull[k] * share + lost; pull[k] *= 1 - share; if (free > k) k = free;
+  }
+  return done;
+}
 /** Where one part starts and ends in a merged mesh. */
 export interface Part { from: number; to: number; smooth: boolean; /** For a block with worn edges: which of its eight corners each point belongs to. */ corners?: number[] }
 type BoneDef = { name: string; parent: string | null; at: [number, number, number] };
 type V3 = [number, number, number];
-const tmpC = new THREE.Color();
+const tmpC = new THREE.Color(), LOOSE = /skirt|cuffs|kilt|cape/;
 /** Turns a point so that its longest side, 0 to 2, points up. Wood grain runs that way. */
 const along = (v: THREE.Vector3, axis: number) => (axis === 0 ? v.set(v.z, v.x, v.y) : axis === 2 ? v.set(v.y, v.z, v.x) : v);
 const longest = (x: number, y: number, z: number) => (y >= x && y >= z ? 1 : x >= z ? 0 : 2);
@@ -47,7 +59,7 @@ export class GeoBuilder {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = [];
   private glow: number[] = []; private bone: number[] = []; private sway: number[] = []; /** Where each corner is on its own model, which way it looks there, and its surface. */ private place: number[] = []; private face: number[] = [];
   private stack: THREE.Matrix4[] = [new THREE.Matrix4()];
-  private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = []; private extra: { at: number; uv?: ArrayLike<number>; skin?: Uint8Array }[] = [];
+  private seed = 1; private parts: Part[] = []; private idx: number[] = []; private models: Placed[] = []; private extra: { at: number; uv?: ArrayLike<number>; skin?: Uint8Array; loose?: boolean }[] = [];
   /** The bones this body was made for, if it is a character. */
   bones?: BoneDef[];
   /** Bends the finished body. The corners before `bent` have been through it already. */
@@ -77,6 +89,7 @@ export class GeoBuilder {
     const off = kind === 'blocks' && !r[0] && !r[2] ? new THREE.Vector3(...p) : new THREE.Vector3(this.rand(), this.rand(), this.rand()).multiplyScalar(9), P = new THREE.Vector3();
     tmpC.set(color);
     if (o.tex) { const [x, y, w, h] = PATTERNS[o.tex], uv = src.getAttribute('uv'), out = new Float32Array(at.count * 2); for (let i = 0; i < at.count; i++) { out[i * 2] = x + uv.getX(i) * w; out[i * 2 + 1] = y + uv.getY(i) * h; } this.extra.push({ at: first, uv: out }); }
+    if (o.also !== undefined) { const skin = new Uint8Array(at.count * 8); for (let i = 0; i < at.count; i++) skin.set([o.bone ?? 0, o.also, 0, 0, 128, 127, 0, 0], i * 8); this.extra.push({ at: first, skin, loose: true }); }
     for (let i = 0; i < at.count; i += 3) {
       A.fromBufferAttribute(at, i); B.fromBufferAttribute(at, i + 1); C.fromBufferAttribute(at, i + 2);
       if (whole) {
@@ -102,7 +115,7 @@ export class GeoBuilder {
   model(name: string, paint: Paint = {}, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: number | V3 = 1, opts: { bone?: number; sway?: number; /** A pattern from the painting, for characters. */ tex?: keyof typeof PATTERNS; /** Only drawn on the Lowest preset, because better ones have something richer there. */ lite?: boolean } = {}) {
     const m: Model = model(name), scale = typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s), base = this.pos.length / 3, colors = mix(m, paint), { full } = m;
     const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), scale).premultiply(this.stack[this.stack.length - 1]), nm = new THREE.Matrix3().getNormalMatrix(matrix);
-    const placed = { mesh: m.lite, matrix, colors, bone: opts.bone, size: Math.max(...m.size) * matrix.getMaxScaleOnAxis(), sway: opts.sway ?? 0, low: m.min[1], tall: m.size[1] || 1 };
+    const placed = { mesh: m.lite, matrix, colors, bone: opts.bone, size: Math.max(...m.size) * matrix.getMaxScaleOnAxis(), sway: opts.sway ?? 0, low: m.min[1], tall: m.size[1] || 1, loose: LOOSE.test(name) };
     if (opts.lite) { this.models.push(placed); return this; }
     if (!this.bones && name.startsWith('rock.')) {
       // Better presets carve a real boulder in place of the ready-made one
@@ -121,7 +134,7 @@ export class GeoBuilder {
     }
     for (const i of full.idx) this.idx.push(base + i);
     if (opts.tex) { const [u0, v0, w, h] = PATTERNS[opts.tex], far = Math.max(...m.size) || 1, uv = new Float32Array(full.count * 2); for (let i = 0; i < full.count; i++) { uv[i * 2] = u0 + (w * (full.pos[i * 3] - m.min[0] + full.pos[i * 3 + 2] - m.min[2])) / far / 2; uv[i * 2 + 1] = v0 + (h * (full.pos[i * 3 + 1] - m.min[1])) / far; } this.extra.push({ at: base, uv }); }
-    if (full.uv) this.extra.push({ at: base, uv: full.uv, skin: opts.bone === undefined ? full.skin : undefined });
+    if (full.uv) this.extra.push({ at: base, uv: full.uv, skin: opts.bone === undefined ? full.skin : undefined, loose: placed.loose });
     this.models.push(placed);
     return this;
   }
@@ -216,8 +229,8 @@ export class GeoBuilder {
       for (let i = from; i < to; i++) { b.idx.push(b.pos.length / 3); for (let k = 0; k < 3; k++) { b.pos.push(src.position[i * 3 + k]); b.nor.push(src.normal[i * 3 + k]); b.col.push(src.color[i * 3 + k]); } b.glow.push(src.glow[i]); b.bone.push(skinned ? src.skinIndex[i * 4] : 0); b.sway.push(src.sway?.[i] ?? 0); b.place.push(0, 0, 0); b.face.push(0, 1, 0, 0); }
     }
     b.bent = b.pos.length / 3; b.warp = g.userData.warp;
-    for (const { mesh: m, matrix, colors, bone, sway, low, tall } of g.userData.models as Placed[]) {
-      const base = b.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(matrix); if (m.uv) b.extra.push({ at: base, uv: m.uv, skin: bone === undefined ? m.skin : undefined });
+    for (const { mesh: m, matrix, colors, bone, sway, low, tall, loose } of g.userData.models as Placed[]) {
+      const base = b.pos.length / 3, nm = new THREE.Matrix3().getNormalMatrix(matrix); if (m.uv) b.extra.push({ at: base, uv: m.uv, skin: bone === undefined ? m.skin : undefined, loose });
       for (let i = 0; i < m.count; i++) { v.fromArray(m.pos, i * 3); const up = (v.y - low) / tall; v.applyMatrix4(matrix); n.fromArray(m.nor, i * 3).applyMatrix3(nm).normalize(); const c = colors[m.pal[i]], k = c.glow > 0 ? 1 : m.shade[i]; b.pos.push(v.x, v.y, v.z); b.nor.push(n.x, n.y, n.z); b.col.push(c.color.r * k, c.color.g * k, c.color.b * k); b.glow.push(c.glow); b.bone.push(bone ?? m.bone[i]); b.sway.push(sway * up * up); b.place.push(0, 0, 0); b.face.push(0, 1, 0, 0); }
       for (const i of m.idx) b.idx.push(base + i);
     }
@@ -228,6 +241,10 @@ export class GeoBuilder {
   private weights() {
     const n = this.bone.length, idx = new Uint16Array(n * 4), w = new Float32Array(n * 4); for (let i = 0; i < n; i++) { idx[i * 4] = this.bone[i]; w[i * 4] = 1; }
     for (const e of this.extra) if (e.skin) for (let i = 0; i < e.skin.length / 8; i++) for (let k = 0; k < 4; k++) { idx[(e.at + i) * 4 + k] = e.skin[i * 8 + k]; w[(e.at + i) * 4 + k] = e.skin[i * 8 + 4 + k] / 255; }
+    if (this.warp?.split) {
+      const held = new Uint8Array(n), p = new THREE.Vector3(), i4 = [0, 0, 0, 0], w4 = [0, 0, 0, 0]; for (const e of this.extra) if (e.loose && e.skin) held.fill(1, e.at, e.at + e.skin.length / 8);
+      for (let i = this.bent; i < n; i++) if (!held[i]) { p.fromArray(this.pos, i * 3); for (let k = 0; k < 4; k++) { i4[k] = idx[i * 4 + k]; w4[k] = w[i * 4 + k]; } if (rebind(this.warp, p, i4, w4)) { idx.set(i4, i * 4); w.set(w4, i * 4); } }
+    }
     return { idx, w };
   }
   private bend(idx: Uint16Array, w: Float32Array) {

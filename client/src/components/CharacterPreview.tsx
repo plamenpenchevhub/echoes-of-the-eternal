@@ -2,7 +2,7 @@ import type { Appearance, ClassId, RaceId, SlotId } from '@echoes/shared';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { animateHumanoid, newAnim } from '../game/characters/animate';
-import { buildHumanoid, humanoidGeometry, playerLook } from '../game/characters/humanoid';
+import { buildHumanoid, dressed, humanoidGeometry, playerLook } from '../game/characters/humanoid';
 import { heroPainting } from '../game/render/models';
 
 type P = { race: RaceId; cls: ClassId; appearance: Appearance; equipment: Partial<Record<SlotId, string>> };
@@ -22,7 +22,7 @@ export function CharacterPreview({ race, cls, appearance, equipment, className =
       gl.forceContextLoss(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { const look = playerLook(cls, appearance, equipment, race); step.current = look.weapon === 'scythe' ? 1.16 : 1; rig.current?.setGeometry(humanoidGeometry(look)); /* key covers every input */ }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const look = playerLook(cls, appearance, equipment, race); step.current = look.weapon === 'scythe' ? 1.16 : 1; if (rig.current) { rig.current.setGeometry(humanoidGeometry(look)); dressed(rig.current, look); } /* key covers every input */ }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return failed ? <p className="dim">Preview needs WebGL.</p> : <canvas ref={ref} className={`preview ${className}`} />;
 }
 
