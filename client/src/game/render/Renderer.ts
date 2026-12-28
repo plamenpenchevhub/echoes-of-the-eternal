@@ -52,6 +52,8 @@ export class Renderer {
     this.post?.setSize(this.canvas.width, this.canvas.height);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
+  /** Has the graphics card make the shaders for everything in `what` now, so that nothing stalls when it is first drawn. */
+  prepare(what: THREE.Object3D) { this.gl.setRenderTarget(this.post?.target ?? null); this.gl.compile(what, this.camera, this.scene); this.gl.setRenderTarget(null); }
   setMood(hurt: number, dead: number) { this.post?.setMood(hurt, dead); }
   render() {
     if (this.frame++ % this.quality.shadowEvery === 0) this.gl.shadowMap.needsUpdate = true;

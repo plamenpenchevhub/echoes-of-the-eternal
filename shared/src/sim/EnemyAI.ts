@@ -33,26 +33,28 @@ export class EnemyAI {
       if (o !== e && o.type === e.type && (o.state === 'idle' || o.state === 'patrol') && dist2(o.x, o.z, e.x, e.z) < 7) { o.threat.set(playerId, 1); this.setTarget(o, playerId); }
   }
 
+  // Whoever is walking home has given up the fight, and nothing holds them.
   stun(e: Enemy, seconds: number) {
-    if (e.state === 'dead' || e.type === 'dummy') return;
+    if (e.state === 'dead' || e.state === 'return' || e.type === 'dummy') return;
     this.cancel(e);
-    e.stunUntil = this.sim.time + (this.sim.def(e).boss ? seconds * 0.5 : seconds);
+    // A short stun never cuts a longer one short.
+    e.stunUntil = Math.max(e.state === 'stunned' ? e.stunUntil : 0, this.sim.time + (this.sim.def(e).boss ? seconds * 0.5 : seconds));
     e.state = 'stunned';
   }
   slow(e: Enemy, amount: number, seconds: number) {
-    if (e.state === 'dead') return;
+    if (e.state === 'dead' || e.state === 'return') return;
     // A weaker slow never replaces a stronger one that is still running.
     if (this.sim.time < e.slowUntil && e.slow > amount) return;
     e.slow = amount; e.slowUntil = this.sim.time + seconds;
   }
   /** Holds an enemy in place. It can still attack whoever is in reach. */
   root(e: Enemy, seconds: number) {
-    if (e.state === 'dead' || e.type === 'dummy') return;
+    if (e.state === 'dead' || e.state === 'return' || e.type === 'dummy') return;
     e.rootUntil = Math.max(e.rootUntil, this.sim.time + (this.sim.def(e).boss ? seconds * 0.4 : seconds));
   }
   /** Moves an enemy until it is `gap` metres from a point. Bosses and dummies stand firm. */
   drag(e: Enemy, x: number, z: number, gap: number) {
-    if (e.state === 'dead' || e.type === 'dummy' || this.sim.def(e).boss) return;
+    if (e.state === 'dead' || e.state === 'return' || e.type === 'dummy' || this.sim.def(e).boss) return;
     const a = Math.atan2(e.x - x, e.z - z), from = dist2(x, z, e.x, e.z), steps = Math.max(1, Math.ceil(Math.abs(from - gap) / 0.5));
     // Small steps, so that nobody is pulled through a wall.
     for (let i = 1; i <= steps; i++) { const d = from + ((gap - from) * i) / steps; if (this.place(e, x + Math.sin(a) * d, z + Math.cos(a) * d)) break; }

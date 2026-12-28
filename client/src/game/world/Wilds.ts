@@ -34,7 +34,7 @@ export class Wilds {
   update(dt: number, focus: THREE.Vector3, self: SelfState | null, night: number, indoors: boolean, far: number, fx: Particles) {
     this.group.visible = !indoors || focus.z > -112; this.life.update(dt, focus, night, indoors, far, fx, (at) => audio.wings(at));
     const d = (x: number, z: number) => Math.hypot(focus.x - x, focus.z - z), fall = d(FALL.x, FALL.foot), lake = Math.max(0, d(PLACES.lake.x, PLACES.lake.z) - 30); audio.setWater(indoors ? 0 : Math.max(Math.max(0, 1 - fall / 60) ** 2, Math.max(0, 1 - lake / 22) ** 2 * 0.16)); if (indoors) return;
-    this.time += dt; const t = this.time; this.sails.rotation.z = t * 0.34; this.falls.visible = fall < far + 20;
+    this.time += dt; const t = this.time; this.mill.visible = d(this.mill.position.x, this.mill.position.z) < far + 10; this.sails.rotation.z = t * 0.34; this.falls.visible = fall < far + 20;
     const key = self ? `${self.save.memories.length}|${self.save.stones.length}` : '';
     if (self && key !== this.key) { this.key = key; this.near = '?'; this.stones.forEach((w, i) => this.shards.setColorAt(i, this.c.set(self.save.stones.includes(w.id) ? '#7fe4ff' : '#5a5668'))); this.shards.instanceColor!.needsUpdate = true; }
     const close = this.spots.map((o, i) => (d(o.x, o.z) < 70 ? i : -1)).filter((i) => i >= 0), near = close.join(); if (near !== this.near) { this.near = near; let n = 0; for (const f of this.figures) if (close.includes(f.spot)) { this.ghosts.setMatrixAt(n, f.m); this.seen.setX(n++, self?.save.memories.includes(this.spots[f.spot].id) ? 1 : 0); } this.ghosts.count = n; this.ghosts.visible = n > 0; this.ghosts.instanceMatrix.needsUpdate = this.seen.needsUpdate = true; }

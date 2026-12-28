@@ -19,12 +19,13 @@ import { GraphicsTest, type Variant } from '../render/GraphicsTest';
 import { Overlay } from '../render/Overlay';
 import { speedCheck } from '../render/SpeedCheck';
 import { shared } from '../render/materials';
+import { still } from '../render/scenery';
 import { Renderer } from '../render/Renderer';
 import type { Quality } from '../render/quality';
 import { loadSurfaces } from '../render/surfaces';
 import { Sky } from '../render/Sky';
 import { Ambience } from '../world/Ambience';
-import { buildStructures } from '../world/Buildings';
+import { Structures } from '../world/Buildings';
 import { buildCrypt } from '../world/Crypt';
 import { Delve } from '../world/Delve';
 import { Props } from '../world/Props';
@@ -38,9 +39,11 @@ import { Wilds } from '../world/Wilds';
 
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** What is over as soon as it has been seen or heard. */
+const PASSING = new Set<SimEvent['e']>(['damage', 'heal', 'mana', 'evade', 'swing', 'ability', 'power', 'deep', 'arc', 'projectile', 'impact', 'block', 'heard', 'song', 'mended', 'aggro']);
 /** Ties input, movement, the simulation link and rendering together. One instance per play session. */
 export class Engine {
-  private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private wilds!: Wilds; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private delve = new Delve(); private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
+  private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private wilds!: Wilds; private ambience!: Ambience; private overlay!: Overlay; private crypt!: ReturnType<typeof buildCrypt>; private delve = new Delve(); private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: Structures;
   private test: GraphicsTest | null = null; private hidden: () => THREE.Object3D[] = () => []; private drawing = true;
   private score = new Score(); private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { power: boolean; slot: number; until: number } | null = null; /** When the last ability was asked for, until the simulation reports its pause. */ private askedAt = -1; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private readAt = { x: 0, z: 0 }; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
 
@@ -51,10 +54,12 @@ export class Engine {
     const s = useSettings.getState();
     const step = async (label: string, v: number) => { progress(label, v); await breathe(); if (this.disposed) throw new Error('cancelled'); };
     await step('Waking the old stones', 0.05); this.physics = await Physics.create();
-    await step('Lighting the sky', 0.2); this.renderer = new Renderer(this.canvas, s.auto ? 'low' : s.quality); const { scene, camera, quality } = this.renderer; await loadSurfaces(); this.sky = new Sky(scene); this.sky.setShadows(quality.shadows);
-    await step('Painting Eldoria', 0.3); const ground = paintGround(quality.ground); this.terrain = buildTerrain(ground); scene.add(this.terrain); bridge.minimap = paintMinimap(ground);
-    await step('Raising Hollowmere', 0.5); this.buildings = buildStructures(); scene.add(this.buildings); this.water = buildWater(); scene.add(this.water.mesh);
-    await step('Opening the crypt', 0.6); this.crypt = buildCrypt(); scene.add(this.crypt);
+    await step('Lighting the sky', 0.2); this.renderer = new Renderer(this.canvas, s.auto ? 'low' : s.quality);
+    // Old graphics chips start on the preset made for them, so the richer one is never even prepared.
+    if (s.auto && (this.renderer.info.old || this.renderer.info.software)) this.renderer.setQuality('lowest'); const { scene, camera, quality } = this.renderer; await loadSurfaces(); this.sky = new Sky(scene); this.sky.setShadows(quality.shadows);
+    await step('Painting Eldoria', 0.3); const ground = paintGround(quality.ground); this.terrain = still(buildTerrain(ground)); scene.add(this.terrain); bridge.minimap = paintMinimap(ground);
+    await step('Raising Hollowmere', 0.5); this.buildings = new Structures(); scene.add(this.buildings.group); this.water = buildWater(); scene.add(this.water.mesh);
+    await step('Opening the crypt', 0.6); this.crypt = buildCrypt(); scene.add(this.crypt.group);
     await step('Growing the Gloamwood', 0.72); this.veg = new Vegetation(); this.veg.ground = ground; this.veg.setDensity(quality.grass); scene.add(this.veg.group);
     await step('Gathering the villagers', 0.86); this.props = new Props(); this.sacred = new Sacred(); this.wilds = new Wilds(); scene.add(this.delve.group, this.props.group, this.sacred.group, this.wilds.group, this.ring.mesh);
     this.fx = new Effects(scene); this.zones = new Zones(this.fx); this.fx.particles.density = quality.particles; this.ambience = new Ambience(scene); this.ambience.setLights(quality.lights);
@@ -65,7 +70,7 @@ export class Engine {
     this.input.onClick = (x, y) => this.click(x, y); this.input.onKey = (c) => this.key(c);
     this.net.onFrame = (f) => this.frame(f);
     Object.assign(bridge, { testGraphics: () => this.testGraphics(), send: (c: Parameters<Transport['send']>[0]) => this.net.send(c), now: () => this.views.now, useAbility: (n: number) => this.ability(n), dodge: () => this.input.tap('KeyQ'), usePower: (n: number) => this.power(n), usePotion: (k: 'heal' | 'mana') => this.potion(k), interact: () => this.interact() });
-    await step('Entering the world', 0.95); this.net.update(0); this.renderer.gl.compile(scene, camera);
+    await step('Entering the world', 0.95); this.net.update(0); this.renderer.prepare(this.plain ? this.fx.warm : scene);
     useGame.setState({ softwareGraphics: this.renderer.info.software }); this.tick(1 / 60); if (s.auto) this.startAuto(); await step('Entering the world', 1);
   }
   /** Times a few frames to pick a starting point, then keeps adjusting while you play. */
@@ -76,10 +81,10 @@ export class Engine {
   }
   private setGraphics(level: Quality, scale: number, reach = 1) {
     this.reach = reach; this.renderer.setScale(scale); if (level === this.renderer.level) return;
-    this.renderer.setQuality(level); this.applyLevel();
+    this.renderer.setQuality(level); this.applyLevel(); this.renderer.prepare(this.fx.warm);
   }
   private applyLevel() {
-    const q = this.renderer.quality, plain = this.renderer.level === 'lowest'; this.sky.setPlain(plain); this.water.setPlain(plain); this.plain = plain; if (plain && !this.lite) { this.lite = new LiteWorld(this.terrain, this.buildings, this.crypt, this.veg); this.renderer.scene.add(this.lite.group); } if (this.lite) this.lite.group.visible = plain; this.terrain.visible = this.buildings.visible = !plain; this.fx.flashLight.visible = !plain; this.sky.setShadows(q.shadows); this.veg.setDensity(q.grass); this.ambience.setLights(q.lights); this.fx.particles.density = q.particles;
+    const q = this.renderer.quality, plain = this.renderer.level === 'lowest'; this.sky.setPlain(plain); this.water.setPlain(plain); this.plain = plain; if (!plain) this.buildings.prepare(); if (plain && !this.lite) { this.lite = new LiteWorld(this.terrain, this.buildings.shapes, this.crypt.shape, this.veg); this.renderer.scene.add(this.lite.group); } if (this.lite) this.lite.group.visible = plain; this.terrain.visible = this.buildings.group.visible = !plain; this.fx.flashLight.visible = !plain; this.sky.setShadows(q.shadows); this.veg.setDensity(q.grass); this.ambience.setLights(q.lights); this.fx.particles.density = q.particles;
   }
   start() {
     this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const real = (t - this.last) / 1000, dt = Math.min(0.1, real); this.last = t; if (!this.test) this.auto?.tick(real, !this.ui.self?.inCombat); this.frames++; this.fpsT += real;
@@ -96,7 +101,7 @@ export class Engine {
     const people = () => { const l: THREE.Object3D[] = []; scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) l.push(o); }); return l; };
     let facts: string[] = []; const variants = [
       { name: 'as you were playing', on: () => this.setGraphics(back.level, back.scale, back.reach), off: () => {} }, at('low', 0.7, undefined, undefined, 'low'), { name: 'low, tiny picture', on: () => { facts = this.renderer.describe(); this.setGraphics('low', 0.2); }, off: () => {} },
-      without('characters', people), without('trees or plants', () => [this.veg.group]), without('ground', () => [this.terrain]), without('buildings', () => [this.buildings, this.crypt, this.delve.group]), without('sky or water', () => [this.sky.mesh, this.water.mesh]), without('animals or falls', () => [this.wilds.group]), without('particles', () => [this.fx.particles.points]),
+      without('characters', people), without('trees or plants', () => [this.veg.group]), without('ground', () => [this.terrain]), without('buildings', () => [this.buildings.group, this.crypt.group, this.delve.group]), without('sky or water', () => [this.sky.mesh, this.water.mesh]), without('animals or falls', () => [this.wilds.group]), without('particles', () => [this.fx.particles.points]),
       at('low', 0.7, () => { this.ambience.setLights(0); this.fx.flashLight.visible = false; }, () => { this.ambience.setLights(this.renderer.quality.lights); this.fx.flashLight.visible = true; }, 'low, no lamps'),
       cls('low, no minimap', 'test-nomap'), cls('low, no panels or names', 'test-nohud'),
       at('low', 0.7, () => { this.drawing = false; }, () => { this.drawing = true; }, 'panels only, no 3D'),
@@ -131,8 +136,8 @@ export class Engine {
     const pos = this.player.pos, inside = insideCrypt(pos.x, pos.y, pos.z), { quality, camera } = this.renderer, far = quality.far * this.reach, v = this.player.vel;
     shared.uReach.value = this.cam.update(dt, this.input, pos, inside);
     this.views.update(gdt, paused, camera.position, far, { pos, yaw: this.player.yaw, speed: this.player.speed, grounded: this.player.grounded, vy: v.y, heading: angleDiff(this.player.yaw, Math.atan2(v.x, v.z)) });
-    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); this.veg.update(camera.position, far); this.showWorld(!inDelve(pos.x)); this.veg.group.visible = !this.plain && !this.delve.room && (!inside || pos.z > -112); this.crypt.visible = !this.plain && !this.delve.room && pos.z < -40; this.delve.update(gdt, self?.run ?? null, this.plain, this.fx.particles); if (this.plain && !this.delve.room) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
-    this.props.update(gdt, pos, camera.position, self, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.wilds.update(gdt, pos, self, shared.uNight.value, inside, far, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.height);
+    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), far, this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); if (!this.plain) { this.veg.update(camera.position, far); this.buildings.update(camera.position, far); } this.showWorld(!inDelve(pos.x)); this.veg.group.visible = !this.plain && !this.delve.room && (!inside || pos.z > -112); this.crypt.group.visible = !this.plain && !this.delve.room && pos.z < -40; this.delve.update(gdt, self?.run ?? null, this.plain, this.fx.particles); if (this.plain && !this.delve.room) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
+    this.props.update(gdt, pos, camera.position, self, far, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.wilds.update(gdt, pos, self, shared.uNight.value, inside, far, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.height);
     const tv = this.targetId === null ? null : this.views.enemies.get(this.targetId) ?? null; if (this.targetId !== null && (!tv || tv.snap.state === 'dead')) this.setTarget(null);
     if (tv && dist2(tv.x, tv.z, pos.x, pos.z) > 60) this.setTarget(null);
     this.ring.update(tv?.x ?? 0, tv?.y ?? 0, tv?.z ?? 0, tv ? ENEMIES[tv.snap.type].radius * enemySize(tv.snap) + 0.4 : 1, tv?.snap.type === 'dummy' ? '#ffd45a' : '#ff4a3a', !!tv);
@@ -145,7 +150,7 @@ export class Engine {
     Object.assign(bridge.view, { x: pos.x, z: pos.z, yaw: this.player.yaw, cam: this.cam.yaw }); this.input.endFrame();
   }
   /** Nothing above ground is drawn while the player is in the Deep. */
-  private showWorld(on: boolean) { this.terrain.visible = this.buildings.visible = on && !this.plain; if (this.lite) this.lite.group.visible = on && this.plain; for (const o of [this.water.mesh, this.props.group, this.sacred.group, this.wilds.group, this.sky.mesh]) o.visible = on; }
+  private showWorld(on: boolean) { this.terrain.visible = this.buildings.group.visible = on && !this.plain; if (this.lite) this.lite.group.visible = on && this.plain; for (const o of [this.water.mesh, this.props.group, this.sacred.group, this.wilds.group, this.sky.mesh]) o.visible = on; }
   private surface(): 'soft' | 'stone' { const p = this.player.pos; return insideCrypt(p.x, p.y, p.z) || dist2(p.x, p.z, 0, 50) < 14 ? 'stone' : 'soft'; }
 
   /** Pushes slow-changing facts to the React HUD ten times a second. */
@@ -175,7 +180,8 @@ export class Engine {
     if (f.self && ui.self && (f.self.cooldowns.potion?.t0 ?? 0) > (ui.self.cooldowns.potion?.t0 ?? 0)) audio.ui('potion');
     const o = ui.me; if (!o || o.hp !== me.hp || o.mp !== me.mp || o.maxHp !== me.maxHp || o.maxMp !== me.maxMp || o.level !== me.level || o.dead !== me.dead || o.shield !== me.shield || o.cast?.t0 !== me.cast?.t0 || String(o.omens) !== String(me.omens)) patch.me = me;
     if (Object.keys(patch).length) useGame.setState(patch); bridge.view.enemies = f.snap.enemies; bridge.view.players = f.snap.players;
-    for (const ev of f.events) this.event(ev);
+    // Nothing is drawn while the page is hidden, so what only flashes past would pile up and go off all at once.
+    for (const ev of f.events) if (!document.hidden || !PASSING.has(ev.e)) this.event(ev);
   }
 
   private event(ev: SimEvent) {

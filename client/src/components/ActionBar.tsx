@@ -18,7 +18,7 @@ function Cooldown({ id, pause = false }: { id: AbilityId | PowerId | 'potion' | 
   const shade = useRef<HTMLDivElement>(null), num = useRef<HTMLSpanElement>(null), busy = useRef(false);
   useFrame(() => {
     const el = shade.current, n = num.current, self = useGame.getState().self; if (!el || !n || !self) return;
-    const now = bridge.now(), cd = self.cooldowns[id], long = cd ? cd.t1 - cd.t0 : 1, left = cd ? Math.max(0, cd.t1 - now) : 0, wait = pause ? Math.max(0, self.gcd - now) : 0, short = wait > left, f = Math.min(1, short ? wait / 0.5 : left / long);
+    const now = bridge.now(), cd = self.cooldowns[id], long = cd ? cd.t1 - cd.t0 : 1, left = cd ? Math.max(0, cd.t1 - now) : 0, wait = pause ? Math.max(0, self.gcd - now) : 0, short = wait > left, f = Math.min(1, short ? wait / 0.5 : left && left / long);
     if (f > 0) { el.style.setProperty('--cd', `${f * 360}deg`); el.classList.toggle('pause', short); } if (el.hidden !== f <= 0) el.hidden = f <= 0;
     if (busy.current && !left && long > 1.6) { const key = el.parentElement!; key.classList.remove('ready-now'); void key.offsetWidth; key.classList.add('ready-now'); } busy.current = left > 0;
     const s = left > 0.05 && long > 1.6 ? (left < 3 ? left.toFixed(1) : String(Math.ceil(left))) : ''; if (n.textContent !== s) n.textContent = s;

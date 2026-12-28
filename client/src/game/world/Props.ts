@@ -6,6 +6,7 @@ import type { Rig } from '../characters/Rig';
 import type { Particles } from '../combat/Particles';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
+import { restful } from '../render/scenery';
 
 const LID: [number, number, number] = [0, 0.36, -0.46];
 export function chestGeometry() {
@@ -34,19 +35,19 @@ export function npcMarker(id: string, self: SelfState | null): Marker {
 /** NPCs, chests, crates and the relic. */
 export class Props {
   readonly group = new THREE.Group(); readonly npcs: NpcView[] = [];
-  private spots: { id: SpotId; mesh: THREE.Mesh }[] = []; private chests: { id: string; lid: THREE.Mesh; open: number; x: number; y: number; z: number }[] = []; private crates: { i: number; mesh: THREE.Mesh }[] = []; private heart: THREE.Mesh; private flames: THREE.Mesh[]; private seal: THREE.Mesh; private marks: Record<'offer' | 'ready' | 'active', THREE.BufferGeometry>; private time = 0;
+  private spots: { id: SpotId; mesh: THREE.Mesh }[] = []; private hidden: THREE.Mesh[] = []; private chests: { id: string; all: THREE.Group; lid: THREE.Mesh; open: number; x: number; y: number; z: number }[] = []; private crates: { i: number; mesh: THREE.Mesh }[] = []; private heart: THREE.Mesh; private flames: THREE.Mesh[]; private seal: THREE.Mesh; private marks: Record<'offer' | 'ready' | 'active', THREE.BufferGeometry>; private time = 0;
 
   constructor() {
     const mark = (q: boolean, c: string) => { const b = new GeoBuilder(), o = { glow: 1.3 }; if (q) { b.add(new THREE.TorusGeometry(0.15, 0.055, 5, 10, Math.PI * 1.35).rotateZ(-Math.PI * 0.42), c, [0, 0.36, 0], undefined, o); b.box(0.1, 0.2, 0.1, c, [0.02, 0.13, 0], undefined, o); } else b.taper(0.1, 0.1, 0.19, 0.12, 0.44, c, [0, 0.3, 0], undefined, o); b.ball(0.075, c, [0, -0.06, 0], undefined, o, 0); return b.build(); };
     this.marks = { offer: mark(false, '#ffcb3d'), ready: mark(true, '#ffcb3d'), active: mark(true, '#8b8a99') };
     for (const def of NPCS) { const rig = buildHumanoid(npcLook(def)), y = heightAt(def.x, def.z), m = new THREE.Mesh(this.marks.offer, worldMaterial); rig.root.position.set(def.x, y, def.z); rig.root.rotation.y = def.facing; m.position.set(def.x, y + 2.35, def.z); m.visible = false; this.group.add(rig.root, m); const anim = newAnim(); anim.idleStyle = def.look.kind === 'smith' ? 'smith' : 'npc'; this.npcs.push({ def, rig, anim, mark: m, y }); }
     const geo = chestGeometry();
-    for (const c of CHESTS) { const y = heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(...LID); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, lid, open: 0, x: c.x, y, z: c.z }); }
+    for (const c of CHESTS) { const y = heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(...LID); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, all: restful(g), lid, open: 0, x: c.x, y, z: c.z }); }
     const cb = new GeoBuilder(); cb.box(0.9, 0.8, 0.9, '#a5733f', [0, 0.42, 0]); for (const y of [0.08, 0.76]) cb.box(0.98, 0.12, 0.98, '#5b3d28', [0, y, 0]); for (const x of [-0.43, 0.43]) for (const z of [-0.43, 0.43]) cb.box(0.13, 0.8, 0.13, '#5b3d28', [x, 0.42, z]); cb.box(0.4, 0.4, 0.04, '#3f7fa8', [0, 0.42, 0.46], [0, 0, 0.785]); cb.box(0.2, 0.2, 0.05, '#ffcf5a', [0, 0.42, 0.47], [0, 0, 0.785], { glow: 0.6 });
     const cg = cb.build(); CRATES.forEach((c, i) => { const mesh = new THREE.Mesh(cg, worldMaterial); mesh.castShadow = true; mesh.position.set(c.x, heightAt(c.x, c.z), c.z); mesh.rotation.y = i * 1.3; this.group.add(mesh); this.crates.push({ i, mesh }); });
     const shapes = new Map<SpotLook, THREE.BufferGeometry>(); for (const id of SPOT_IDS) { const s = SPOTS[id]; if (!shapes.has(s.look)) shapes.set(s.look, SPOT_SHAPES[s.look]()); const mesh = new THREE.Mesh(shapes.get(s.look)!, worldMaterial); mesh.castShadow = true; mesh.position.set(s.x, heightAt(s.x, s.z), s.z); mesh.rotation.y = (s.x * 7 + s.z) % 6; mesh.visible = false; this.group.add(mesh); this.spots.push({ id, mesh }); }
     // No light and no mark: whoever finds these was looking.
-    for (const id of HIDDEN_IDS) { const h = HIDDEN[id]; if (!shapes.has(h.look)) shapes.set(h.look, SPOT_SHAPES[h.look]()); const mesh = new THREE.Mesh(shapes.get(h.look)!, worldMaterial); mesh.castShadow = true; mesh.scale.setScalar(0.7); mesh.position.set(h.x, heightAt(h.x, h.z) - 0.05, h.z); mesh.rotation.y = h.x % 6; this.group.add(mesh); }
+    for (const id of HIDDEN_IDS) { const h = HIDDEN[id]; if (!shapes.has(h.look)) shapes.set(h.look, SPOT_SHAPES[h.look]()); const mesh = new THREE.Mesh(shapes.get(h.look)!, worldMaterial); mesh.castShadow = true; mesh.scale.setScalar(0.7); mesh.position.set(h.x, heightAt(h.x, h.z) - 0.05, h.z); mesh.rotation.y = h.x % 6; this.group.add(mesh); this.hidden.push(mesh); }
     const hb = new GeoBuilder(); hb.add(new THREE.OctahedronGeometry(0.34).scale(0.85, 1.25, 0.6), '#58ffd0', [0, 0, 0], undefined, { glow: 1.8 }); hb.ring(0.48, 0.04, '#ffcf5a', [0, 0, 0], [0.4, 0, 0], { glow: 0.7 }); hb.ring(0.56, 0.03, '#ffcf5a', [0, 0, 0], [-0.6, 0, 0.9], { glow: 0.7 });
     this.heart = new THREE.Mesh(hb.build(), worldMaterial); this.group.add(this.heart);
     const fg = new GeoBuilder(); fg.add(new THREE.OctahedronGeometry(0.3).scale(0.7, 1.6, 0.7), '#ffc85a', [0, 0, 0], undefined, { glow: 1.8 }); const flame = fg.build(); this.flames = WARDS.map((w) => { const m = new THREE.Mesh(flame, worldMaterial); m.position.set(w.x, heightAt(w.x, w.z) + 4.4, w.z); this.group.add(m); return m; });
@@ -58,18 +59,19 @@ export class Props {
   spotVisible(id: SpotId, self: SelfState | null) { const st = self?.save.quests[SPOT_QUEST[id]]?.status; return st === 'active' || st === 'ready'; }
   crateVisible(i: number, self: SelfState | null) { const st = self?.save.quests.q3?.status; return st !== 'ready' && st !== 'done' && !self?.save.crates.includes(i); }
 
-  update(dt: number, focus: THREE.Vector3, cam: THREE.Vector3, self: SelfState | null, fx: Particles) {
-    this.time += dt;
+  update(dt: number, focus: THREE.Vector3, cam: THREE.Vector3, self: SelfState | null, far: number, fx: Particles) {
+    // Small things vanish well before the fog does
+    this.time += dt; const reach = Math.min(90, far), small = Math.min(72, far), close = (o: { x: number; z: number }) => dist2(focus.x, focus.z, o.x, o.z) < small; for (const m of this.hidden) m.visible = close(m.position);
     for (const n of this.npcs) {
-      const d = dist2(focus.x, focus.z, n.def.x, n.def.z); n.rig.root.visible = d < 90; const k = npcMarker(n.def.id, self); n.mark.visible = !!k && d < 90; if (!n.rig.root.visible) continue; const away = dist2(cam.x, cam.z, n.def.x, n.def.z); n.rig.shadow = away < 48; n.rig.distance = away;
+      const d = dist2(focus.x, focus.z, n.def.x, n.def.z); n.rig.root.visible = d < reach; const k = npcMarker(n.def.id, self); n.mark.visible = !!k && d < reach; if (!n.rig.root.visible) continue; const away = dist2(cam.x, cam.z, n.def.x, n.def.z); n.rig.shadow = away < 48; n.rig.distance = away;
       if (k) { n.mark.geometry = this.marks[k]; n.mark.position.y = n.y + 2.32 + Math.sin(this.time * 2.4) * 0.06; n.mark.rotation.y = this.time * 1.6; }
       // Turn to face a nearby player
       const want = d < 5 ? Math.atan2(focus.x - n.def.x, focus.z - n.def.z) : n.def.facing, cur = n.rig.root.rotation.y; let df = (want - cur) % (Math.PI * 2); if (df > Math.PI) df -= Math.PI * 2; if (df < -Math.PI) df += Math.PI * 2; n.rig.root.rotation.y = cur + df * Math.min(1, dt * 4);
       n.anim.near = d < 5; animateHumanoid(n.rig, n.anim, dt); n.rig.tick(dt);
     }
-    for (const c of this.chests) { const left = self?.save.chests[c.id], opened = !!left; c.open += ((opened ? 1 : 0) - c.open) * Math.min(1, dt * 5); c.lid.rotation.x = -c.open * 1.7; if ((!opened || left!.length) && Math.random() < dt * 5 && dist2(focus.x, focus.z, c.x, c.z) < 45) fx.emit(c.x + (Math.random() - 0.5), c.y + 0.7, c.z + (Math.random() - 0.5), 0, 0.7, 0, 1, 0.8, 0.35, 0.22, 1.3); }
-    for (const c of this.crates) { c.mesh.visible = this.crateVisible(c.i, self); if (c.mesh.visible && self?.save.quests.q3?.status === 'active' && Math.random() < dt * 4) fx.emit(c.mesh.position.x + (Math.random() - 0.5), c.mesh.position.y + 1, c.mesh.position.z + (Math.random() - 0.5), 0, 0.8, 0, 1, 0.8, 0.35, 0.24, 1.2); }
-    for (const { id, mesh } of this.spots) { mesh.visible = this.spotVisible(id, self); if (!mesh.visible || dist2(focus.x, focus.z, mesh.position.x, mesh.position.z) > 60) continue; const found = self!.save.found.includes(id), candle = SPOTS[id].look === 'candle', p = mesh.position; if (candle && found) { if (Math.random() < dt * 16) fx.emit(p.x, p.y + 0.72, p.z, 0, 0.5, 0, 1, 0.75, 0.3, 0.3, 0.7); } else if (!found && Math.random() < dt * 7) fx.emit(p.x + (Math.random() - 0.5) * 0.9, p.y + 0.6, p.z + (Math.random() - 0.5) * 0.9, 0, 0.9, 0, 1, 0.82, 0.4, 0.26, 1.4); }
+    for (const c of this.chests) { if (!(c.all.visible = close(c))) continue; const left = self?.save.chests[c.id], opened = !!left; c.open += ((opened ? 1 : 0) - c.open) * Math.min(1, dt * 5); c.lid.rotation.x = -c.open * 1.7; if ((!opened || left!.length) && Math.random() < dt * 5 && dist2(focus.x, focus.z, c.x, c.z) < 45) fx.emit(c.x + (Math.random() - 0.5), c.y + 0.7, c.z + (Math.random() - 0.5), 0, 0.7, 0, 1, 0.8, 0.35, 0.22, 1.3); }
+    for (const c of this.crates) { c.mesh.visible = close(c.mesh.position) && this.crateVisible(c.i, self); if (c.mesh.visible && self?.save.quests.q3?.status === 'active' && Math.random() < dt * 4) fx.emit(c.mesh.position.x + (Math.random() - 0.5), c.mesh.position.y + 1, c.mesh.position.z + (Math.random() - 0.5), 0, 0.8, 0, 1, 0.8, 0.35, 0.24, 1.2); }
+    for (const { id, mesh } of this.spots) { mesh.visible = close(mesh.position) && this.spotVisible(id, self); if (!mesh.visible || dist2(focus.x, focus.z, mesh.position.x, mesh.position.z) > 60) continue; const found = self!.save.found.includes(id), candle = SPOTS[id].look === 'candle', p = mesh.position; if (candle && found) { if (Math.random() < dt * 16) fx.emit(p.x, p.y + 0.72, p.z, 0, 0.5, 0, 1, 0.75, 0.3, 0.3, 0.7); } else if (!found && Math.random() < dt * 7) fx.emit(p.x + (Math.random() - 0.5) * 0.9, p.y + 0.6, p.z + (Math.random() - 0.5) * 0.9, 0, 0.9, 0, 1, 0.82, 0.4, 0.26, 1.4); }
     this.heart.visible = this.heartVisible(self); if (this.heart.visible) { const beat = 1 + Math.max(0, Math.sin(this.time * 3)) ** 8 * 0.18; this.heart.position.set(ALTAR.x, CRYPT_FLOOR + 2.1 + Math.sin(this.time) * 0.1, ALTAR.z); this.heart.rotation.y = this.time * 0.7; this.heart.scale.setScalar(beat); if (dist2(focus.x, focus.z, ALTAR.x, ALTAR.z) < 40 && Math.random() < dt * 12) fx.emit(ALTAR.x + (Math.random() - 0.5) * 1.2, CRYPT_FLOOR + 1.4, ALTAR.z + (Math.random() - 0.5) * 0.8, 0, 0.9, 0, 0.3, 1, 0.8, 0.26, 1.5); }
   }
   /** Wardstone flames for everyone who has lit them, and the seal while its quest is running. */

@@ -211,8 +211,8 @@ export class Visitors {
 }
 
 /* ---------- Choices the player makes ---------- */
-/** False, with a word to the player, while they are fighting. */
-export const calmFor = (sim: GameSim, p: Player) => !fighting(sim, p) || (sim.notice(p, 'You cannot change rare finds while fighting.'), false);
+/** False, with a word to the player, while they are fighting or still owe one of their finds. */
+export const calmFor = (sim: GameSim, p: Player) => { const why = fighting(sim, p) ? 'You cannot change rare finds while fighting.' : p.finds.brink || p.finds.owed.length ? 'Not before you have paid what you owe.' : null; if (why) sim.notice(p, why); return !why; };
 export function takeOff(sim: GameSim, p: Player, slot: SlotId) { if (!calmFor(sim, p)) return; delete p.save.equipment[slot]; dropFinds(p); refreshStats(p); }
 export function findCommand(sim: GameSim, p: Player, cmd: Extract<Command, { c: 'find' }>) {
   const s = p.save;

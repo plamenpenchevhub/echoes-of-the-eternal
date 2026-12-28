@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { CELL, GRID, heightGrid, WORLD_HALF } from '@echoes/shared';
 import { LiteCells, liteMaterial, liteModel } from '../render/Lite';
+import { gap, still } from '../render/scenery';
 import type { Vegetation } from './Vegetation';
 
 const SQUARE = 50, TILE = 20;
 
 /** The whole region again for the Lowest preset, with a small fraction of the corners. Made the first time it is needed. */
 export class LiteWorld {
-  readonly group = new THREE.Group();
+  readonly group = new THREE.Group(); private squares: { o: THREE.Mesh; i: number; j: number; wide: THREE.Mesh | null }[]; private seen = '';
   private outside: THREE.Group; /** The same squares with only the biggest parts, for those further away. */ private distant: THREE.Group; private inside: THREE.Group; private land = new THREE.Group(); private tiles: { mesh: THREE.Mesh; fine: THREE.BufferGeometry; coarse: THREE.BufferGeometry; x: number; z: number }[] = [];
 
-  constructor(terrain: THREE.Object3D, buildings: THREE.Object3D, crypt: THREE.Object3D, veg: Vegetation) {
+  constructor(terrain: THREE.Object3D, buildings: THREE.BufferGeometry[], crypt: THREE.BufferGeometry, veg: Vegetation) {
     const world = liteMaterial('world'), out = new LiteCells(SQUARE), away = new LiteCells(SQUARE), within = new LiteCells(30), m = new THREE.Matrix4(), tint = new THREE.Color(), models = new Map<THREE.BufferGeometry, ReturnType<typeof liteModel>[]>();
-    buildings.traverse((o) => { if ((o as THREE.Mesh).isMesh) { out.add((o as THREE.Mesh).geometry, 0.6); away.add((o as THREE.Mesh).geometry, 1.08); } });
+    for (const g of buildings) { out.add(g, 0.6); away.add(g, 1.08); }
     for (const im of veg.solid) { let l = models.get(im.geometry); const old = im.geometry.userData.lite as THREE.BufferGeometry; if (!l) models.set(im.geometry, (l = [liteModel(old, 1.3), liteModel(old, 2)])); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, m); im.getColorAt(i, tint); out.instance(l[0], m, tint); away.instance(l[1], m, tint); } }
-    crypt.traverse((o) => { if ((o as THREE.Mesh).isMesh) within.add((o as THREE.Mesh).geometry, 1.75, 3); });
+    within.add(crypt, 1.75, 3);
     this.outside = out.build(world); this.distant = away.build(world); this.inside = within.build(world);
     let map: THREE.Texture | null = null; terrain.traverse((o) => { if (o.name === 'terrain') map = ((o as THREE.Mesh).material as THREE.MeshLambertMaterial).map; });
     const mat = liteMaterial('ground', { map: { value: map } }), g = heightGrid();
@@ -22,14 +23,15 @@ export class LiteWorld {
       const fine = tile(g, i, j, 1), mesh = new THREE.Mesh(fine, mat); this.land.add(mesh); this.tiles.push({ mesh, fine, coarse: tile(g, i, j, 4), x: -WORLD_HALF + (i + TILE / 2) * CELL, z: -WORLD_HALF + (j + TILE / 2) * CELL });
     }
     terrain.traverse((o) => { if (o.name === 'cap') this.land.add(new THREE.Mesh((o as THREE.Mesh).geometry, (o as THREE.Mesh).material)); });
-    this.group.add(this.outside, this.distant, this.inside, this.land);
+    this.group.add(this.outside, this.distant, this.inside, this.land); still(this.group);
+    this.squares = this.outside.children.map((o) => { const [i, j] = o.name.split(':').map(Number); return { o: o as THREE.Mesh, i, j, wide: (this.distant.children.find((w) => w.name === o.name) as THREE.Mesh | undefined) ?? null }; });
   }
   update(cam: THREE.Vector3, far: number, inCrypt: boolean, nearCrypt: boolean) {
     this.outside.visible = this.distant.visible = !inCrypt || cam.z > -118; this.inside.visible = nearCrypt;
-    for (const g of [this.outside, this.distant, this.inside]) for (const o of g.children) { const s = (o as THREE.Mesh).geometry.boundingSphere!; o.visible = Math.hypot(s.center.x - cam.x, s.center.z - cam.z) - s.radius < far * 0.9; }
-    const [near, wide] = [this.outside.children, this.distant.children], close = new Set<string>();
-    for (const o of near) { const [i, j] = o.name.split(':').map(Number), dx = Math.max(i * SQUARE - cam.x, 0, cam.x - (i + 1) * SQUARE), dz = Math.max(j * SQUARE - cam.z, 0, cam.z - (j + 1) * SQUARE); if (Math.hypot(dx, dz) < 14) close.add(o.name); else o.visible = false; }
-    for (const o of wide) if (close.has(o.name)) o.visible = false;
+    // What is in reach only changes when the camera has moved a little
+    const at = `${Math.round(cam.x)},${Math.round(cam.z)},${far}`; if (at === this.seen) return; this.seen = at;
+    for (const g of [this.outside, this.distant, this.inside]) for (const o of g.children) o.visible = gap(o as THREE.Mesh, cam) < far * 0.9;
+    for (const { o, i, j, wide } of this.squares) { const dx = Math.max(i * SQUARE - cam.x, 0, cam.x - (i + 1) * SQUARE), dz = Math.max(j * SQUARE - cam.z, 0, cam.z - (j + 1) * SQUARE); if (Math.hypot(dx, dz) >= 14) o.visible = false; else if (wide) wide.visible = false; }
     for (const t of this.tiles) { const d = Math.hypot(t.x - cam.x, t.z - cam.z); t.mesh.visible = d < far + TILE * CELL * 0.75; t.mesh.geometry = d < TILE * CELL ? t.fine : t.coarse; }
   }
 }

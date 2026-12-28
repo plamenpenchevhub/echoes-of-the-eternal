@@ -130,7 +130,8 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
   if (a.deep) { castDeep(sim, p, a, e, cost); return; }
   pay(sim, p, a, cost); p.casts++;
   const lucky = a.cooldown > 2 && devotion(p.save, 'hecate') >= 3 && sim.rng() < 0.2;
-  if (lucky) sim.notice(p, 'Threefold. It is ready again.', true); else p.cooldowns[id] = { t0: t, t1: t + a.cooldown };
+  // Ready again at once, but still a new use: other rules tell one cast from the next by when it began.
+  if (lucky) sim.notice(p, 'Threefold. It is ready again.', true); p.cooldowns[id] = { t0: t, t1: lucky ? t : t + a.cooldown };
   spellSpent(sim, p, id); p.dirty = true;
   sim.emit({ e: 'ability', source: p.save.id, id, rune: a.rune?.id ?? null, target, x: p.x, z: p.z });
   if (a.target === 'enemy') p.autoAttack = true;

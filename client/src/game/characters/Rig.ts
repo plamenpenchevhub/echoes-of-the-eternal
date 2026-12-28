@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { liteMaterial, liteModel } from '../render/Lite';
 import { GeoBuilder } from '../render/GeoBuilder';
+import { restful } from '../render/scenery';
 import { characterMaterial, lighting, type CharacterMaterial } from '../render/materials';
 
 export type BoneDef = { name: string; parent: string | null; at: [number, number, number] };
@@ -19,7 +20,7 @@ export class Body {
 
 /** A skinned mesh that follows the game's bones. One draw call per character. */
 export class Rig {
-  readonly root = new THREE.Group();
+  readonly root = restful(new THREE.Group());
   readonly bones: Record<string, THREE.Bone> = {};
   readonly material: CharacterMaterial = characterMaterial();
   private rest: Record<string, THREE.Vector3> = {};

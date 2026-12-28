@@ -97,9 +97,9 @@ function enter(sim: GameSim, p: Player) {
 /** Takes away what the last room left: enemies, fields, traps and half-finished spells. */
 function sweep(sim: GameSim, p: Player) {
   for (const e of mine(sim, p)) { sim.ai.cancel(e); sim.enemies.delete(e.id); p.searched.delete(e.id); }
-  for (const z of [...p.grounds, ...p.traps]) sim.emit({ e: 'zoneEnd', id: z.zone });
+  sim.endGrounds(p);
   dropDeep(sim, p); dropFinds(p); sim.blasts = sim.blasts.filter((b) => b.owner !== p.save.id); sim.bolts = sim.bolts.filter((b) => b.owner !== p.save.id);
-  Object.assign(p, { grounds: [], traps: [], casting: null, target: null, autoAttack: false, dirty: true });
+  Object.assign(p, { casting: null, target: null, autoAttack: false, dirty: true });
 }
 function open(sim: GameSim, p: Player, run: Run, d: Door) {
   sweep(sim, p); run.n++; run.kind = d.kind as RoomKind; run.reward = d.reward; run.room = delveRoom(run.seed, run.n, run.kind, run.slot);

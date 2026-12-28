@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt, makeRng, STAIR, worldLayout, type Structure } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
+import { gap, still } from '../render/scenery';
 import type { Paint } from '../render/models';
 import { LANDMARKS } from './Landmarks';
 
@@ -94,14 +95,21 @@ function stair(b: GeoBuilder) {
   for (const [x, z, r] of [[-3.1, 0.9, 0.3], [3.2, 0.6, -0.4]]) b.model('grave.stone', {}, [x, -0.15, z], [0.08, r, r * 0.3], 0.75);
 }
 
-/** Merges every structure into one mesh per 80 m tile. */
-export function buildStructures(): THREE.Group {
-  const group = new THREE.Group(), tiles = new Map<string, GeoBuilder>();
+const TILE = 40;
+/** Every structure, merged into one mesh per square. Squares further away are drawn from simpler shapes, and those past the fog not at all. */
+export class Structures {
+  readonly group = new THREE.Group(); private tiles: { mesh: THREE.Mesh; full: THREE.BufferGeometry; far: THREE.BufferGeometry | null }[] = [];
+  constructor() { for (const g of merge()) { const mesh = new THREE.Mesh(g, worldMaterial); mesh.castShadow = mesh.receiveShadow = true; g.computeBoundingSphere(); this.group.add(mesh); this.tiles.push({ mesh, full: g, far: null }); } still(this.group); }
+  get shapes() { return this.tiles.map((t) => t.full); }
+  /** Makes the simpler shapes. The Lowest preset has its own and never needs these. */
+  prepare() { for (const t of this.tiles) if (!t.far) { t.far = GeoBuilder.distant(t.full, 0.3); t.far.boundingSphere = t.full.boundingSphere; } }
+  update(cam: THREE.Vector3, far: number) { const near = Math.max(40, far * 0.3); for (const t of this.tiles) { const d = gap(t.mesh, cam); t.mesh.visible = d < far; /* A few metres between the two limits keep a house from flickering. */ t.mesh.geometry = t.far && d > (t.mesh.geometry === t.far ? near - 3 : near) ? t.far : t.full; } }
+}
+function merge(): THREE.BufferGeometry[] {
+  const tiles = new Map<string, GeoBuilder>(), square = (x: number, z: number) => { const id = `${Math.floor((x + TILE / 2) / TILE)}:${Math.floor(z / TILE)}`; let b = tiles.get(id); if (!b) tiles.set(id, (b = new GeoBuilder())); return b; };
   lightSources.length = chimneys.length = 0;
   for (const s of worldLayout().structures) {
-    const id = `${Math.floor((s.x + 40) / 80)}:${Math.floor((s.z + 0) / 80)}`;
-    let b = tiles.get(id); if (!b) tiles.set(id, (b = new GeoBuilder()));
-    b.push(s.x, s.y, s.z, s.rot); MAKERS[s.kind](b, s); b.pop();
+    const b = square(s.x, s.z); b.push(s.x, s.y, s.z, s.rot); MAKERS[s.kind](b, s); b.pop();
     const at = (lx: number, ly: number, lz: number) => ({ x: s.x + Math.cos(s.rot) * lx + Math.sin(s.rot) * lz, y: s.y + ly, z: s.z - Math.sin(s.rot) * lx + Math.cos(s.rot) * lz });
     if (s.kind === 'elder' || (s.kind === 'house' && s.seed % 2 === 0)) chimneys.push(at(s.w * 0.176, 10.5, 0.3 - s.d * 0.488)); else if (s.kind === 'house') chimneys.push(at(0, 8.75, -s.d * 0.473)); else if (s.kind === 'inn') chimneys.push(at(s.w * 0.27, 8.6, -s.d * 0.437));
     if (s.kind === 'lamp') lightSources.push({ ...at(1.05, 2.1, 0), color: 0xffb25e, power: 16, kind: 'lamp' });
@@ -118,7 +126,6 @@ export function buildStructures(): THREE.Group {
     if (s.kind === 'waystone') lightSources.push({ ...at(0, 2, 0.9), color: 0x7fd8ff, power: 12, kind: 'lamp' });
     if (s.kind === 'house' || s.kind === 'inn' || s.kind === 'elder') lightSources.push({ ...at(s.kind === 'inn' ? 1.25 : s.w * 0.3, 2.4, s.d / 2 + 1.1), color: 0xffb25e, power: 14, kind: 'lamp' });
   }
-  { const b = tiles.get(`${Math.floor((STAIR.x + 40) / 80)}:${Math.floor(STAIR.z / 80)}`)!, y = heightAt(STAIR.x, STAIR.z); b.push(STAIR.x, y, STAIR.z, STAIR.rot); stair(b); b.pop(); lightSources.push({ x: STAIR.x + Math.sin(STAIR.rot) * 1.6, y: y + 2, z: STAIR.z + Math.cos(STAIR.rot) * 1.6, color: 0xa078ff, power: 26, kind: 'lamp' }); }
-  for (const b of tiles.values()) { const m = new THREE.Mesh(b.build(), worldMaterial); m.castShadow = m.receiveShadow = true; group.add(m); }
-  return group;
+  { const b = square(STAIR.x, STAIR.z), y = heightAt(STAIR.x, STAIR.z); b.push(STAIR.x, y, STAIR.z, STAIR.rot); stair(b); b.pop(); lightSources.push({ x: STAIR.x + Math.sin(STAIR.rot) * 1.6, y: y + 2, z: STAIR.z + Math.cos(STAIR.rot) * 1.6, color: 0xa078ff, power: 26, kind: 'lamp' }); }
+  return [...tiles.values()].map((b) => b.build());
 }

@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { ALTAR, CRYPT_FLOOR, CRYPT_PILLARS, CRYPT_ROOMS, CRYPT_TOMBS, cryptWalls, heightAt, makeRng } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
+import { still, tiled } from '../render/scenery';
 import { lightSources } from './Buildings';
 
 const BRICK = ['#54546e', '#5d5b77', '#4b4c63', '#666180', '#50556a'], TEAL = '#4dffd2';
 
 /** Dungeon interior: brick walls, tiled floors, rib arches, tombs and the Guardian's sanctum. */
-export function buildCrypt(): THREE.Group {
+export function buildCrypt(): { group: THREE.Group; shape: THREE.BufferGeometry } {
   const b = new GeoBuilder(), rng = makeRng(13), F = CRYPT_FLOOR, pick = () => BRICK[Math.floor(rng() * BRICK.length)];
   b.sharp = true;
   // Brick faces, with running bond
@@ -59,7 +60,6 @@ export function buildCrypt(): THREE.Group {
   for (const x of [-1, 1]) for (let i = 0; i < 5; i++) b.cyl(0.32 - i * 0.05, 0.46 - i * 0.05, 1.7, '#7a7692', [x * (2.4 + i * 0.62), F + 1.4 + i * 1.4, -183.3], [0, 0, -x * (0.55 - i * 0.24)], undefined, 6);
   b.ball(1.3, '#7a7692', [0, 4.6, -183.6], [1, 1.25, 0.5]); for (const x of [-1, 1]) b.ball(0.2, TEAL, [x * 0.45, 4.8, -182.95], [1.4, 0.7, 0.5], { glow: 2 });
   lightSources.push({ x: 0, y: 1.6, z: -179, color: 0x6fffe0, power: 40, kind: 'soul', indoor: true });
-  const m = new THREE.Mesh(b.build(), worldMaterial); m.receiveShadow = true;
-  const g = new THREE.Group(); g.add(m);
-  return g;
+  const shape = b.build(), group = tiled(shape, worldMaterial, 14); for (const o of group.children) o.receiveShadow = true;
+  return { group: still(group), shape };
 }
