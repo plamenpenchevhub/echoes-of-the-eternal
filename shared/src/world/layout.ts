@@ -86,7 +86,7 @@ function buildStructures(): Structure[] {
   }
   // Harrow Keep is still lived in, after a fashion.
   out.push(S('campfire', -141, -44, 0, 1.2, 1.2, 1), S('tent', -147, -42, 70, 4, 4, 3.2), S('crates', -150, -47, 20, 1.4, 1.2, 1.4), S('cart', -44, -78, 130, 1.5, 2.6, 1.4));
-  out.push(...buildLandmarks(S));
+  out.push(...buildLandmarks(S, [...WOLF_DENS, ...SECRET_SPOTS]));
   return out;
 }
 

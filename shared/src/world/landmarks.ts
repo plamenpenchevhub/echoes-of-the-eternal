@@ -35,7 +35,8 @@ function boards(S: Make, line: [number, number][], deck: number): Structure[] {
   return spots.map((s) => S('plank', s.x, s.z, s.rot, 2, STEP + 0.25, 0.14, s.y));
 }
 
-export function buildLandmarks(S: Make): Structure[] {
+/** `dens` are places of wolves and other finds that stay free. */
+export function buildLandmarks(S: Make, dens: readonly { x: number; z: number }[]): Structure[] {
   const { keep, choir, boneyard: bones, heartwood: oak, starfall: star, gate, colossus: king } = PLACES, rng = makeRng(911), out: Structure[] = [];
   // Withered Farm
   out.push(S('windmill', -71, -80, 35, 5.4, 5.4, 9.5), S('ruin', -50, -84, -40, 8, 7, 3.4), S('scarecrow', -52, -66, -20, 0.5, 0.5, 2.2), S('hay', -64, -86, 20, 1.6, 1.6, 1.2), S('hay', -60.5, -87, 80, 1.6, 1.6, 1.2));
@@ -73,7 +74,7 @@ export function buildLandmarks(S: Make): Structure[] {
   const kinds: [LandmarkKind, number, number, number][] = [['log', 4.6, 0.9, 0.8], ['stump', 1.3, 1.3, 0.9], ['menhir', 1.1, 0.8, 2.4], ['cairn', 1.2, 1.2, 1.2], ['oldwall', 4.4, 0.9, 1.7], ['log', 3.8, 0.8, 0.7]];
   for (let n = 0, left = 54; n < 1500 && left > 0; n++) {
     const x = (rng() * 2 - 1) * 158, z = (rng() * 2 - 1) * 158, [kind, w, d, h] = kinds[Math.floor(rng() * kinds.length)], rot = rng() * 360, path = distToPath(x, z);
-    if (path < 4.5 || path > 26 || slopeAt(x, z) > 0.45 || heightAt(x, z) < 0.5 || !wild(x, z) || out.some((o) => dist2(o.x, o.z, x, z) < 13)) continue;
+    if (path < 4.5 || path > 26 || slopeAt(x, z) > 0.45 || heightAt(x, z) < 0.5 || !wild(x, z) || dens.some((o) => dist2(o.x, o.z, x, z) < 10) || out.some((o) => dist2(o.x, o.z, x, z) < 13)) continue;
     out.push(S(kind, x, z, rot, w, d, h)); left--;
   }
   return out;
