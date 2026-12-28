@@ -11,6 +11,7 @@ import { delveRoom, doorPlaces, flowTo, follow, onFloor, roomColliders, squares,
 import { burst, damageEnemy, enemiesWithin, powerHit } from './combat';
 import { dropDeep } from './deep';
 import { addItem, refreshStats } from './inventory';
+import { dropFinds } from './finds';
 import { clearTimers, shield } from './path';
 import { missingRunes } from './pathSave';
 import type { CharacterSave, Command, Enemy, HitTag, Player } from './types';
@@ -97,7 +98,7 @@ function enter(sim: GameSim, p: Player) {
 function sweep(sim: GameSim, p: Player) {
   for (const e of mine(sim, p)) { sim.ai.cancel(e); sim.enemies.delete(e.id); p.searched.delete(e.id); }
   for (const z of [...p.grounds, ...p.traps]) sim.emit({ e: 'zoneEnd', id: z.zone });
-  dropDeep(sim, p); sim.blasts = sim.blasts.filter((b) => b.owner !== p.save.id); sim.bolts = sim.bolts.filter((b) => b.owner !== p.save.id);
+  dropDeep(sim, p); dropFinds(p); sim.blasts = sim.blasts.filter((b) => b.owner !== p.save.id); sim.bolts = sim.bolts.filter((b) => b.owner !== p.save.id);
   Object.assign(p, { grounds: [], traps: [], casting: null, target: null, autoAttack: false, dirty: true });
 }
 function open(sim: GameSim, p: Player, run: Run, d: Door) {
@@ -269,7 +270,7 @@ export function delveCrit(sim: GameSim, p: Player, e: Enemy, amount: number, tag
   sim.emit({ e: 'arc', from: [e.x, e.y + 1, e.z], to: [o.x, o.y + 1, o.z], school: 'storm' }); damageEnemy(sim, p, o, amount * 0.5 * blessed(p, 'forked'), false, 'storm', 'proc');
 }
 export function secondCandle(sim: GameSim, p: Player): boolean {
-  const run = p.run; if (!run?.candles) return false; run.candles--; p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.4); sim.notice(p, 'The first candle goes out. You light the second.', true); return true;
+  const run = p.run; if (!run?.candles) return false; run.candles--; p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.4, true); sim.notice(p, 'The first candle goes out. You light the second.', true); return true;
 }
 export function delveDodge(sim: GameSim, p: Player) {
   const k = blessed(p, 'rimestep'); if (!k) return; sim.emit({ e: 'impact', x: p.x, z: p.z, r: 4, school: 'frost' });

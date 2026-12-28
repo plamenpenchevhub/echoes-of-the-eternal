@@ -12,6 +12,8 @@ import type { EchoSource } from '../data/echoes';
 import type { PowerId } from '../data/powers';
 import type { HitExtra, RuneId } from '../data/runes';
 import type { PathSave } from './pathSave';
+import type { FindSave } from './findSave';
+import type { FindId } from '../data/finds';
 import type { PlaceId } from '../data/places';
 import type { DelveSave, MarkId, RewardId, RoomKind, RunEnd, RunView, ThemeId } from '../data/delve';
 import type { Run } from './delve';
@@ -43,6 +45,8 @@ export interface CharacterSave {
   path: PathSave;
   /** What is left of runs through the Restless Deep. */
   delve: DelveSave;
+  /** Rare finds, and the hunt for the ones still missing. */
+  finds: FindSave;
   pos: { x: number; y: number; z: number; yaw: number };
   playedSeconds: number; updatedAt: number;
 }
@@ -59,7 +63,9 @@ export type Command =
   | { c: 'target'; id: number | null }
   | { c: 'attack'; on: boolean }
   | { c: 'ability'; id: AbilityId; target: number | null }
-  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot' | 'stair' | 'door' | 'altar'; id: string }
+  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot' | 'stair' | 'door' | 'altar' | 'hidden'; id: string }
+  /** Rare finds: put one on or take it off, melt spare copies into it, or ask a villager for a rumour. */
+  | { c: 'find'; do: 'wear' | 'melt'; id: FindId } | { c: 'find'; do: 'ask'; npc: string }
   /** The Restless Deep: go in, take one of the things on offer or none of them, buy lasting help, or give up. */
   | { c: 'delve'; do: 'enter' | 'leave' } | { c: 'delve'; do: 'choose'; pick: number | null } | { c: 'delve'; do: 'mark'; id: MarkId }
   | { c: 'travel'; to: PlaceId }
@@ -100,6 +106,8 @@ export interface PlayerSnap {
   form: 'beast' | 'mist' | 'veil' | null; torches: boolean;
   /** Which omens of the class's deep spell hold for the current target. */
   omens: [boolean, boolean, boolean] | null;
+  /** A copy that a dodge left behind. */
+  copy: { x: number; y: number; z: number; yaw: number } | null;
 }
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'return' | 'stunned' | 'dead';
 export interface EnemySnap {
@@ -109,6 +117,7 @@ export interface EnemySnap {
   /** A shield is up in front. */ guard?: true;
   /** The ability a Listener is waiting to hear again. */ heard?: AbilityId;
   /** Whom a Grave Singer is healing. */ song?: number;
+  /** Embers and arrows that are waiting in it. */ embers?: number; arrows?: number;
 }
 export interface Snapshot { t: number; players: PlayerSnap[]; enemies: EnemySnap[] }
 
@@ -154,7 +163,7 @@ export type SimEvent =
   /** Lightning, chains and ricochets between two points. */
   | { e: 'arc'; from: [number, number, number]; to: [number, number, number]; school: School }
   | { e: 'dash'; source: string; x: number; y: number; z: number; fx: number; fz: number }
-  | { e: 'gain'; kind: 'rune' | 'echo' | 'favour' | 'growth' | 'curse' | 'spell' | 'page'; id: string; rank: number }
+  | { e: 'gain'; kind: 'rune' | 'echo' | 'favour' | 'growth' | 'curse' | 'spell' | 'page' | 'find' | 'clue'; id: string; rank: number }
   | { e: 'fate'; id: FateId }
   /** Something to read: a thing that was found, or how a story ended. */
   | { e: 'story'; title: string; text: string }
@@ -220,6 +229,7 @@ export interface Player {
   ward: { index: number; foes: number[] } | null;
   run: Run | null;
   deep: DeepState;
+  finds: FindState;
   loot: Map<string, LootBag>;
   chatTimes: number[];
 }
@@ -229,11 +239,12 @@ export interface Ground {
   until: number; nextTick: number; every: number;
   /** Damage of one tick before luck and armour. */
   amount: number; school: School; crits: boolean; slow: number; pull: number; leech: number; hit?: HitExtra;
+  /** Kept burning past its time, and how much hotter it has become. */ kept?: true; heat?: number;
 }
 export interface Trap { id: AbilityId; zone: number; x: number; y: number; z: number; r: number; armedAt: number; until: number }
 /** An area that erupts once, after a delay. */
 export interface Blast { owner: string; id: AbilityId | PowerId; x: number; y: number; z: number; r: number; at: number; amount: number; school: School; stun: number; hit?: HitExtra }
-export interface Dot { key: string; owner: string; school: School; amount: number; left: number; next: number; leech?: number; /** Moves on when the target dies: to everything near, or to one. */ spread?: 'all' | 'one' }
+export interface Dot { key: string; owner: string; school: School; amount: number; left: number; next: number; leech?: number; /** Moves on when the target dies: to everything near, or to one. */ spread?: 'all' | 'one'; /** Never runs out: what `left` is set back to, and how much worse it has become. */ endless?: number; worse?: number }
 export interface Enemy {
   id: number; type: EnemyType; level: number; homeX: number; homeZ: number; patrol: number;
   x: number; y: number; z: number; yaw: number; hp: number; maxHp: number; damage: number;
@@ -258,6 +269,24 @@ export interface Enemy {
   leap: { x: number; z: number } | null;
   /** Has already risen once. */
   risen?: true;
+}
+/** What rare finds keep track of. */
+export interface FindState {
+  /** Fireballs and arrows that are waiting in enemies. */
+  embers: { enemy: number; amount: number; until: number }[]; arrows: { enemy: number; amount: number; until: number }[];
+  nailed: { enemy: number; until: number } | null;
+  copy: { x: number; y: number; z: number; yaw: number; until: number } | null; copyAt: number;
+  quarry: number | null;
+  /** Enemies whose first blow has been forgiven. */
+  forgiven: Set<number>;
+  /** Where the player stopped, and when. */
+  still: { x: number; z: number; since: number };
+  /** Damage that still has to be paid, bit by bit. */
+  owed: { left: number; rate: number }[];
+  /** The one cast that was made stronger. */
+  bold: { id: AbilityId; cast: number } | null;
+  /** When borrowed time runs out, or 0. */
+  brink: number;
 }
 /** What a player's deep spells have left in the world. */
 export interface DeepState {

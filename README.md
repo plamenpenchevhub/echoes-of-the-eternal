@@ -70,6 +70,10 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
   - **Runs.** Rooms, enemies, goals and the order of four bosses are drawn anew each time, on four kinds of floor. Every door shows what waits behind it. After each boss you climb out with everything or go deeper. If you fall, you keep half, and all cinders.
   - **Bargains and blessings.** Twelve bargains trade a danger for a reward, such as enemies that burst when they die for twice the runes. Eighteen blessings make you stronger. Both last for one run. Cinders buy lasting help for later runs.
   - **Enemies that break habits.** The Barrow Warden has a shield you must get behind. The Grave Singer heals the others until you stop her. The Listener blocks a spell it has just heard and strikes back.
+- **Rare finds.** Twenty things that each change a rule instead of raising a number: three per class and eight for anyone. A staff whose fireballs wait until you set them off, a shield that makes the next spell free but stops your healing, boots that leave a copy of you behind.
+  - **Homes.** Each one belongs to a certain boss, a rare visitor or a hidden place. Every try without luck raises the next chance. From floor 2 of the Restless Deep, any boss may carry any find that is not hidden.
+  - **The book (P, Rare finds).** It shows what you have, what it does and what it asks for, and gives a hint for each one you have not found. Villagers and memories know more about some of them.
+  - **Wearing and melting.** Two at once, never changed during a fight. They keep pace with your level. Hakon melts spare copies of any find to strengthen another, up to four strengths.
 - **Your Path (P).** Six systems that stack on top of the class, so two characters of one class can play nothing alike:
   - **Runes.** Three for each ability, 60 in all. A rune changes what the ability does: Fireball becomes a wall of fire, three homing skulls or a buried trap. They come from quests, chests, bosses and rare kills, and Hakon carves one for gold.
   - **Echoes.** Kill something often enough and you learn what it knew. Nine enemies, each a power for Z or X, or a passive. Two powers and three passives at once.
@@ -126,9 +130,11 @@ All seven planned phases are in place.
 - `npm test` also walks from the village to every place, chest, memory and waystone, and checks discoveries, waystone travel and the climb in Harrow Keep. In Chromium: every place in still pictures at High, some at night and on Low and Lowest, plus one discovery, one memory, and waking and travelling by a waystone. Scenes were set up by a script. No console errors.
 
 - `npm test` also covers the Restless Deep: every room can be walked, every bargain, blessing and boss does what it says, falling and leaving, old saves, and test players of all four classes who fight their way down. In Chromium, on High and some of it on Lowest: the stair, rooms of all four kinds, the new enemies and bosses, a blessing, a bargain, a fire, giving up and the summary. Scenes were set up by a script. No console errors.
+- `npm test` also covers rare finds: a check for what each of the twenty does and asks for, their homes and hints, bad luck, the limit of two, melting, clues, hidden places, visitors and old saves. In Chromium, on Lowest and High: the book, wearing, melting at Hakon, a rumour, a hidden place, a find from a visitor, waiting embers, the copy left by a dodge and a character saved before finds existed. Scenes were set up by a script. No console errors.
 
 **Not tested**
 
+- Looking for rare finds by hand over many hours, so the chances are a first guess. In a browser, only a few of the twenty were worn; the others were checked by the tests.
 - A run through the Restless Deep by hand, and one on screen while online. Its difficulty was set with automatic players.
 
 - Walking the whole new map by hand from start to finish.

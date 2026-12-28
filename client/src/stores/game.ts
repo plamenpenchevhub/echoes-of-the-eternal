@@ -3,12 +3,12 @@ import type { CharacterSave, Command, CurseId, EnemySnap, FateId, GodId, LootBag
 
 export type Screen = 'title' | 'characters' | 'create' | 'loading' | 'playing';
 export type WindowId = 'inventory' | 'character' | 'journal' | 'settings' | 'map' | 'path';
-export type PathTab = 'runes' | 'echoes' | 'oaths' | 'growth' | 'curse' | 'choices';
+export type PathTab = 'runes' | 'echoes' | 'oaths' | 'growth' | 'curse' | 'choices' | 'finds';
 /** A moment that covers the screen and asks for a decision. */
 export type SceneId = { kind: 'fate'; id: FateId } | { kind: 'curse'; id: CurseId } | { kind: 'memory'; id: string } | { kind: 'stair' } | { kind: 'offer' } | { kind: 'runEnd'; end: RunEnd };
 export interface ChatLine { id: number; from?: string; text: string; tone: 'say' | 'system' | 'loot' | 'combat' | 'quest' | 'error' }
-export interface Toast { id: number; title: string; sub?: string; tone: 'level' | 'quest' | 'zone' | 'boss' | 'done' | 'path' }
-export interface Hint { kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot' | 'stair' | 'door' | 'altar'; id: string; label: string }
+export interface Toast { id: number; title: string; sub?: string; tone: 'level' | 'quest' | 'zone' | 'boss' | 'done' | 'path' | 'find' }
+export interface Hint { kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot' | 'hidden' | 'stair' | 'door' | 'altar'; id: string; label: string }
 export type Session = { mode: 'local'; save: CharacterSave } | { mode: 'online'; id: string };
 
 interface GameState {

@@ -5,6 +5,7 @@ import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, hasTalent, targetProblem } from './combat';
 import { castDeep, inscribe } from './deep';
+import { abandoned, biteBack, errands, feastK, heat, kindle, lingers, lodge, nail, oneGround, sicken, smoulder, spellFree, spellSpent, swallow } from './finds';
 import { begin, healOver, on, shield, socketed } from './path';
 import { devotion, fate, knows, teacherOf, tune, type Tuned } from './pathSave';
 import type { Blast, Bolt, BoltKind, Enemy, Ground, Player } from './types';
@@ -17,7 +18,9 @@ export const GCD = 0.5;
 /** True when a rune changes the look of an ability's ground so much that its own effect no longer fits. */
 export function reshaped(id: AbilityId, rune: RuneId | null) { const r = rune ? RUNES[rune] : null; return !!r && (!!r.form && !['throw', 'leap', 'hook', 'ride'].includes(r.form.f) || (!!r.set?.school && r.set.school !== ABILITIES[id].school)); }
 /** The second press of a spell that is pressed twice was paid for with the first. */
-const costOf = (p: Player, a: Tuned) => (p.deep.post?.id === a.id ? 0 : devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : a.mana);
+const costOf = (sim: GameSim, p: Player, a: Tuned) => (p.deep.post?.id === a.id ? 0 : devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : spellFree(sim, p) ? 0 : a.mana);
+/** Takes the price of a spell: mana, or health for those who pay that way. It never kills. */
+export function pay(sim: GameSim, p: Player, a: Tuned, cost: number) { p.save.mp -= cost; if (a.blood && !spellFree(sim, p) && p.deep.post?.id !== a.id && !(devotion(p.save, 'hecate') && p.casts % 3 === 2)) p.save.hp = Math.max(1, p.save.hp - a.blood); }
 
 /** Player asks to use an ability. Checks everything, then casts or starts the cast bar. */
 export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: number | null) {
@@ -27,7 +30,7 @@ export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: numbe
   if (on(sim, p, 'beast')) return sim.notice(p, 'The wolf knows no spells. Press G to turn back.');
   if (p.casting || sim.time < p.gcdUntil - EARLY) return;
   if ((p.cooldowns[id]?.t1 ?? 0) - EARLY > sim.time) return;
-  if (p.save.mp < costOf(p, a)) return sim.notice(p, 'Not enough mana.');
+  if (p.save.mp < costOf(sim, p, a)) return sim.notice(p, 'Not enough mana.');
   if (a.target === 'enemy') {
     const e = target === null ? undefined : sim.enemies.get(target);
     const problem = targetProblem(sim, p, e, a.range);
@@ -65,6 +68,7 @@ function strike(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1, raw = force(
 }
 export function wound(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1) {
   sim.afflict(p, e, a.id, a.school, (a.dot!.base + p.stats.power * a.dot!.coef) * k, a.duration, { leech: socketed(p, 'red_harvest') ? 0.4 : 0, spread: a.id === 'venom_arrow' && socketed(p, 'spreading_rot') ? 'all' : undefined });
+  if (a.id === 'venom_arrow') sicken(sim, p, e);
 }
 /** Jumps from enemy to enemy, each at most once. */
 function chain(sim: GameSim, p: Player, from: Enemy, n: number, amount: number, school: School) {
@@ -117,20 +121,20 @@ const SPLASHED = 0.5;
 export function release(sim: GameSim, p: Player, id: AbilityId, target: number | null) {
   const a = tune(p.save, id), form = a.rune?.form, e = target === null ? undefined : sim.enemies.get(target), t = sim.time;
   if (a.target === 'enemy') { const problem = targetProblem(sim, p, e, a.range + 4); if (problem) return sim.notice(p, problem); }
-  const cost = costOf(p, a);
+  const cost = costOf(sim, p, a);
   if (p.save.mp < cost) return;
   if (a.deep) { castDeep(sim, p, a, e, cost); return; }
-  p.save.mp -= cost; p.casts++;
+  pay(sim, p, a, cost); p.casts++;
   const lucky = a.cooldown > 2 && devotion(p.save, 'hecate') >= 3 && sim.rng() < 0.2;
   if (lucky) sim.notice(p, 'Threefold. It is ready again.', true); else p.cooldowns[id] = { t0: t, t1: t + a.cooldown };
-  p.dirty = true;
+  spellSpent(sim, p, id); p.dirty = true;
   sim.emit({ e: 'ability', source: p.save.id, id, rune: a.rune?.id ?? null, target, x: p.x, z: p.z });
   if (a.target === 'enemy') p.autoAttack = true;
   const gain = () => { p.save.mp = Math.min(p.stats.maxMp, p.save.mp + a.gain); };
   const shown = reshaped(id, a.rune?.id ?? null) ? ('field' as const) : null;
   const area = (at: { x: number; y: number; z: number }, extra = 0, follow = false, pull = 0) => {
     if (form?.f === 'sunken') return layBlast(sim, p, { id, x: at.x, z: at.z, r: a.radius, amount: force(p, a) * form.k, school: a.school, stun: 0, hit: a.rune?.hit }, form.after);
-    follow ||= form?.f === 'follow'; layGround(sim, p, { id, follow, shape: 'circle', x: at.x, y: at.y, z: at.z, r: a.radius, yaw: 0, seconds: a.duration + extra, every: a.interval, amount: force(p, a), school: a.school, crits: true, slow: a.power, pull, leech: 0, hit: a.rune?.hit }, shown);
+    follow ||= form?.f === 'follow'; oneGround(sim, p, id); layGround(sim, p, { id, follow, shape: 'circle', x: at.x, y: at.y, z: at.z, r: a.radius, yaw: 0, seconds: a.duration + extra, every: a.interval, amount: force(p, a), school: a.school, crits: true, slow: a.power, pull, leech: 0, hit: a.rune?.hit }, shown);
   };
   /** Hits everything around a point except the main target, for part of the damage. */
   const around = (c: { x: number; y: number; z: number }, amount: number, radius: number) => { const hit = [...enemiesWithin(sim, c.x, c.y, c.z, radius)].filter((o) => o !== e); for (const o of hit) { damageEnemy(sim, p, o, amount * SPLASHED, false, a.school, 'ability', id); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } return hit; };
@@ -147,7 +151,7 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
     }
     case 'shield_bash': case 'rend': {
       const r = form?.f === 'blast' ? form.r : 0, long = a.duration + (hasTalent(p, 'judgement') ? 1 : 0); if (r) sim.emit({ e: 'impact', x: e!.x, z: e!.z, r, school: a.school });
-      for (const o of r ? [...enemiesWithin(sim, e!.x, e!.y, e!.z, r)] : [e!]) { strike(sim, p, o, a); if (id === 'shield_bash') stun(sim, p, o, long); }
+      for (const o of r ? [...enemiesWithin(sim, e!.x, e!.y, e!.z, r)] : [e!]) { strike(sim, p, o, a); if (id === 'shield_bash' && !nail(sim, p, o)) stun(sim, p, o, long); }
       break;
     }
     case 'divine_shield': p.divineUntil = t + a.duration; if (socketed(p, 'last_light')) p.until.lastLight = Infinity; break;
@@ -162,7 +166,8 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
     case 'arcane_bolt': case 'fireball': case 'swift_shot': case 'venom_arrow': if (form?.f === 'split') for (const o of spread(sim, e!, form.n)) launch(sim, p, o.e, a, id === 'fireball' ? 'skull' : id, form.k * o.k); else launch(sim, p, e!, a, id); break;
     case 'frost_nova': { const c = e ?? p; if (form?.f === 'distant') sim.emit({ e: 'impact', x: c.x, z: c.z, r: a.radius, school: a.school }); for (const o of [...enemiesWithin(sim, c.x, c.y, c.z, a.radius)]) { strike(sim, p, o, a); if (a.power && !a.rune?.hit?.root) sim.ai.slow(o, a.power, a.duration); if (hasTalent(p, 'deep_frost')) root(sim, p, o, 2); } break; }
     case 'lightning_strike': {
-      const near = hasTalent(p, 'stormcaller') ? [...enemiesWithin(sim, e!.x, e!.y, e!.z, 9)].filter((o) => o !== e).slice(0, 2) : [], r = strike(sim, p, e!, a);
+      const near = hasTalent(p, 'stormcaller') ? [...enemiesWithin(sim, e!.x, e!.y, e!.z, 9)].filter((o) => o !== e).slice(0, 2) : [], sent = errands(sim, p, e!), r = strike(sim, p, e!, a, sent.k);
+      for (const o of sent.more) { sim.emit({ e: 'arc', from: [o.x, o.y + 11, o.z], to: [o.x, o.y + 0.6, o.z], school: a.school }); strike(sim, p, o, a); } setOff(sim, p);
       for (const o of near) { sim.emit({ e: 'impact', x: o.x, z: o.z, r: 1.5, school: a.school }); damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'proc'); }
       if (form?.f === 'cloud') cloud(sim, p, e!, a, form);
       break;
@@ -175,7 +180,8 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
       if (socketed(p, 'terror')) for (const o of [...enemiesWithin(sim, p.x, p.y, p.z, 8)]) { stun(sim, p, o, 1.5); sim.ai.provoke(o, p.save.id); }
       break;
     case 'crimson_feast': {
-      const r = strike(sim, p, e!, a), n = r.dealt * (hasTalent(p, 'bloodthirst') ? 1 : a.power), spare = n - (p.stats.maxHp - p.save.hp); sim.heal(p, n);
+      const eaten = swallow(sim, p, e!), r = eaten === null ? strike(sim, p, e!, a, feastK(sim, p, e!)) : { dealt: eaten }; if (eaten === null && e!.state !== 'dead' && feastK(sim, p, e!) === 1) biteBack(sim, p);
+      const n = r.dealt * (hasTalent(p, 'bloodthirst') ? 1 : a.power), spare = n - (p.stats.maxHp - p.save.hp); sim.heal(p, n);
       if (spare > 0 && socketed(p, 'overflowing_cup')) shield(sim, p, spare, 8);
       if (e!.state === 'dead' && socketed(p, 'feeding_frenzy')) { delete p.cooldowns[id]; p.save.mp = Math.min(p.stats.maxMp, p.save.mp + cost); }
       break;
@@ -191,18 +197,28 @@ const cloud = (sim: GameSim, p: Player, at: { x: number; y: number; z: number },
 export function landBolt(sim: GameSim, b: Bolt) {
   const p = sim.players.get(b.owner), e = sim.enemies.get(b.target);
   if (!p || !e || e.state === 'dead') return;
-  if (b.raw) return void damageEnemy(sim, p, e, b.raw.amount, b.kind === 'wand' || b.kind === 'shot' ? 'roll' : false, b.raw.school, b.kind === 'wand' || b.kind === 'shot' ? 'basic' : 'proc');
+  if (b.raw) { const plain = b.kind === 'wand' || b.kind === 'shot', dealt = damageEnemy(sim, p, e, b.raw.amount, plain ? 'roll' : false, b.raw.school, plain ? 'basic' : 'proc'); if (b.kind === 'shot') lodge(sim, p, e, dealt); return; }
   const a = tune(p.save, b.ability!), form = a.rune?.form;
   p.save.mp = Math.min(p.stats.maxMp, p.save.mp + a.gain * Math.min(1, b.k));
   if (form?.f === 'wall') return raiseWall(sim, p, e, a);
+  if (a.id === 'fireball' && smoulder(sim, p, e, force(p, a) * luck(sim) * b.k)) return;
   const near = a.radius ? [...enemiesWithin(sim, e.x, e.y, e.z, a.radius)].filter((o) => o !== e) : [], at = { x: e.x, y: e.y, z: e.z }, r = strike(sim, p, e, a, b.k);
   if (a.radius) { sim.emit({ e: 'impact', x: at.x, z: at.z, r: a.radius, school: a.school }); for (const o of near) { damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } }
-  if (a.id === 'cleave') rewound(sim, p, [e, ...near]);
+  if (a.id === 'cleave') rewound(sim, p, [e, ...near]); if (a.id === 'swift_shot') lodge(sim, p, e, r.dealt);
   if (a.id === 'holy_strike' && hasTalent(p, 'zealot')) for (const o of [...enemiesWithin(sim, at.x, at.y, at.z, 3.6)]) if (o !== e) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id);
   if (a.id === 'swift_shot' && hasTalent(p, 'split_shot')) { const o = [...enemiesWithin(sim, at.x, at.y, at.z, 8)].find((v) => v !== e); if (o) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'proc'); }
   if (a.id === 'venom_arrow' && hasTalent(p, 'creeping_venom')) sim.ai.slow(e, 0.4, a.duration);
   if (a.id === 'fireball' && hasTalent(p, 'kindling')) sim.afflict(p, e, 'kindling', a.school, r.amount * 0.5, 6);
   if (form?.f === 'cloud') cloud(sim, p, at, a, form);
+}
+
+/** Every ember that has been waiting goes off. */
+function setOff(sim: GameSim, p: Player) {
+  const l = kindle(p); if (!l.length) return; const a = tune(p.save, 'fireball');
+  for (const b of l) {
+    const e = sim.enemies.get(b.enemy); if (!e || e.state === 'dead') continue; const near = a.radius ? [...enemiesWithin(sim, e.x, e.y, e.z, a.radius)].filter((o) => o !== e) : []; sim.emit({ e: 'impact', x: e.x, z: e.z, r: a.radius || 1.5, school: a.school });
+    const r = strike(sim, p, e, a, 1, b.amount); for (const o of near) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id); if (hasTalent(p, 'kindling')) sim.afflict(p, e, 'kindling', a.school, r.amount * 0.5, 6);
+  }
 }
 
 const inGround = (g: Ground, x: number, z: number, body: number) => {
@@ -214,13 +230,14 @@ export function stepGrounds(sim: GameSim) {
   for (const p of sim.players.values()) {
     if (p.dead) continue;
     for (const g of [...p.grounds]) {
+      if (abandoned(p, g)) { sim.emit({ e: 'zoneEnd', id: g.zone }); g.until = t; } else if (t >= g.until) lingers(sim, p, g);
       if (t >= g.until) { p.grounds = p.grounds.filter((o) => o !== g); p.dirty = true; continue; }
       if (g.follow) { g.x = p.x; g.y = p.y; g.z = p.z; }
       if (t < g.nextTick) continue; g.nextTick += g.every;
       if (g.pull) for (const e of [...enemiesWithin(sim, g.x, g.y, g.z, g.pull)]) if (dist2(e.x, e.z, g.x, g.z) > 2.4) sim.ai.drag(e, g.x, g.z, Math.max(2, dist2(e.x, e.z, g.x, g.z) - 1.6));
-      const own = Object.hasOwn(ABILITIES, g.id);
+      const own = Object.hasOwn(ABILITIES, g.id), hot = heat(p, g);
       for (const e of [...enemiesWithin(sim, g.x, g.y, g.z, g.r)]) {
-        if (!inGround(g, e.x, e.z, sim.def(e).radius)) continue; const amount = g.amount * luck(sim), dealt = damageEnemy(sim, p, e, amount, g.crits ? 'roll' : false, g.school, own ? 'ability' : 'proc', own ? (g.id as AbilityId) : undefined);
+        if (!inGround(g, e.x, e.z, sim.def(e).radius)) continue; const amount = g.amount * hot * luck(sim), dealt = damageEnemy(sim, p, e, amount, g.crits ? 'roll' : false, g.school, own ? 'ability' : 'proc', own ? (g.id as AbilityId) : undefined);
         if (g.leech) sim.mend(p, dealt * g.leech); if (g.hit) extras(sim, p, e, g.id, g.hit, amount, dealt, g.school); if (g.slow) sim.ai.slow(e, g.slow, g.every + 0.2);
       }
       if (g.id === 'consecration' && hasTalent(p, 'sanctuary')) sim.heal(p, p.stats.maxHp * 0.03);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALTAR, DELVE_FLOOR, doorLabel, doorPlaces, STAIR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, WAYSTONES, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
+import { HIDDEN, HIDDEN_IDS, ALTAR, DELVE_FLOOR, doorLabel, doorPlaces, STAIR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, WAYSTONES, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
 import type { Hint } from '../../stores/game';
 import type { EntityViews } from '../enemies/EntityViews';
 import type { Delve } from '../world/Delve';
@@ -31,6 +31,7 @@ function* candidates(views: EntityViews, props: Props, self: SelfState | null, d
   if (self?.save.quests.q7?.status === 'active') for (let i = 0; i < WARDS.length; i++) if (!self.save.wards.includes(i)) yield { pick: { kind: 'ward', id: String(i), label: `Rekindle the ${WARDS[i].name}` }, x: WARDS[i].x, y: 0, z: WARDS[i].z, h: 3, r: 1.1 };
   const q8 = self?.save.quests.q8, again = q8?.status === 'done'; if ((again || (q8?.status === 'active' && q8.progress[1] < 1)) && ![...views.enemies.values()].some((v) => v.snap.type === 'king')) yield { pick: { kind: 'seal', id: '0', label: again ? 'Call the Hollow King back' : 'Break the seal' }, x: SEAL.x, y: 0, z: SEAL.z, h: 1.6, r: 1.4 };
   if (self) for (const id of SPOT_IDS) if (props.spotVisible(id, self) && !self.save.found.includes(id)) yield { pick: { kind: 'spot', id, label: SPOTS[id].act }, x: SPOTS[id].x, y: heightAt(SPOTS[id].x, SPOTS[id].z), z: SPOTS[id].z, h: 1.3, r: 0.9 };
+  if (self) for (const id of HIDDEN_IDS) if (!self.save.finds.opened.includes(id)) yield { pick: { kind: 'hidden', id, label: HIDDEN[id].act }, x: HIDDEN[id].x, y: heightAt(HIDDEN[id].x, HIDDEN[id].z), z: HIDDEN[id].z, h: 1, r: 0.8 };
   for (const o of OATH_STONES) yield { pick: { kind: 'oath', id: o.god, label: `Stone of ${GODS[o.god].name}` }, x: o.x, y: 0, z: o.z, h: 3, r: 0.8 };
   for (const w of WAYSTONES) yield { pick: { kind: 'stone', id: w.id, label: self?.save.stones.includes(w.id) ? 'Travel by waystone' : `Wake the waystone of ${PLACE_BY_ID[w.id].name}` }, x: w.x, y: 0, z: w.z, h: 3, r: 0.9 };
   for (const m of MEMORIES) yield { pick: { kind: 'memory', id: m.id, label: self?.save.memories.includes(m.id) ? `Remember: ${m.title}` : 'Listen to the memory' }, x: m.x, y: heightAt(m.x, m.z) + (m.up ?? 0), z: m.z, h: 1.8, r: 0.9 };

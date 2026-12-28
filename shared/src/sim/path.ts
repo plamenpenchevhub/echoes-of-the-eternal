@@ -11,6 +11,7 @@ import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } f
 import { refreshStats } from './inventory';
 import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf } from './pathSave';
 import { deepBoons, newDeep } from './deep';
+import { farCrit, findBoons, findDodge, findFelled, findHit, findHurt } from './finds';
 import { blessed, delveDodge, delveRune } from './delve';
 import type { Boon, Command, Enemy, HitTag, Player } from './types';
 import type { GameSim } from './GameSim';
@@ -25,7 +26,7 @@ const stack = (sim: GameSim, p: Player, key: string, max: number, seconds: numbe
 /** Heals `total` evenly over some seconds. */
 export const healOver = (sim: GameSim, p: Player, key: string, total: number, seconds: number) => { p.stacks[`hot:${key}`] = { n: total / seconds, until: sim.time + seconds }; p.dirty = true; };
 /** Timers that outlast death, so dying does not refresh them. */
-const LASTING = ['hel', 'oldOath'];
+const LASTING = ['hel', 'oldOath', 'heart'];
 export function clearTimers(p: Player) { p.deep = newDeep(); p.until = Object.fromEntries(LASTING.filter((k) => p.until[k]).map((k) => [k, p.until[k]])); p.stacks = {}; }
 export const socketed = (p: Player, rune: string) => p.save.path.sockets[RUNES[rune].ability] === rune;
 export const dark = (sim: GameSim, p: Player) => isNight(sim.time) || insideCrypt(p.x, p.y, p.z);
@@ -58,7 +59,7 @@ export function giveRune(sim: GameSim, p: Player, id: RuneId): boolean {
 
 /* ---------- Dealing damage ---------- */
 export function critChance(sim: GameSim, p: Player, e: Enemy, school: School) {
-  return p.stats.crit + (devotion(p.save, 'morrigan') && e.hp < e.maxHp * 0.5 ? 0.15 : 0) + (school === 'storm' && mastered(p.save, 'storm') ? 0.12 : 0);
+  return farCrit(p, e) ?? p.stats.crit + (devotion(p.save, 'morrigan') && e.hp < e.maxHp * 0.5 ? 0.15 : 0) + (school === 'storm' && mastered(p.save, 'storm') ? 0.12 : 0);
 }
 /** Extra damage from the path, as one sum, so that no mix multiplies out of hand. */
 export function bonus(sim: GameSim, p: Player, e: Enemy, school: School, tag: HitTag): number {
@@ -85,7 +86,7 @@ const crowd = (sim: GameSim, p: Player) => { let n = 0; for (const e of sim.enem
 
 /** Everything a hit sets off once its damage is known. */
 export function afterHit(sim: GameSim, p: Player, e: Enemy, amount: number, crit: boolean, school: School, tag: HitTag) {
-  const s = p.save, t = sim.time, direct = tag === 'ability' || tag === 'basic'; if (e.type !== 'dummy') practise(sim, p, school, amount);
+  const s = p.save, t = sim.time, direct = tag === 'ability' || tag === 'basic'; if (e.type !== 'dummy') practise(sim, p, school, amount); findHit(sim, p, e, tag);
   const drink = (cursed(s, 'blood') ? BLOOD.leech[cursed(s, 'blood') - 1] : 0) + (school === 'holy' && mastered(s, 'holy') ? 0.05 : 0) + (school === 'shadow' && mastered(s, 'shadow') ? 0.08 : 0) + (on(sim, p, 'warcry') ? 0.15 : 0) + (devotion(s, 'morrigan') >= 3 && s.hp < p.stats.maxHp * 0.4 ? 0.06 : 0);
   if (drink) sim.mend(p, amount * drink);
   if (school === 'arcane' && mastered(s, 'arcane')) s.mp = Math.min(p.stats.maxMp, s.mp + amount * 0.04);
@@ -112,14 +113,14 @@ export function guard(sim: GameSim, p: Player, src: Enemy): number {
 }
 /** Answers a hit that landed: practice, thorns and last-moment shields. */
 export function afterHurt(sim: GameSim, p: Player, src: Enemy, amount: number, raw: number) {
-  practise(sim, p, 'endurance', amount);
+  practise(sim, p, 'endurance', amount); findHurt(sim, p, amount);
   if (devotion(p.save, 'cernunnos') >= 3) damageEnemy(sim, p, src, raw * 0.5, false, 'nature', 'proc');
   const oath = passive(p.save, 'old_oath'); if (oath && !p.dead && p.save.hp < p.stats.maxHp * 0.35 && once(sim, p, 'oldOath', 45)) { shield(sim, p, (p.stats.maxHp * oath) / 100, 10); sim.notice(p, 'The old oath closes around you.', true); }
 }
 /** A gift that turns a deadly blow aside. */
 export function cheatDeath(sim: GameSim, p: Player): boolean {
   if (devotion(p.save, 'hel') < 3 || !once(sim, p, 'hel', 90)) return false;
-  p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.25); sim.notice(p, 'Hel shakes her head. Not yet.', true); return true;
+  p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.25, true); sim.notice(p, 'Hel shakes her head. Not yet.', true); return true;
 }
 /** The player rolled through an attack. */
 export function slipped(sim: GameSim, p: Player) {
@@ -128,14 +129,14 @@ export function slipped(sim: GameSim, p: Player) {
 }
 export const dodgeCooldown = (sim: GameSim, p: Player) => (1 - rankOf(p.save, 'evasion') * 0.03) * (sim.time < p.graceUntil && socketed(p, 'slipstream') ? 0.34 : 1);
 export function dodgeStarted(sim: GameSim, p: Player) {
-  delveDodge(sim, p);
+  delveDodge(sim, p); findDodge(sim, p);
   if (devotion(p.save, 'perun') < 3 || !once(sim, p, 'stormstep', 2)) return;
   sim.emit({ e: 'arc', from: [p.x, p.y + 11, p.z], to: [p.x, p.y + 0.2, p.z], school: 'storm' }); burst(sim, p, p, 4, powerHit(p, 0.9), 'storm');
 }
 
 /* ---------- Kills ---------- */
 const DEAD_ONES = ['skeleton', 'archer', 'guardian', 'king'];
-const sourceOf = (e: Enemy): EchoSource | null => e.champion ?? (Object.hasOwn(ECHOES, e.type) ? (e.type as EchoSource) : null);
+const sourceOf = (e: Enemy): EchoSource | null => [e.champion, e.type].find((k): k is EchoSource => !!k && Object.hasOwn(ECHOES, k)) ?? null;
 export function felled(sim: GameSim, p: Player, e: Enemy, crit: boolean) {
   const s = p.save, path = s.path, src = sourceOf(e), boss = !!sim.def(e).boss, named = boss || !!e.champion;
   if (src) {
@@ -149,7 +150,7 @@ export function felled(sim: GameSim, p: Player, e: Enemy, crit: boolean) {
   if (DEAD_ONES.includes(e.type)) earnFavour(sim, p, 'hel', 4); if (hindered(sim, e)) earnFavour(sim, p, 'skadi', 5); if (others) earnFavour(sim, p, 'ares', 5); if (s.hp < p.stats.maxHp * 0.5) earnFavour(sim, p, 'morrigan', 8); if (e.type === 'wolf' || e.type === 'bandit') earnFavour(sim, p, 'cernunnos', 5); if (crit) earnFavour(sim, p, 'perun', 10);
   if (named) for (const g of path.oaths) earnFavour(sim, p, g, boss ? 40 : 20);
   if (sim.rng() < (boss ? (p.run ? 0 : 1) : e.champion || e.prime ? 0.4 : 0.03) && !delveRune(p)) findRune(sim, p);
-  p.dirty = true; if (p.dead) return;
+  p.dirty = true; findFelled(sim, p, e); if (p.dead) return;
   if (passive(s, 'hollow_crown')) stack(sim, p, 'crown', 5, 20);
   if (fate(s, 'king', 'mercy')) sim.mend(p, p.stats.maxHp * 0.03);
   if (sim.time < p.howlUntil && socketed(p, 'battle_trance')) p.howlUntil += 3;
@@ -180,7 +181,7 @@ export function boons(sim: GameSim, p: Player): Boon[] {
   if (n('crown')) l.push({ id: 'crown', name: 'Hollow Crown', text: `${n('crown') * passive(s, 'hollow_crown')}% more damage.`, color: '#c08bff', n: n('crown') });
   timed('snake', 'Snake in the Grass', 'Your next hit deals 80% more damage.', GODS.veles.color); timed('counter', 'Counterstep', 'Your next hit deals 40% more damage.', '#cfe0ff'); timed('skin', 'Shed Skin', 'Your next hit deals 150% more damage.', GODS.veles.color);
   timed('warcry', 'War Cry', '25% more damage, and you heal for 15% of it.', GODS.ares.color); timed('torches', 'Three Torches', 'Torches strike the nearest enemies.', GODS.hecate.color); timed('veil', 'Unseen', 'Nothing can hurt you.', GODS.veles.color); timed('mist', 'Red Mist', 'Nothing can hurt you.', CURSES.blood.color); timed('beast', 'Beast Form', 'You are the wolf. Press G to turn back.', CURSES.moon.color); timed('wood', 'Living Wood', 'You heal, and thorns surround you.', GODS.cernunnos.color); timed('gate', 'The Open Gate', 'You take half of what it drains.', GODS.hel.color);
-  l.push(...deepBoons(sim, p));
+  l.push(...deepBoons(sim, p), ...findBoons(sim, p));
   if (devotion(s, 'hecate') && p.casts % 3 === 2) l.push({ id: 'road', name: 'Third Road', text: 'Your next ability costs no mana.', color: GODS.hecate.color });
   if (s.path.curse?.id === 'blood') { const day = !dark(sim, p), i = cursed(s, 'blood') - 1; l.push({ id: day ? 'day' : 'dark', name: day ? 'Daylight' : 'Darkness', text: day ? `You deal ${Math.round(BLOOD.day[i] * 100)}% less damage, and your wounds do not close by themselves.` : `You deal ${Math.round(BLOOD.dark[i] * 100)}% more damage.`, color: day ? '#ffcf5a' : CURSES.blood.color }); }
   return l;

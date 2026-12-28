@@ -3,8 +3,9 @@ import type { ClassId } from '../data/progression';
 import { clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt, inDelve, WORLD_BOUND } from '../world/terrain';
-import { force, luck, newZone, root, stun, wound } from './casting';
+import { force, luck, newZone, pay, root, stun, wound } from './casting';
 import { damageEnemy, enemiesWithin } from './combat';
+import { spellSpent, stopped } from './finds';
 import { immune } from './path';
 import { knows, tune, type Tuned } from './pathSave';
 import { advance } from './quests';
@@ -65,10 +66,10 @@ export function castDeep(sim: GameSim, p: Player, a: Tuned, e: Enemy | undefined
   if (id === 'briar_line' && second && dist2(p.x, p.z, d.post!.x, d.post!.z) > LINE_MAX) return sim.notice(p, 'The stake is too far away. The line is 14 metres long.');
   const kin = id === 'shared_debt' ? kindred(sim, e!, a) : [];
   if (id === 'shared_debt' && kin.length < 2) return sim.notice(p, 'There is nobody near enough to share its debt.');
-  p.save.mp -= cost; p.dirty = true;
+  pay(sim, p, a, cost); p.dirty = true;
   if (a.target === 'enemy') p.autoAttack = true;
   if (a.deep!.twice && !second) return setPost(sim, p, a);
-  p.casts++; p.cooldowns[id] = { t0: t, t1: t + a.cooldown };
+  p.casts++; p.cooldowns[id] = { t0: t, t1: t + a.cooldown }; spellSpent(sim, p, id);
   sim.emit({ e: 'ability', source: p.save.id, id, rune: null, target: e?.id ?? null, x: p.x, z: p.z });
   if (a.deep!.kind === 'answer') { d.answer = { id, until: t + ANSWER_WINDOW }; return; }
   switch (id) {
@@ -130,7 +131,7 @@ export function answering(sim: GameSim, p: Player, heavy: boolean): 'stopped' | 
 /** An attack was stopped. Light ones simply pass; a heavy one is answered. */
 export function answered(sim: GameSim, p: Player, src: Enemy, raw: number, heavy: boolean) {
   sim.emit({ e: 'evade', target: p.save.id }); p.combatUntil = sim.time + 5;
-  if (heavy && p.deep.answer && sim.time >= p.deep.clearUntil) { p.deep.clearUntil = sim.time + 0.35; repay(sim, p, src, raw); }
+  if (heavy && p.deep.answer && sim.time >= p.deep.clearUntil) { p.deep.clearUntil = sim.time + 0.35; stopped(sim, p); repay(sim, p, src, raw); }
 }
 /** Gives a heavy attack back. */
 export function repay(sim: GameSim, p: Player, src: Enemy, raw: number) {

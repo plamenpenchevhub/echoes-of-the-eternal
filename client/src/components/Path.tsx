@@ -1,5 +1,6 @@
 import { EndScene, OfferScene, StairScene } from './Delve';
-import { CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, MEMORIES, PLACE_BY_ID, knows, MASTERY_RANK, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
+import { Finds } from './Finds';
+import { FIND_IDS, FINDS, CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, MEMORIES, PLACE_BY_ID, knows, MASTERY_RANK, wearing, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
 import { useState } from 'react';
 import { audio } from '../game/audio/Audio';
 import { bridge, useGame, type PathTab } from '../stores/game';
@@ -15,7 +16,7 @@ const act = (f: () => void) => () => { audio.ui('progress'); hideTip(); f(); };
 export function pathTodo(s: CharacterSave): Partial<Record<PathTab, number>> {
   const p = s.path, runes = CLASS_ABILITIES[s.cls].filter((a) => knows(s, a.id) && !p.sockets[a.id] && p.runes.some((r) => RUNES[r].ability === a.id)).length, known = ECHO_SOURCES.filter((e) => echoRankOf(s, e) > 0).length;
   const free = (levels: readonly number[], used: (EchoSource | null)[]) => Math.max(0, Math.min(levels.filter((l) => s.level >= l).length, known) - used.filter(Boolean).length);
-  return { runes, echoes: free(POWER_SLOT_LEVELS, p.powers) + free(PASSIVE_SLOT_LEVELS, p.passives), oaths: Math.max(0, oathPlaces(s.level) - p.oaths.length), choices: pendingFates(s).length };
+  return { runes, echoes: free(POWER_SLOT_LEVELS, p.powers) + free(PASSIVE_SLOT_LEVELS, p.passives), oaths: Math.max(0, oathPlaces(s.level) - p.oaths.length), choices: pendingFates(s).length, finds: !wearing(s).length && Object.keys(s.finds.got).length ? 1 : 0 };
 }
 
 function Runes({ self }: { self: SelfState }) {
@@ -62,11 +63,11 @@ function Choices({ save }: { save: CharacterSave }) {
   const p = save.path; return <><p className="sub">When a named enemy falls for the first time, you decide what becomes of it. You decide once, for good.</p><div className="fates">{FATE_IDS.map((id) => { const f = FATES[id], v = p.fates[id]; return <article key={id} className={v ? '' : 'unmet'}><h3>{f.name}</h3>{v === 'pending' ? <><p className="ready">Waiting for your word.</p><button className="btn gold" onClick={() => { audio.ui('open'); useGame.setState({ scene: { kind: 'fate', id } }); }}>Decide</button></> : v ? <><p><b>{f[v].gift}</b> · {f[v].text}</p><p className="dim">{f[v].action}. {f[v].after}</p></> : <p className="dim">You have not met.</p>}</article>; })}</div>{p.depth ? <p>The Hollow King has been called back and beaten <b>{p.depth}</b> {p.depth === 1 ? 'time' : 'times'}.</p> : save.quests.q8?.status === 'done' ? <p className="dim">The seal in the Ruins of Vael still answers you. The king will come back stronger each time.</p> : null}</>;
 }
 
-const TABS: [PathTab, string][] = [['runes', 'Runes'], ['echoes', 'Echoes'], ['oaths', 'Oaths'], ['growth', 'Growth'], ['curse', 'Curse'], ['choices', 'Choices']];
+const TABS: [PathTab, string][] = [['runes', 'Runes'], ['echoes', 'Echoes'], ['oaths', 'Oaths'], ['growth', 'Growth'], ['curse', 'Curse'], ['choices', 'Choices'], ['finds', 'Rare finds']];
 export function PathWindow() {
   const self = useGame((s) => s.self), tab = useGame((s) => s.pathTab); if (!self) return null; const { save } = self, todo = pathTodo(save);
   return <Panel id="path" title="Your Path" className="path" onClose={() => useGame.getState().toggle('path', false)}><div className="tabs" role="tablist">{TABS.map(([t, n]) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => { audio.ui('click'); useGame.setState({ pathTab: t }); }}>{n}{todo[t] ? <em>{todo[t]}</em> : null}</button>)}</div>
-    {tab === 'runes' ? <Runes self={self} /> : tab === 'echoes' ? <Echoes save={save} /> : tab === 'oaths' ? <Oaths save={save} /> : tab === 'growth' ? <Growth save={save} /> : tab === 'curse' ? <Curse save={save} /> : <Choices save={save} />}</Panel>;
+    {tab === 'runes' ? <Runes self={self} /> : tab === 'echoes' ? <Echoes save={save} /> : tab === 'oaths' ? <Oaths save={save} /> : tab === 'growth' ? <Growth save={save} /> : tab === 'curse' ? <Curse save={save} /> : tab === 'finds' ? <Finds save={save} /> : <Choices save={save} />}</Panel>;
 }
 
 /** Moments that stop the player and ask something: a fallen enemy, or a curse. */
@@ -79,8 +80,8 @@ function FateScene({ id }: { id: FateId }) {
 }
 /** A memory plays out in front of the player. The count says how much of the old world they have pieced together. */
 function MemoryScene({ id }: { id: string }) {
-  const m = MEMORIES.find((v) => v.id === id)!, n = useGame((s) => s.self?.save.memories.length ?? 0);
-  return <div className="modal scene memory"><div className="panel" role="dialog" aria-label={m.title}><p className="dim">{PLACE_BY_ID[m.place].name}</p><h2>{m.title}</h2><blockquote>{m.text}</blockquote><p className="dim">Memory {n} of {MEMORIES.length}</p><button className="btn gold" autoFocus onClick={leave}>Let it go</button></div></div>;
+  const m = MEMORIES.find((v) => v.id === id)!, lead = useGame((s) => FIND_IDS.some((f) => { const c = FINDS[f].clue; return !!c && 'memory' in c.from && c.from.memory === id && !s.self?.save.finds.got[f]; })), n = useGame((s) => s.self?.save.memories.length ?? 0);
+  return <div className="modal scene memory"><div className="panel" role="dialog" aria-label={m.title}><p className="dim">{PLACE_BY_ID[m.place].name}</p><h2>{m.title}</h2><blockquote>{m.text}</blockquote><p className="dim">Memory {n} of {MEMORIES.length}</p>{lead ? <p className="ready">There was a clue in that. See Rare finds, on key P.</p> : null}<button className="btn gold" autoFocus onClick={leave}>Let it go</button></div></div>;
 }
 function CurseScene({ id }: { id: CurseId }) {
   const c = CURSES[id]; return <div className="modal scene"><div className="panel" role="dialog" aria-label={c.name}><h2>{c.name}</h2><blockquote>{c.story}</blockquote><Bargain id={id} depth={1} /><p className="dim">Ysolde can lift it for {CURE_COST} gold if you regret it.</p><div className="row-btns"><button className="btn danger" onClick={() => { audio.ui('complete'); bridge.send({ c: 'curse', id }); useGame.setState({ scene: null }); }}>{id === 'blood' ? 'Drink' : 'Lay your hand on it'}</button><button className="btn" autoFocus onClick={leave}>Walk away</button></div></div></div>;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, CHESTS, CLASS_ABILITIES, DEEP_SPELLS, keyOf, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, WAYSTONES, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { findPower, FINDS, ABILITIES, angleDiff, CHESTS, CLASS_ABILITIES, DEEP_SPELLS, keyOf, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, WAYSTONES, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
@@ -245,7 +245,7 @@ export class Engine {
       case 'oath': audio.ui('open'); useGame.setState({ pathTab: 'oaths', pathGod: ev.god, windows: { ...ui.windows, path: true } }); return;
       case 'temptation': audio.ui('open'); useGame.setState({ scene: { kind: 'curse', id: ev.curse } }); return;
       case 'projectile': this.fx.projectile(ev); return;
-      case 'telegraph': this.fx.telegraph(ev); return;
+      case 'telegraph': if (!ui.self || !findPower(ui.self.save, 'blind_crown')) this.fx.telegraph(ev); return; // The Blind Crown hides them.
       case 'telegraphEnd': this.fx.telegraphEnd(ev.id); return;
       case 'impact': { const y = dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 30 && insideCrypt(ev.x, -2, ev.z) ? heightAt(ev.x, ev.z) : undefined; this.fx.impact(ev.x, ev.z, ev.r, ev.school, y); audio.boom(ev); if (dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 14) this.cam.shake(0.18); return; }
       case 'aggro': { const v = this.views.enemies.get(ev.enemy); if (!v) return; if (isBeast(v.snap.type)) audio.growl(v); else if (v.snap.type === 'skeleton' || v.snap.type === 'archer') audio.rattle(v); this.overlay.float(at(ev.enemy, 1.25), '!', 'aggro'); return; }
@@ -293,6 +293,8 @@ export class Engine {
     else if (ev.kind === 'rune') { const r = RUNES[id]; tell(`Rune: ${r.name}`, `A new way to use ${ABILITIES[r.ability].name}. Press P.`); }
     else if (ev.kind === 'echo') { const e = ECHOES[id as keyof typeof ECHOES]; tell(`Echo: ${POWERS[e.power].name}`, ev.rank === 1 ? `Learned from: ${e.name}. Press P to use it.` : `Rank ${ev.rank}. It grows stronger.`); }
     else if (ev.kind === 'favour') { const g = GODS[id as keyof typeof GODS]; tell(ev.rank === 2 ? POWERS[g.miracle].name : g.third.name, `${g.name} is pleased with you.`); }
+    else if (ev.kind === 'find') { const it = ITEMS[id]; if (ev.rank > 1) { audio.ui('item'); ui.toast({ title: it.name, sub: 'A spare copy. Hakon can melt it down.', tone: 'find' }); ui.log(`You find another ${it.name}. Hakon can melt spare copies down.`, 'loot'); return; } audio.ui('level'); this.fx.column(this.net.playerId, '#ff9d5c', '#fff0d8', 1.8); ui.toast({ title: it.name, sub: 'A rare find. Press P to read it and put it on.', tone: 'find' }); ui.log(`Rare find: ${it.name}. ${it.description}`, 'loot'); }
+    else if (ev.kind === 'clue') { audio.ui('progress'); ui.log(`A clue about a rare find. ${FINDS[id as keyof typeof FINDS].clue!.leads}`, 'quest'); ui.warn('A new clue is in your book of rare finds.', true); }
     else if (ev.kind === 'curse') { const c = CURSES[id as keyof typeof CURSES]; tell(c.name, ev.rank === 1 ? `${POWERS[c.power].name} is on key G. Press P for the price.` : 'It has settled deeper.'); }
     else { const d = DISCIPLINES[id as keyof typeof DISCIPLINES]; if (ev.rank === MASTERY_RANK) tell(`${d.name}: ${d.mastery.name}`, d.mastery.text); else { audio.ui('progress'); ui.log(`${d.name} rises to rank ${ev.rank}. ${d.each}.`, 'quest'); } }
   }
