@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, WAYSTONES, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
+import { ALTAR, DELVE_FLOOR, doorLabel, doorPlaces, STAIR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, WAYSTONES, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
 import type { Hint } from '../../stores/game';
 import type { EntityViews } from '../enemies/EntityViews';
+import type { Delve } from '../world/Delve';
+import { enemySize } from '../enemies/EntityViews';
 import type { Props } from '../world/Props';
 
 export type Pick = { kind: 'enemy'; id: number } | Hint;
@@ -9,12 +11,19 @@ const ray = new THREE.Ray(), p = new THREE.Vector3(), a = new THREE.Vector3(), b
 const caster = new THREE.Raycaster();
 
 /** Everything a click can land on, tested as upright capsules so thin targets stay easy to hit. */
-function* candidates(views: EntityViews, props: Props, self: SelfState | null): Generator<{ pick: Pick; x: number; y: number; z: number; h: number; r: number }> {
+function* candidates(views: EntityViews, props: Props, self: SelfState | null, delve: Delve): Generator<{ pick: Pick; x: number; y: number; z: number; h: number; r: number }> {
   for (const v of views.enemies.values()) {
     const d = ENEMIES[v.snap.type]; if (!v.rig.root.visible) continue;
-    if (v.snap.state !== 'dead') yield { pick: { kind: 'enemy', id: v.snap.id }, x: v.x, y: v.y, z: v.z, h: d.height, r: d.radius + 0.3 };
+    if (v.snap.state !== 'dead') yield { pick: { kind: 'enemy', id: v.snap.id }, x: v.x, y: v.y, z: v.z, h: d.height * enemySize(v.snap), r: d.radius * enemySize(v.snap) + 0.3 };
     else if (self?.lootable.includes(v.snap.id)) yield { pick: { kind: 'corpse', id: String(v.snap.id), label: `Loot ${enemyName(v.snap)}` }, x: v.x, y: v.y, z: v.z, h: 0.7, r: d.radius + 0.75 };
   }
+  if (delve.room) {
+    const run = self?.run, { heart } = delve.room; if (!run || run.fighting) return;
+    if (run.altar) yield { pick: { kind: 'altar', id: '', label: run.altar === 'fire' ? 'Sit by the fire' : run.offer?.of === 'bargain' ? 'Hear the bargain' : 'Choose a blessing' }, x: heart.x, y: DELVE_FLOOR, z: heart.z, h: 2, r: 1 };
+    const at = doorPlaces(delve.room, run.doors.length); for (const [i, d] of run.doors.entries()) yield { pick: { kind: 'door', id: String(i), label: doorLabel(d) }, x: at[i].x, y: DELVE_FLOOR, z: at[i].z, h: 3.2, r: 1.2 };
+    return;
+  }
+  yield { pick: { kind: 'stair', id: '', label: 'Look down the stair' }, x: STAIR.x, y: heightAt(STAIR.x, STAIR.z), z: STAIR.z, h: 3.6, r: 1.5 };
   for (const n of props.npcs) yield { pick: { kind: 'npc', id: n.def.id, label: `Talk to ${n.def.name}` }, x: n.def.x, y: n.y, z: n.def.z, h: 1.9, r: 0.65 };
   for (const c of CHESTS) { const left = self?.save.chests[c.id]; if (!left || left.length) yield { pick: { kind: 'chest', id: c.id, label: `Open ${c.name}` }, x: c.x, y: 0, z: c.z, h: 0.9, r: 0.8 }; }
   for (let i = 0; i < CRATES.length; i++) if (props.crateVisible(i, self)) yield { pick: { kind: 'crate', id: String(i), label: 'Take supply crate' }, x: CRATES[i].x, y: 0, z: CRATES[i].z, h: 0.9, r: 0.75 };
@@ -28,18 +37,18 @@ function* candidates(views: EntityViews, props: Props, self: SelfState | null): 
   if (!self?.save.path.curse) for (const c of Object.values(CURSES)) yield { pick: { kind: 'curse', id: c.id, label: c.label }, x: c.x, y: heightAt(c.x, c.z), z: c.z, h: 1.8, r: 0.9 };
 }
 
-export function pickAt(cam: THREE.Camera, nx: number, ny: number, views: EntityViews, props: Props, self: SelfState | null, ground: (x: number, z: number) => number): Pick | null {
+export function pickAt(cam: THREE.Camera, nx: number, ny: number, views: EntityViews, props: Props, self: SelfState | null, delve: Delve, ground: (x: number, z: number) => number): Pick | null {
   caster.setFromCamera(new THREE.Vector2(nx, ny), cam); ray.copy(caster.ray); let best: Pick | null = null, near = 70;
-  for (const c of candidates(views, props, self)) {
+  for (const c of candidates(views, props, self, delve)) {
     const y = c.y || ground(c.x, c.z); a.set(c.x, y + 0.15, c.z); b.set(c.x, y + c.h, c.z); const d = Math.sqrt(Math.max(0, ray.distanceSqToSegment(a, b, p, q))), t = p.distanceTo(ray.origin);
     if (d < c.r && t < near) { near = t; best = c.pick; }
   }
   return best;
 }
 /** The closest thing E would act on. */
-export function nearest(pos: THREE.Vector3, views: EntityViews, props: Props, self: SelfState | null): Hint | null {
+export function nearest(pos: THREE.Vector3, views: EntityViews, props: Props, self: SelfState | null, delve: Delve): Hint | null {
   let best: Hint | null = null, near = INTERACT_RANGE;
-  for (const c of candidates(views, props, self)) { if (c.pick.kind === 'enemy') continue; const d = dist2(pos.x, pos.z, c.x, c.z) - (c.pick.kind === 'corpse' ? 0.5 : 0); if (c.pick.kind === 'memory' && Math.abs(c.y - pos.y) > 3) continue; if (d < near) { near = d; best = c.pick; } }
+  for (const c of candidates(views, props, self, delve)) { if (c.pick.kind === 'enemy') continue; const d = dist2(pos.x, pos.z, c.x, c.z) - (c.pick.kind === 'corpse' ? 0.5 : c.pick.kind === 'door' ? 1 : 0); if (c.pick.kind === 'memory' && Math.abs(c.y - pos.y) > 3) continue; if (d < near) { near = d; best = c.pick; } }
   return best;
 }
 export function cycleTarget(pos: THREE.Vector3, yaw: number, views: EntityViews, current: number | null): number | null {

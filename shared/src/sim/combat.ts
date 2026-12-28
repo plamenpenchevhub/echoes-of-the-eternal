@@ -1,4 +1,4 @@
-import { ABILITIES, type School } from '../data/abilities';
+import { ABILITIES, type AbilityId, type School } from '../data/abilities';
 import { CLASSES, UPIR_LEECH, VARGR_EXECUTE } from '../data/progression';
 import type { TalentId } from '../data/talents';
 import { dist2 } from '../math';
@@ -7,6 +7,8 @@ import { landBolt, release, stepGrounds } from './casting';
 import { answered, answering, repay, shareDebt } from './deep';
 import { afterHit, afterHurt, bonus, cheatDeath, critChance, dark, guard, immune, on, slipped, socketed, stepPath } from './path';
 import { cursed, fate, mastered, tune } from './pathSave';
+import { delveBonus, delveCrit, delveGuard, secondCandle } from './delve';
+import { letThrough } from './delveFoes';
 import { advance } from './quests';
 import type { BoltKind, Enemy, HitTag, Player } from './types';
 import type { GameSim } from './GameSim';
@@ -58,8 +60,8 @@ export function* enemiesWithin(sim: GameSim, x: number, y: number, z: number, r:
 
 const autoDamage = (sim: GameSim, p: Player) => (3 + p.stats.power * 0.28 + p.stats.weapon * 0.7) * (0.9 + sim.rng() * 0.2);
 
-/** The one place where enemies lose health to players. `crit` can be decided here with 'roll'. */
-export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit: boolean | 'roll', school: School, tag: HitTag): number {
+/** The one place where enemies lose health to players. `crit` can be decided here with 'roll'. `via` names the ability, when there is one. */
+export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit: boolean | 'roll', school: School, tag: HitTag, via?: AbilityId): number {
   if (e.state === 'dead') return 0;
   if (e.state === 'return') { sim.emit({ e: 'evade', target: e.id }, p.save.id); return 0; }
   const given = raw;
@@ -69,7 +71,7 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   if (p.save.race === 'vargr' && e.hp < e.maxHp * VARGR_EXECUTE.below) raw *= 1 + VARGR_EXECUTE.bonus;
   if (e.state === 'stunned' && hasTalent(p, 'judgement')) raw *= 1.25;
   if (hasTalent(p, 'deadeye') && dist2(p.x, p.z, e.x, e.z) > 12) raw *= 1.2;
-  raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag));
+  raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag) + delveBonus(sim, p, e, tag, via)) * letThrough(sim, p, e, tag, via);
   const armor = school === 'physical' ? sim.def(e).armor * (mastered(p.save, 'physical') ? 0.5 : 1) : sim.def(e).armor * 0.4;
   const amount = Math.max(1, Math.round(tag === 'debt' ? given : raw * (1 - armor / (armor + 80))));
   e.hp -= amount;
@@ -79,7 +81,7 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   sim.emit({ e: 'damage', target: e.id, source: p.save.id, amount, crit, school, absorbed: 0 });
   if (e.type === 'dummy') { if (e.hp <= 0) e.hp = e.maxHp; shareDebt(sim, p, e, amount, tag); afterHit(sim, p, e, amount, crit, school, tag); return amount; }
   e.threat.set(p.save.id, (e.threat.get(p.save.id) ?? 0) + amount * CLASSES[p.save.cls].threat);
-  shareDebt(sim, p, e, amount, tag);
+  shareDebt(sim, p, e, amount, tag); if (crit) delveCrit(sim, p, e, amount, tag);
   sim.ai.provoke(e, p.save.id);
   afterHit(sim, p, e, amount, crit, school, tag);
   // What the hit set off may have finished the enemy already.
@@ -92,7 +94,7 @@ export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number
   if (immune(sim, p)) return sim.emit({ e: 'evade', target: p.save.id });
   if (sim.time < p.dodgeUntil) { slipped(sim, p); return sim.emit({ e: 'evade', target: p.save.id }); }
   const caught = answering(sim, p, heavy); if (caught === 'stopped') return answered(sim, p, source, raw, heavy); if (caught === 'halved') raw *= 0.5;
-  let amount = raw * (0.9 + sim.rng() * 0.2) * (1 - p.stats.armor / (p.stats.armor + 90 + source.level * 10)) * guard(sim, p, source);
+  let amount = raw * (0.9 + sim.rng() * 0.2) * (1 - p.stats.armor / (p.stats.armor + 90 + source.level * 10)) * guard(sim, p, source) * delveGuard(p);
   if (sim.time < p.divineUntil) { const stopped = amount * tune(p.save, 'divine_shield').power; amount -= stopped; if (socketed(p, 'mirror_ward')) damageEnemy(sim, p, source, stopped, false, 'holy', 'proc'); }
   if (sim.time < p.graceUntil) amount *= 1 - ABILITIES.winds_grace.power;
   if (sim.time < p.howlUntil) amount *= 1 - HOWL_GUARD;
@@ -104,7 +106,7 @@ export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number
     p.save.hp = 0; sim.heal(p, p.stats.maxHp * 0.3);
     return sim.notice(p, 'Not yet. Undying keeps you on your feet.', true);
   }
-  if (amount >= p.save.hp && cheatDeath(sim, p)) { p.combatUntil = sim.time + 5; return; }
+  if (amount >= p.save.hp && (cheatDeath(sim, p) || secondCandle(sim, p))) { p.combatUntil = sim.time + 5; return; }
   p.save.hp = Math.max(0, p.save.hp - amount);
   p.combatUntil = sim.time + 5;
   sim.emit({ e: 'damage', target: p.save.id, source: source.id, amount, crit: false, school, absorbed: Math.round(absorbed) });
@@ -134,9 +136,9 @@ export function stepCombat(sim: GameSim, dt: number) {
       }
     }
     stepPath(sim, p, dt);
-    // Regeneration: slow while fighting, quick after five seconds of peace
+    // Regeneration: slow while fighting, quick after five seconds of peace. In the Deep, wounds stay until something heals them.
     const calm = t > p.combatUntil, closes = calm && !(cursed(p.save, 'blood') && !dark(sim, p)), clear = (mastered(p.save, 'swiftness') ? 1 : 0) + (fate(p.save, 'choirmaster', 'mercy') ? 1 : 0);
-    p.save.hp = Math.min(p.stats.maxHp, p.save.hp + p.stats.maxHp * (closes ? 0.05 : 0.004) * dt);
+    p.save.hp = Math.min(p.stats.maxHp, p.save.hp + p.stats.maxHp * (p.run ? 0 : closes ? 0.05 : 0.004) * dt);
     p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * (calm ? 0.07 : 0.02 * (1 + clear)) * dt);
   }
   stepGrounds(sim);

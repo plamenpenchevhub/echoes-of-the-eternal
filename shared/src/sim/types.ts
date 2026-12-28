@@ -13,6 +13,8 @@ import type { PowerId } from '../data/powers';
 import type { HitExtra, RuneId } from '../data/runes';
 import type { PathSave } from './pathSave';
 import type { PlaceId } from '../data/places';
+import type { DelveSave, MarkId, RewardId, RoomKind, RunEnd, RunView, ThemeId } from '../data/delve';
+import type { Run } from './delve';
 
 /* ---------- Persistent data ---------- */
 export interface Appearance { skin: number; hair: number; hairStyle: number; /** Characters made before this choice existed have none, and are male. */ female?: boolean }
@@ -39,6 +41,8 @@ export interface CharacterSave {
   found: SpotId[];
   talents: Partial<Record<TalentTier, TalentId>>;
   path: PathSave;
+  /** What is left of runs through the Restless Deep. */
+  delve: DelveSave;
   pos: { x: number; y: number; z: number; yaw: number };
   playedSeconds: number; updatedAt: number;
 }
@@ -55,7 +59,9 @@ export type Command =
   | { c: 'target'; id: number | null }
   | { c: 'attack'; on: boolean }
   | { c: 'ability'; id: AbilityId; target: number | null }
-  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot'; id: string }
+  | { c: 'interact'; kind: 'npc' | 'chest' | 'corpse' | 'crate' | 'artifact' | 'ward' | 'seal' | 'oath' | 'curse' | 'stone' | 'memory' | 'spot' | 'stair' | 'door' | 'altar'; id: string }
+  /** The Restless Deep: go in, take one of the things on offer or none of them, buy lasting help, or give up. */
+  | { c: 'delve'; do: 'enter' | 'leave' } | { c: 'delve'; do: 'choose'; pick: number | null } | { c: 'delve'; do: 'mark'; id: MarkId }
   | { c: 'travel'; to: PlaceId }
   | { c: 'loot'; source: string; index: number | 'all' }
   | { c: 'accept'; quest: QuestId }
@@ -99,6 +105,10 @@ export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'return' | 'st
 export interface EnemySnap {
   id: number; type: EnemyType; level: number; x: number; y: number; z: number; yaw: number;
   hp: number; maxHp: number; state: EnemyState; slowed: boolean; rooted: boolean; ailment: 'bleed' | 'poison' | 'burn' | null; target: string | null; enraged: boolean; /** Takes extra damage, or deals less. */ hexed: boolean; champion?: ChampionId; /** The Hollow King called back, and how many times. */ depth?: number;
+  /** The strongest of a hard room, and the one whose fall ends a fight. */ prime?: true; marked?: true;
+  /** A shield is up in front. */ guard?: true;
+  /** The ability a Listener is waiting to hear again. */ heard?: AbilityId;
+  /** Whom a Grave Singer is healing. */ song?: number;
 }
 export interface Snapshot { t: number; players: PlayerSnap[]; enemies: EnemySnap[] }
 
@@ -115,6 +125,8 @@ export interface SelfState {
   speed: number; dark: boolean; night: boolean;
   /** Temporary effects from the path, for the buff row. */
   boons: Boon[];
+  /** The run through the Restless Deep, while there is one. */
+  run: RunView | null;
 }
 export interface Boon { id: string; name: string; text: string; color: string; n?: number }
 
@@ -151,11 +163,22 @@ export type SimEvent =
   | { e: 'place'; id: PlaceId }
   | { e: 'stone'; id: PlaceId; first: boolean }
   | { e: 'memory'; id: string }
-  | { e: 'telegraph'; id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; time: number }
+  | { e: 'telegraph'; id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; time: number; /** Hollow middle of a ring. */ inner?: number }
   | { e: 'telegraphEnd'; id: number; hit: boolean }
   | { e: 'impact'; x: number; z: number; r: number; school: School }
   | { e: 'death'; target: string | number; name: string }
   | { e: 'aggro'; enemy: number }
+  /** A shield, or a Listener that had heard this before, stopped most of a hit. */
+  | { e: 'block'; target: number; source: string; heard: boolean }
+  | { e: 'heard'; enemy: number; id: AbilityId }
+  | { e: 'song'; source: number; target: number; time: number }
+  | { e: 'mended'; target: number; amount: number }
+  | { e: 'stair' }
+  | { e: 'delve'; what: 'room'; slot: number; seed: number; n: number; floor: number; kind: RoomKind; theme: ThemeId }
+  | { e: 'delve'; what: 'clear'; kind: RoomKind; reward: RewardId | null; text: string }
+  | { e: 'delve'; what: 'offer' }
+  | { e: 'delve'; what: 'wave'; text: string }
+  | { e: 'delve'; what: 'end'; end: RunEnd }
   | { e: 'boss'; name: string; text: string; x: number; z: number }
   | { e: 'respawn'; target: string }
   | { e: 'levelup'; target: string; level: number }
@@ -195,6 +218,7 @@ export interface Player {
   searched: Set<number>;
   /** A wardstone being defended, and the enemies it called. */
   ward: { index: number; foes: number[] } | null;
+  run: Run | null;
   deep: DeepState;
   loot: Map<string, LootBag>;
   chatTimes: number[];
@@ -221,6 +245,19 @@ export interface Enemy {
   hexUntil: number; hexBy: string; weakUntil: number;
   /** Signs that Arcanists have written on it, and until when. */
   signs: { by: string; sign: 0 | 1 | 2; until: number }[];
+  prime?: true; marked?: true;
+  /** Moves and strikes this much faster. */
+  haste: number;
+  /** A shield is down until this time. */
+  openUntil: number;
+  /** The last ability a Listener heard, which cast of it, and whether that cast is being stopped. */
+  heard: { id: AbilityId; cast: number; stopped: boolean; /** When it may strike back again. */ next: number } | null;
+  /** The enemy a Grave Singer is healing, until its wind-up ends. */
+  song: { target: number; hp: number } | null;
+  /** Where a charge or a leap will end. */
+  leap: { x: number; z: number } | null;
+  /** Has already risen once. */
+  risen?: true;
 }
 /** What a player's deep spells have left in the world. */
 export interface DeepState {
@@ -235,7 +272,7 @@ export interface DeepState {
   bond: { ids: number[]; until: number } | null;
 }
 /** An attack that is winding up. It lands on whoever stands in the shape when the time runs out. */
-export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; at: number; damage: number; school: School; visible: boolean }
+export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; /** Half the angle of a cone, or half the width of a line. */ arc: number; /** Hollow middle of a ring. */ inner?: number; /** Lands even when its source has died. */ grim?: true; at: number; damage: number; school: School; visible: boolean }
 export interface Arrow { x: number; y: number; z: number; dx: number; dz: number; until: number; damage: number; source: number }
 export interface Bolt { kind: BoltKind; owner: string; target: number; at: number; /** The ability it carries, at `k` of its strength. */ ability?: AbilityId; k: number; /** Set when a power threw it. */ raw?: { amount: number; school: School } }
 /** What a hit came from. Only abilities and basic attacks set off other effects. */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, CHAMPIONS, CHESTS, CLASS_ABILITIES, DEEP_SPELLS, keyOf, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, isNight, knows, LOOT_RANGE, teacherOf, dayAt, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, tune, WAYSTONES, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { ABILITIES, angleDiff, CHESTS, CLASS_ABILITIES, DEEP_SPELLS, keyOf, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, WAYSTONES, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
@@ -9,7 +9,7 @@ import { Effects, selectionRing } from '../combat/Effects';
 import { SCHOOL_COLOR } from '../combat/schools';
 import { Zones } from '../combat/Zones';
 import { cycleTarget, nearest, pickAt } from '../combat/Targeting';
-import { EntityViews, type EnemyView } from '../enemies/EntityViews';
+import { enemySize, EntityViews, isBeast, type EnemyView } from '../enemies/EntityViews';
 import type { Transport } from '../network/Transport';
 import { Physics } from '../physics/Physics';
 import { AutoQuality, LOWEST, STEPS } from '../render/AutoQuality';
@@ -23,6 +23,7 @@ import { Sky } from '../render/Sky';
 import { Ambience } from '../world/Ambience';
 import { buildStructures } from '../world/Buildings';
 import { buildCrypt } from '../world/Crypt';
+import { Delve } from '../world/Delve';
 import { Props } from '../world/Props';
 import { Sacred } from '../world/Sacred';
 import { buildTerrain, buildWater, paintGround } from '../world/Terrain';
@@ -38,7 +39,7 @@ const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** Ties input, movement, the simulation link and rendering together. One instance per play session. */
 export class Engine {
-  private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private wilds!: Wilds; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
+  private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private wilds!: Wilds; private ambience!: Ambience; private overlay!: Overlay; private crypt!: THREE.Group; private delve = new Delve(); private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: THREE.Object3D;
   private test: GraphicsTest | null = null; private hidden: () => THREE.Object3D[] = () => []; private drawing = true;
   private auto: AutoQuality | null = null; private ring = selectionRing(); private raf = 0; private last = 0; private sendT = 0; private uiT = 0; private targetId: number | null = null; private spawned = false; private disposed = false; private hurt = 0; private stepDist = 0; private frames = 0; private fpsT = 0; private unsub: (() => void)[] = []; private zone = ''; private wasDead = false; private queued: { power: boolean; slot: number; until: number } | null = null; /** When the last ability was asked for, until the simulation reports its pause. */ private askedAt = -1; private moveDirty = true; /** A named enemy just fell. The question comes when the fight is over. */ private asked: 'greymaw' | 'varrik' | 'choirmaster' | 'guardian' | 'king' | null = null; private readAt = { x: 0, z: 0 }; private lastSent = { x: 0, y: 0, z: 0, yaw: 0, g: true };
 
@@ -54,7 +55,7 @@ export class Engine {
     await step('Raising Hollowmere', 0.5); this.buildings = buildStructures(); scene.add(this.buildings); this.water = buildWater(); scene.add(this.water.mesh);
     await step('Opening the crypt', 0.6); this.crypt = buildCrypt(); scene.add(this.crypt);
     await step('Growing the Gloamwood', 0.72); this.veg = new Vegetation(); this.veg.setDensity(quality.grass); scene.add(this.veg.group);
-    await step('Gathering the villagers', 0.86); this.props = new Props(); this.sacred = new Sacred(); this.wilds = new Wilds(); scene.add(this.props.group, this.sacred.group, this.wilds.group, this.ring.mesh);
+    await step('Gathering the villagers', 0.86); this.props = new Props(); this.sacred = new Sacred(); this.wilds = new Wilds(); scene.add(this.delve.group, this.props.group, this.sacred.group, this.wilds.group, this.ring.mesh);
     this.fx = new Effects(scene); this.zones = new Zones(this.fx); this.fx.particles.density = quality.particles; this.ambience = new Ambience(scene); this.ambience.setLights(quality.lights);
     this.views = new EntityViews(scene, this.net.delay, this.net.playerId); this.fx.locate = (id, h) => this.views.locate(id, h); this.fx.alive = (id) => { const s = this.views.enemies.get(id)?.snap; return !!s && s.state !== 'dead'; };
     this.input = new Input(this.canvas); this.player = new PlayerController(this.physics); this.cam = new CameraRig(camera, this.physics); this.overlay = new Overlay(this.overlayRoot, camera);
@@ -95,7 +96,7 @@ export class Engine {
     const people = () => { const l: THREE.Object3D[] = []; scene.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) l.push(o); }); return l; };
     let facts: string[] = []; const variants = [
       { name: 'as you were playing', on: () => this.setGraphics(back.level, back.scale, back.reach), off: () => {} }, at('low', 0.7, undefined, undefined, 'low'), { name: 'low, tiny picture', on: () => { facts = this.renderer.describe(); this.setGraphics('low', 0.2); }, off: () => {} },
-      without('characters', people), without('trees or plants', () => [this.veg.group]), without('ground', () => [this.terrain]), without('buildings', () => [this.buildings, this.crypt]), without('sky or water', () => [this.sky.mesh, this.water.mesh]), without('animals or falls', () => [this.wilds.group]), without('particles', () => [this.fx.particles.points]),
+      without('characters', people), without('trees or plants', () => [this.veg.group]), without('ground', () => [this.terrain]), without('buildings', () => [this.buildings, this.crypt, this.delve.group]), without('sky or water', () => [this.sky.mesh, this.water.mesh]), without('animals or falls', () => [this.wilds.group]), without('particles', () => [this.fx.particles.points]),
       at('low', 0.7, () => { this.ambience.setLights(0); this.fx.flashLight.visible = false; }, () => { this.ambience.setLights(this.renderer.quality.lights); this.fx.flashLight.visible = true; }, 'low, no lamps'),
       cls('low, no minimap', 'test-nomap'), cls('low, no panels or names', 'test-nohud'),
       at('low', 0.7, () => { this.drawing = false; }, () => { this.drawing = true; }, 'panels only, no 3D'),
@@ -130,26 +131,28 @@ export class Engine {
     const pos = this.player.pos, inside = insideCrypt(pos.x, pos.y, pos.z), { quality, camera } = this.renderer, far = quality.far * this.reach, v = this.player.vel;
     shared.uReach.value = this.cam.update(dt, this.input, pos, inside);
     this.views.update(gdt, paused, camera.position, far, { pos, yaw: this.player.yaw, speed: this.player.speed, grounded: this.player.grounded, vy: v.y, heading: angleDiff(this.player.yaw, Math.atan2(v.x, v.z)) });
-    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); this.veg.update(camera.position, far); this.veg.group.visible = !this.plain && (!inside || pos.z > -112); this.crypt.visible = !this.plain && pos.z < -40; if (this.plain) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
+    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); this.veg.update(camera.position, far); this.showWorld(!inDelve(pos.x)); this.veg.group.visible = !this.plain && !this.delve.room && (!inside || pos.z > -112); this.crypt.visible = !this.plain && !this.delve.room && pos.z < -40; this.delve.update(gdt, self?.run ?? null, this.plain, this.fx.particles); if (this.plain && !this.delve.room) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
     this.props.update(gdt, pos, camera.position, self, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.wilds.update(gdt, pos, self, shared.uNight.value, inside, far, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.height);
     const tv = this.targetId === null ? null : this.views.enemies.get(this.targetId) ?? null; if (this.targetId !== null && (!tv || tv.snap.state === 'dead')) this.setTarget(null);
     if (tv && dist2(tv.x, tv.z, pos.x, pos.z) > 60) this.setTarget(null);
-    this.ring.update(tv?.x ?? 0, tv?.y ?? 0, tv?.z ?? 0, tv ? ENEMIES[tv.snap.type].radius * (tv.snap.champion ? CHAMPIONS[tv.snap.champion].size : 1) + 0.4 : 1, tv?.snap.type === 'dummy' ? '#ffd45a' : '#ff4a3a', !!tv);
+    this.ring.update(tv?.x ?? 0, tv?.y ?? 0, tv?.z ?? 0, tv ? ENEMIES[tv.snap.type].radius * enemySize(tv.snap) + 0.4 : 1, tv?.snap.type === 'dummy' ? '#ffd45a' : '#ff4a3a', !!tv);
     // Fade your own body when the camera is pressed against it
     const mine = this.views.players.get(this.net.playerId); if (mine) mine.rig.root.visible = camera.position.distanceTo(new THREE.Vector3(pos.x, pos.y + 1.4, pos.z)) > 0.95;
-    this.overlay.update(this.views, this.props, this.net.playerId, this.targetId, pos);
+    this.overlay.update(this.views, this.props, this.net.playerId, this.targetId, pos, this.delve.labels);
     this.hurt = Math.max(0, this.hurt - dt * 1.6); const low = ui.me && !dead ? Math.max(0, 0.32 - ui.me.hp / ui.me.maxHp) * 2.2 : 0; this.renderer.setMood(Math.min(1, this.hurt + low), dead ? 0.85 : 0);
     audio.setListener(pos.x, pos.z); audio.setMood(self?.inCombat ? 'fight' : inside ? 'crypt' : 'calm'); audio.update();
     this.uiT += dt; if (this.uiT > 0.1) this.syncUi(inside);
     Object.assign(bridge.view, { x: pos.x, z: pos.z, yaw: this.player.yaw, cam: this.cam.yaw }); this.input.endFrame();
   }
+  /** Nothing above ground is drawn while the player is in the Deep. */
+  private showWorld(on: boolean) { this.terrain.visible = this.buildings.visible = on && !this.plain; if (this.lite) this.lite.group.visible = on && this.plain; for (const o of [this.water.mesh, this.props.group, this.sacred.group, this.wilds.group, this.sky.mesh]) o.visible = on; }
   private surface(): 'soft' | 'stone' { const p = this.player.pos; return insideCrypt(p.x, p.y, p.z) || dist2(p.x, p.z, 0, 50) < 14 ? 'stone' : 'soft'; }
 
   /** Pushes slow-changing facts to the React HUD ten times a second. */
   private syncUi(inside: boolean) {
     this.uiT = 0; const p = this.player.pos, z = zoneAt(p.x, p.y, p.z), ui = this.ui, patch: Partial<ReturnType<typeof useGame.getState>> = {};
     if (z !== this.zone && this.spawned) { this.zone = z; patch.zone = z; ui.toast({ title: z, sub: inside ? 'Dungeon' : 'Eldoria', tone: 'zone' }); }
-    const hint = ui.me?.dead ? null : nearest(p, this.views, this.props, ui.self); if (hint?.id !== ui.hint?.id || hint?.kind !== ui.hint?.kind || hint?.label !== ui.hint?.label) patch.hint = hint;
+    const hint = ui.me?.dead ? null : nearest(p, this.views, this.props, ui.self, this.delve); if (hint?.id !== ui.hint?.id || hint?.kind !== ui.hint?.kind || hint?.label !== ui.hint?.label) patch.hint = hint;
     const stone = WAYSTONES.find((w) => dist2(w.x, w.z, p.x, p.z) < 7)?.id ?? null; if (stone !== ui.atStone) patch.atStone = stone;
     const minutes = Math.floor(dayAt(this.views.now) * 1440), clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; if (clock !== ui.clock) patch.clock = clock; if (this.fpsT >= 1) { patch.fps = Math.round(this.frames / this.fpsT); patch.graphics = `${this.renderer.level} ${Math.round(this.renderer.sharpness * 100)}%`; this.frames = 0; this.fpsT = 0; }
     if (this.input.mouse.over && !this.input.dragging) { const pick = this.pick(this.input.mouse.x, this.input.mouse.y); this.canvas.dataset.cursor = pick ? (pick.kind === 'enemy' ? 'attack' : 'use') : ''; }
@@ -166,7 +169,7 @@ export class Engine {
     if (!this.spawned) { this.spawned = true; this.player.teleport(me.x, me.y, me.z); this.player.yaw = me.yaw; this.cam.snap(me.yaw); const s = f.self?.save; if (s && (pendingFates(s).length || (s.path.runes.length && !Object.keys(s.path.sockets).length))) this.ui.log('Your deeds have opened new choices. Press P to see your path.', 'quest'); }
     if (me.dead && !this.wasDead) { this.setTarget(null); } this.wasDead = me.dead;
     const target = this.targetId === null ? null : f.snap.enemies.find((e) => e.id === this.targetId) ?? null, boss = f.snap.enemies.find((e) => ENEMIES[e.type].boss && (e.state === 'chase' || e.state === 'windup' || e.state === 'stunned')) ?? null, ui = this.ui, patch: Partial<typeof ui> = {};
-    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.hexed === b?.hexed && a?.ailment === b?.ailment;
+    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.hexed === b?.hexed && a?.ailment === b?.ailment && a?.guard === b?.guard && a?.heard === b?.heard && a?.song === b?.song;
     if (!same(target, ui.target)) patch.target = target; const near = boss && dist2(boss.x, boss.z, me.x, me.z) < 45 ? boss : null; if (!same(near, ui.boss)) patch.boss = near; if (f.self) patch.self = f.self; if (f.snap.players.length !== ui.online) patch.online = f.snap.players.length;
     // The simulation decides whether a potion was really drunk, so the sound follows it.
     if (f.self && ui.self && (f.self.cooldowns.potion?.t0 ?? 0) > (ui.self.cooldowns.potion?.t0 ?? 0)) audio.ui('potion');
@@ -245,9 +248,9 @@ export class Engine {
       case 'telegraph': this.fx.telegraph(ev); return;
       case 'telegraphEnd': this.fx.telegraphEnd(ev.id); return;
       case 'impact': { const y = dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 30 && insideCrypt(ev.x, -2, ev.z) ? heightAt(ev.x, ev.z) : undefined; this.fx.impact(ev.x, ev.z, ev.r, ev.school, y); audio.boom(ev); if (dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) < 14) this.cam.shake(0.18); return; }
-      case 'aggro': { const v = this.views.enemies.get(ev.enemy); if (!v) return; if (v.snap.type === 'wolf') audio.growl(v); else if (v.snap.type === 'skeleton' || v.snap.type === 'archer') audio.rattle(v); this.overlay.float(at(ev.enemy, 1.25), '!', 'aggro'); return; }
+      case 'aggro': { const v = this.views.enemies.get(ev.enemy); if (!v) return; if (isBeast(v.snap.type)) audio.growl(v); else if (v.snap.type === 'skeleton' || v.snap.type === 'archer') audio.rattle(v); this.overlay.float(at(ev.enemy, 1.25), '!', 'aggro'); return; }
       case 'boss': audio.boss(); ui.toast({ title: ev.text, sub: ev.name, tone: 'boss' }); ui.log(ev.text, 'combat', ev.name); this.cam.shake(0.3); return;
-      case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null, reading: null }); say('You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { if (v.snap.type === 'wolf') audio.growl(v); else audio.rattle(v); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ENEMIES[v.snap.type].boss ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: ENEMIES[v.snap.type].boss ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (ENEMIES[v.snap.type].boss) { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
+      case 'death': if (ev.target === meId) { audio.ui('death'); useGame.setState({ diedAt: Date.now(), loot: null, dialogue: null, reading: null }); say(ui.self?.run ? 'You have fallen in the Deep.' : 'You have fallen.', 'combat'); } else if (typeof ev.target === 'number') { const v = this.views.enemies.get(ev.target); if (v) { if (isBeast(v.snap.type)) audio.growl(v); else audio.rattle(v); const p = at(ev.target, 0.5)!; this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: ENEMIES[v.snap.type].boss ? 140 : 24, color: '#3dffc4', color2: '#ffffff', speed: ENEMIES[v.snap.type].boss ? 9 : 3, up: 1.5, size: 0.3, life: 1.1, gravity: -1 }); if (ENEMIES[v.snap.type].boss) { this.fx.shockwave(v.x, v.y, v.z, 14, '#3dffc4', 1); this.fx.flash(v.x, v.y + 2, v.z, '#6fffe0', 200, 1); } } } else say(`${ev.name} has fallen.`, 'system'); return;
       case 'respawn': if (ev.target === meId) useGame.setState({ diedAt: null }); this.fx.column(ev.target, '#8fd8ff', '#ffffff', 1.2); return;
       case 'levelup': this.fx.column(ev.target, '#ffd45e', '#fff3c0', 1.9); if (ev.target === meId) { audio.ui('level'); const talent = openTalentTiers(ev.level, ui.self?.save.talents ?? {}).length > 0; ui.toast({ title: `Level ${ev.level}`, sub: talent ? 'You can choose a talent. Press C.' : 'You grow stronger. You gained a skill point.', tone: 'level' }); if ((OATH_LEVELS as readonly number[]).includes(ev.level)) say('The old gods will hear an oath from you. Follow the road south of Hollowmere to the Ring of Oaths.', 'quest'); if (ev.level === 4) say('Something under the crypt and something in the Gloamwood have noticed you.', 'quest'); say(`You reached level ${ev.level}.`, 'quest'); } return;
       case 'xp': this.overlay.float(at(meId, 1.15), `+${ev.amount} XP`, 'exp'); say(`You gain ${ev.amount} experience.`, 'system'); return;
@@ -259,9 +262,28 @@ export class Engine {
       case 'lootOpen': audio.ui('open'); useGame.setState({ loot: structuredClone(ev.loot) }); return;
       case 'lootUpdate': useGame.setState({ loot: ev.loot.items.length ? structuredClone(ev.loot) : null }); return;
       case 'notice': audio.ui(ev.good ? 'accept' : 'error'); ui.warn(ev.text, ev.good); return;
+      case 'block': { const p = at(ev.target, 0.7); if (!p) return; this.overlay.float(at(ev.target, 1.12), ev.heard ? 'Expected!' : 'Blocked', 'evade'); audio.clang(p, ev.heard); this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: 9, color: ev.heard ? '#c79aff' : '#d8e6ff', speed: 5, size: 0.16, life: 0.3 }); return; }
+      case 'heard': { const p = at(ev.enemy, 1.1); if (!p) return; this.overlay.float(p, ABILITIES[ev.id].name, 'heard'); audio.whisper(p); this.fx.column(ev.enemy, '#a77bff', '#e2d0ff', 0.4); return; }
+      case 'song': { const p = at(ev.source); this.fx.song(ev.source, ev.target, ev.time, () => this.views.enemies.get(ev.source)?.snap.song === ev.target); if (p) audio.song(p); return; }
+      case 'mended': { this.overlay.float(at(ev.target, 1.05), `+${ev.amount}`, 'mended'); this.fx.column(ev.target, '#8fd8ff', '#ffffff', 0.7); return; }
+      case 'stair': audio.ui('open'); useGame.setState({ scene: { kind: 'stair' } }); return;
+      case 'delve': this.inDeep(ev); return;
       case 'teleport': { const far = dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) > 12; this.player.teleport(ev.x, ev.y, ev.z); this.lastSent = { ...this.lastSent, x: ev.x, y: ev.y, z: ev.z }; if (far) this.cam.snap(this.cam.yaw); return; }
       case 'chat': ui.log(ev.text, ev.system ? 'system' : 'say', ev.system ? undefined : ev.from); return;
     }
+  }
+
+  /** What happens on a run through the Restless Deep. */
+  private inDeep(ev: Extract<SimEvent, { e: 'delve' }>) {
+    const { ui } = this;
+    if (ev.what === 'room') {
+      const room = this.delve.enter(ev), theme = THEMES[ev.theme]; this.physics.setRoom(room); this.fx.clear(); this.setTarget(null); this.queued = null; this.player.yaw = room.start.yaw; this.cam.snap(room.start.yaw); this.zone = DELVE_NAME; audio.door();
+      useGame.setState({ zone: `${theme.name}, floor ${ev.floor}`, scene: null, windows: {}, loot: null, dialogue: null, reading: null, hint: null }); if (ev.kind === 'threshold') { ui.toast({ title: theme.name, sub: theme.line, tone: 'zone' }); if (ev.floor === 1) ui.log('Every room down here is different each time. The colour over a door is what waits behind it. If you fall, you keep half of what you carry.', 'quest'); }
+    }
+    else if (ev.what === 'clear') { audio.ui('complete'); if (ev.kind !== 'boss') ui.toast({ title: 'The doors open', sub: ev.text, tone: 'done' }); else setTimeout(() => ui.toast({ title: 'It is quiet now', sub: ev.text, tone: 'done' }), 1800); if (ev.text) ui.log(ev.text, 'loot'); }
+    else if (ev.what === 'wave') { audio.rattle(this.player.pos); ui.warn(ev.text); }
+    else if (ev.what === 'offer') { audio.ui('open'); useGame.setState({ scene: { kind: 'offer' } }); }
+    else { this.delve.leave(); this.physics.setRoom(null); this.fx.clear(); this.setTarget(null); audio.ui(ev.end.how === 'out' ? 'complete' : 'close'); useGame.setState({ scene: { kind: 'runEnd', end: ev.end }, diedAt: null }); }
   }
 
   private gain(ev: Extract<SimEvent, { e: 'gain' }>) {
@@ -276,7 +298,7 @@ export class Engine {
   }
 
   /* ---------- Player actions ---------- */
-  private pick(x: number, y: number) { const r = this.canvas.getBoundingClientRect(); return pickAt(this.renderer.camera, ((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1, this.views, this.props, this.ui.self, heightAt); }
+  private pick(x: number, y: number) { const r = this.canvas.getBoundingClientRect(); return pickAt(this.renderer.camera, ((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1, this.views, this.props, this.ui.self, this.delve, heightAt); }
   private setTarget(id: number | null) { if (id === this.targetId) return; this.targetId = id; this.net.send({ c: 'target', id }); const s = id === null ? null : this.views.enemies.get(id)?.snap ?? null; useGame.setState({ target: s }); if (s) audio.ui('click'); }
   private click(x: number, y: number) {
     audio.unlock(); if (this.ui.me?.dead) return; const p = this.pick(x, y); if (!p) return;
@@ -327,7 +349,7 @@ export class Engine {
 
   async dispose() {
     if (this.disposed) return; this.disposed = true; cancelAnimationFrame(this.raf); this.test?.cancel(); this.test = null; this.unsub.forEach((f) => f()); await this.net.dispose();
-    this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.wilds?.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setMood('calm'); audio.setWorld(false);
+    this.input?.dispose(); this.overlay?.dispose(); this.views?.dispose(); this.props?.dispose(); this.wilds?.dispose(); this.delve.dispose(); this.fx?.clear(); this.renderer?.dispose(); this.physics?.dispose(); audio.setMood('calm'); audio.setWorld(false);
     Object.assign(bridge, { testGraphics: () => {}, send: () => {}, useAbility: () => {}, dodge: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {} });
   }
 }

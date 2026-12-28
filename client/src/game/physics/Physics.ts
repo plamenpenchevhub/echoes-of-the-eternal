@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CELL, CRYPT_ROOMS, GRID, heightGrid, isCarved, naturalHeight, worldLayout, WORLD_BOUND, WORLD_HALF } from '@echoes/shared';
+import { CELL, CRYPT_ROOMS, DELVE_CEIL, DELVE_FLOOR, roomColliders, slotX, type Collider, type DelveRoom, GRID, heightGrid, isCarved, naturalHeight, worldLayout, WORLD_BOUND, WORLD_HALF } from '@echoes/shared';
 
 const SOLID = 1, SMALL = 2, BODY = 4;
 const groups = (member: number, filter: number) => ((member << 16) | filter) >>> 0;
@@ -28,6 +28,7 @@ export class Physics {
   private world!: RAPIER.World;
   private controller!: RAPIER.KinematicCharacterController;
   private body!: RAPIER.Collider;
+  private room: RAPIER.Collider[] = [];
   static readonly RADIUS = 0.42;
   static readonly HALF = 0.5;
 
@@ -48,11 +49,7 @@ export class Physics {
     w.createCollider(RAPIER.ColliderDesc.trimesh(verts, tris).setCollisionGroups(solid));
     const cap = cryptCap();
     w.createCollider(RAPIER.ColliderDesc.trimesh(cap.positions, cap.indices).setCollisionGroups(solid));
-    for (const c of worldLayout().colliders) {
-      const h = (c.y1 - c.y0) / 2, y = (c.y0 + c.y1) / 2;
-      if (c.k === 'cyl') w.createCollider(RAPIER.ColliderDesc.cylinder(h, c.r).setTranslation(c.x, y, c.z).setCollisionGroups(small));
-      else w.createCollider(RAPIER.ColliderDesc.cuboid(c.hx, h, c.hz).setTranslation(c.x, y, c.z).setRotation({ x: 0, y: Math.sin(c.rot / 2), z: 0, w: Math.cos(c.rot / 2) }).setCollisionGroups(Math.max(c.hx, c.hz) > 1.2 && c.y1 - c.y0 > 2.6 ? solid : small));
-    }
+    for (const c of worldLayout().colliders) this.put(c);
     for (const r of Object.values(CRYPT_ROOMS)) w.createCollider(RAPIER.ColliderDesc.cuboid((r.x1 - r.x0) / 2 + 1, 0.25, (r.z1 - r.z0) / 2).setTranslation((r.x0 + r.x1) / 2, r.ceil + 0.25, (r.z0 + r.z1) / 2).setCollisionGroups(solid));
     for (const [x, z, hx, hz] of [[WORLD_BOUND + 1, 0, 1, 200], [-WORLD_BOUND - 1, 0, 1, 200], [0, WORLD_BOUND + 1, 200, 1], [0, -WORLD_BOUND - 1, 200, 1]]) w.createCollider(RAPIER.ColliderDesc.cuboid(hx, 120, hz).setTranslation(x, 40, z).setCollisionGroups(small));
     this.body = w.createCollider(RAPIER.ColliderDesc.capsule(Physics.HALF, Physics.RADIUS).setCollisionGroups(groups(BODY, SOLID | SMALL)));
@@ -60,6 +57,18 @@ export class Physics {
     k.setMaxSlopeClimbAngle((50 * Math.PI) / 180); k.setMinSlopeSlideAngle((56 * Math.PI) / 180);
     k.enableAutostep(0.45, 0.2, false); k.enableSnapToGround(0.45); k.setSlideEnabled(true);
     w.step();
+  }
+
+  private put(c: Collider) {
+    const h = (c.y1 - c.y0) / 2, y = (c.y0 + c.y1) / 2, solid = groups(SOLID, 0xffff), small = groups(SMALL, 0xffff);
+    return this.world.createCollider(c.k === 'cyl' ? RAPIER.ColliderDesc.cylinder(h, c.r).setTranslation(c.x, y, c.z).setCollisionGroups(small)
+      : RAPIER.ColliderDesc.cuboid(c.hx, h, c.hz).setTranslation(c.x, y, c.z).setRotation({ x: 0, y: Math.sin(c.rot / 2), z: 0, w: Math.cos(c.rot / 2) }).setCollisionGroups(Math.max(c.hx, c.hz) > 1.2 && c.y1 - c.y0 > 2.6 ? solid : small));
+  }
+  /** Puts a room of the Deep in place of the one before, or takes it away. */
+  setRoom(r: DelveRoom | null) {
+    for (const c of this.room) this.world.removeCollider(c, false); this.room = [];
+    if (r) { const slab = (y: number) => this.world.createCollider(RAPIER.ColliderDesc.cuboid(40, 0.5, 40).setTranslation(slotX(r.slot), y, 0).setCollisionGroups(groups(SOLID, 0xffff))); this.room = [...roomColliders(r).map((c) => this.put(c)), slab(DELVE_FLOOR - 0.5), slab(DELVE_CEIL + 0.5)]; }
+    this.world.step();
   }
 
   /** Moves the capsule and returns the new foot position. */

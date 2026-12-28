@@ -11,6 +11,7 @@ import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } f
 import { refreshStats } from './inventory';
 import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf } from './pathSave';
 import { deepBoons, newDeep } from './deep';
+import { blessed, delveDodge, delveRune } from './delve';
 import type { Boon, Command, Enemy, HitTag, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -30,7 +31,7 @@ export const socketed = (p: Player, rune: string) => p.save.path.sockets[RUNES[r
 export const dark = (sim: GameSim, p: Player) => isNight(sim.time) || insideCrypt(p.x, p.y, p.z);
 /** Nothing can hurt or see the player. */
 export const immune = (sim: GameSim, p: Player) => on(sim, p, 'mist') || on(sim, p, 'veil');
-export const speedOf = (sim: GameSim, p: Player) => p.stats.speed * (sim.time < p.graceUntil ? GRACE_SPEED : 1) * (on(sim, p, 'beast') ? 1.3 : 1) * (on(sim, p, 'mist') ? 1.4 : 1) * (on(sim, p, 'shell') && p.absorb > 0 && socketed(p, 'featherward') ? 1.3 : 1);
+export const speedOf = (sim: GameSim, p: Player) => p.stats.speed * (sim.time < p.graceUntil ? GRACE_SPEED : 1) * (on(sim, p, 'beast') ? 1.3 : 1) * (on(sim, p, 'mist') ? 1.4 : 1) * (on(sim, p, 'shell') && p.absorb > 0 && socketed(p, 'featherward') ? 1.3 : 1) * (1 + blessed(p, 'swiftness') * 0.12);
 export const shield = (sim: GameSim, p: Player, amount: number, seconds: number) => { p.absorb = Math.min(p.stats.maxHp * 0.8, (sim.time < p.absorbUntil ? p.absorb : 0) + amount); p.absorbUntil = Math.max(p.absorbUntil, sim.time + seconds); p.dirty = true; };
 const hindered = (sim: GameSim, e: Enemy) => e.state === 'stunned' || sim.time < e.slowUntil || sim.time < e.rootUntil;
 
@@ -127,6 +128,7 @@ export function slipped(sim: GameSim, p: Player) {
 }
 export const dodgeCooldown = (sim: GameSim, p: Player) => (1 - rankOf(p.save, 'evasion') * 0.03) * (sim.time < p.graceUntil && socketed(p, 'slipstream') ? 0.34 : 1);
 export function dodgeStarted(sim: GameSim, p: Player) {
+  delveDodge(sim, p);
   if (devotion(p.save, 'perun') < 3 || !once(sim, p, 'stormstep', 2)) return;
   sim.emit({ e: 'arc', from: [p.x, p.y + 11, p.z], to: [p.x, p.y + 0.2, p.z], school: 'storm' }); burst(sim, p, p, 4, powerHit(p, 0.9), 'storm');
 }
@@ -146,7 +148,7 @@ export function felled(sim: GameSim, p: Player, e: Enemy, crit: boolean) {
   const others = [...sim.enemies.values()].some((o) => o !== e && o.threat.has(s.id) && (o.state === 'chase' || o.state === 'windup' || o.state === 'stunned'));
   if (DEAD_ONES.includes(e.type)) earnFavour(sim, p, 'hel', 4); if (hindered(sim, e)) earnFavour(sim, p, 'skadi', 5); if (others) earnFavour(sim, p, 'ares', 5); if (s.hp < p.stats.maxHp * 0.5) earnFavour(sim, p, 'morrigan', 8); if (e.type === 'wolf' || e.type === 'bandit') earnFavour(sim, p, 'cernunnos', 5); if (crit) earnFavour(sim, p, 'perun', 10);
   if (named) for (const g of path.oaths) earnFavour(sim, p, g, boss ? 40 : 20);
-  if (sim.rng() < (boss ? 1 : e.champion ? 0.4 : 0.03)) findRune(sim, p);
+  if (sim.rng() < (boss ? (p.run ? 0 : 1) : e.champion || e.prime ? 0.4 : 0.03) && !delveRune(p)) findRune(sim, p);
   p.dirty = true; if (p.dead) return;
   if (passive(s, 'hollow_crown')) stack(sim, p, 'crown', 5, 20);
   if (fate(s, 'king', 'mercy')) sim.mend(p, p.stats.maxHp * 0.03);

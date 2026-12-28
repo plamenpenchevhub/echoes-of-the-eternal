@@ -1,6 +1,7 @@
 import { clamp, dist2, fbm, makeRng, TAU } from '../math';
 import { FAR_CHESTS, MEMORIES } from '../data/places';
 import { CURSES } from '../data/curses';
+import { STAIR } from '../data/delve';
 import { SPOTS } from '../data/spots';
 import { OATH_STONES, RING } from '../data/gods';
 import { buildLandmarks, clearing, landmarkColliders, type LandmarkKind } from './landmarks';
@@ -195,7 +196,7 @@ function buildNature(structures: Structure[]) {
 }
 
 export const WOLF_DENS = [{ x: 58, z: 14 }, { x: 74, z: 36 }, { x: 50, z: -8 }, { x: -56, z: 34 }, { x: -72, z: 50 }, { x: 34, z: 112 }];
-export const SECRET_SPOTS = [{ x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }, ...MEMORIES.map((m) => ({ x: m.x, z: m.z })), ...FAR_CHESTS, ...Object.values(SPOTS).map((s) => ({ x: s.x, z: s.z }))];
+export const SECRET_SPOTS = [{ x: STAIR.x, z: STAIR.z }, { x: CURSES.moon.x, z: CURSES.moon.z }, { x: 102, z: 94 }, { x: -128, z: 96 }, { x: 105, z: -66 }, { x: -108.5, z: 1.5 }, { x: -30, z: 80 }, ...MEMORIES.map((m) => ({ x: m.x, z: m.z })), ...FAR_CHESTS, ...Object.values(SPOTS).map((s) => ({ x: s.x, z: s.z }))];
 
 
 let cached: WorldLayout | null = null;
@@ -212,6 +213,9 @@ export function worldLayout(): WorldLayout {
   colliders.push({ k: 'box', x: ALTAR.x, z: ALTAR.z, hx: 1.6, hz: 0.8, rot: 0, y0: CRYPT_FLOOR - 0.5, y1: CRYPT_FLOOR + 1.2 });
   for (const o of OATH_STONES) colliders.push({ k: 'cyl', x: o.x, z: o.z, r: 0.75, y0: heightAt(o.x, o.z) - 1, y1: heightAt(o.x, o.z) + 3.6 });
   for (const c of Object.values(CURSES)) colliders.push({ k: 'cyl', x: c.x, z: c.z, r: 0.7, y0: heightAt(c.x, c.z) - 1, y1: heightAt(c.x, c.z) + (c.id === 'moon' ? 2.6 : 1.2) });
+  const sy = heightAt(STAIR.x, STAIR.z), sc = Math.cos(STAIR.rot), ss = Math.sin(STAIR.rot);
+  for (const s of [-1, 1]) colliders.push({ k: 'cyl', x: STAIR.x + sc * s * 1.9, z: STAIR.z - ss * s * 1.9, r: 0.6, y0: sy - 1, y1: sy + 5 });
+  colliders.push({ k: 'box', x: STAIR.x - ss * 0.5, z: STAIR.z - sc * 0.5, hx: 1.6, hz: 0.3, rot: STAIR.rot, y0: sy - 1, y1: sy + 4 });
   cached = { structures, trees, rocks, colliders };
   return cached;
 }

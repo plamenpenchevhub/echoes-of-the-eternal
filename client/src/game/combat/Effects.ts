@@ -54,12 +54,12 @@ export class Effects {
   glow(color: THREE.ColorRepresentation, opacity = 1) { return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); }
   flash(x: number, y: number, z: number, color: THREE.ColorRepresentation, power: number, life = 0.25) { this.flashLight.color.set(color); this.flashLight.position.set(x, y, z); this.add(life, (k) => { this.flashLight.intensity = power * (1 - k); }, () => { this.flashLight.intensity = 0; }); }
 
-  decal(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, color: string, life: number, mode: 0 | 1): Timed & { mesh: THREE.Mesh } {
+  decal(shape: 'circle' | 'cone' | 'line', x: number, z: number, r: number, yaw: number, arc: number, y: number, color: string, life: number, mode: 0 | 1, inner = 0): Timed & { mesh: THREE.Mesh } {
     const u = { color: { value: new THREE.Color(color) }, fill: { value: 0 }, alpha: { value: 0 }, mode: { value: mode }, uTime: { value: 0 }, cone: { value: shape === 'circle' ? 0 : 1 } };
-    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
+    const m = this.mesh(groundGeometry(shape, x, z, r, yaw, arc, y, inner), new THREE.ShaderMaterial({ ...decalShader, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mode ? THREE.AdditiveBlending : THREE.NormalBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 2);
     return Object.assign(this.add(life, (k) => { u.fill.value = k; u.uTime.value = this.time; u.alpha.value = Math.min(1, k * 8) * (mode ? Math.min(1, (1 - k) * 6) : 1) * 0.9; }, () => this.drop(m)), { mesh: m });
   }
-  telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0), d = this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0), end = d.end; d.end = () => { end(); this.telegraphs.delete(e.id); }; this.telegraphs.set(e.id, d); }
+  telegraph(e: Ev<'telegraph'>) { const src = this.locate(e.source, 0), d = this.decal(e.shape, e.x, e.z, e.r, e.yaw, e.arc, src?.y ?? heightAt(e.x, e.z), e.shape === 'line' ? '#ffb040' : '#ff3b2a', e.time, 0, e.inner), end = d.end; d.end = () => { end(); this.telegraphs.delete(e.id); }; this.telegraphs.set(e.id, d); }
   telegraphEnd(id: number) { const t = this.telegraphs.get(id); if (t) { t.t = t.life; } }
 
   projectile(e: Ev<'projectile'>) {
@@ -133,6 +133,11 @@ export class Effects {
     const g = new THREE.CylinderGeometry(0.55, 0.95, 4.2, 24, 8, true).translate(0, 2.1, 0), h = g.attributes.position, fade = new Float32Array(h.count * 3); for (let i = 0; i < h.count; i++) fade.fill((1 - h.getY(i) / 4.2) ** 1.8, i * 3, i * 3 + 3);
     g.setAttribute('color', new THREE.BufferAttribute(fade, 3)); const beam = this.glow(color, 0.4); beam.vertexColors = true; const m = this.mesh(g, beam); const p0 = this.locate(id, 0); if (p0) { m.position.copy(p0); this.shockwave(p0.x, p0.y, p0.z, 2.2, color, 0.5); this.flash(p0.x, p0.y + 1.5, p0.z, color, 40, 0.5); }
     this.add(life, (k, dt) => { const p = this.locate(id, 0); if (p) { m.position.copy(p); for (let i = 0; i < 90 * dt * this.particles.density; i++) { const a = Math.random() * TAU, c = new THREE.Color(Math.random() < 0.5 ? color : color2); this.particles.emit(p.x + Math.sin(a) * 0.75, p.y + Math.random() * 0.8, p.z + Math.cos(a) * 0.75, 0, 2.6 + Math.random() * 1.6, 0, c.r, c.g, c.b, 0.24, 0.8); } } const s = 1 - k * 0.5; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 0.3; }, () => this.drop(m));
+  }
+  /** A thread of light from a Grave Singer to whoever she heals, for as long as `on` says so. */
+  song(source: number, target: number, life: number, on: () => boolean) {
+    const m = this.mesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 5, 1, true).rotateX(Math.PI / 2), this.glow('#8fd8ff', 0.75), 4); let over = false;
+    this.add(life, (k, dt) => { const a = this.locate(source, 0.75), b = this.locate(target, 0.6); if (over || !a || !b || (k > 0.12 && !on())) { over = true; m.visible = false; return; } m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); m.scale.set(1 + Math.sin(k * 60) * 0.35, 1 + Math.sin(k * 60) * 0.35, a.distanceTo(b)); if (Math.random() < dt * 40 * this.particles.density) { const u = Math.random(); this.particles.emit(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u, 0, 0.8, 0, 0.5, 0.85, 1, 0.3, 0.7); } }, () => this.drop(m));
   }
   /** `viewHeight` is the height of the drawn picture in its own pixels. */
   update(dt: number, viewHeight: number) {

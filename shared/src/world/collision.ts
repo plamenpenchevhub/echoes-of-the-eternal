@@ -1,8 +1,9 @@
 import type { Collider } from './layout';
 import { worldLayout } from './layout';
+import { DELVE_SLOT, DELVE_X, inDelve } from './terrain';
 
 /** 2D collision queries for the headless simulation, backed by a uniform grid. */
-const CELL = 8;
+const CELL = 8, slotAt = (x: number) => Math.round((x - DELVE_X) / DELVE_SLOT);
 let hash: Map<number, Collider[]> | null = null;
 const key = (i: number, j: number) => (i + 500) * 1000 + (j + 500);
 
@@ -20,7 +21,12 @@ function buckets() {
   }
   return hash;
 }
-const near = (x: number, z: number) => buckets().get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
+/** Colliders of rooms that come and go, by slot. */
+const rooms = new Map<number, Collider[]>();
+export function setRoomColliders(slot: number, list: Collider[] | null) { if (list) rooms.set(slot, list); else rooms.delete(slot); }
+/** Takes a free place for a new run. Shared by every simulation in this process, because the colliders are. */
+export function claimSlot(): number { let s = 0; while (rooms.has(s)) s++; rooms.set(s, []); return s; }
+const near = (x: number, z: number) => inDelve(x) ? rooms.get(slotAt(x)) ?? [] : buckets().get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
 
 /** Pushes a circle out of every collider it overlaps. */
 export function resolveCircle(x: number, y: number, z: number, r: number): { x: number; z: number; hit: boolean } {

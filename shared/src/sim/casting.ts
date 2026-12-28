@@ -59,7 +59,7 @@ function extras(sim: GameSim, p: Player, e: Enemy, key: string, h: HitExtra, amo
 /** One hit of an ability on one enemy, at `k` of its strength. */
 function strike(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1, raw = force(p, a) * luck(sim)) {
   const h = a.rune?.hit; let amount = raw * k; if (h?.execute && e.hp < e.maxHp * 0.35) amount *= 1 + h.execute;
-  const dealt = damageEnemy(sim, p, e, amount, 'roll', a.school, 'ability');
+  const dealt = damageEnemy(sim, p, e, amount, 'roll', a.school, 'ability', a.id);
   if (h) extras(sim, p, e, a.id, h, amount, dealt, a.school); if (a.dot) wound(sim, p, e, a, k); inscribe(sim, p, e, a.id);
   return { amount, dealt };
 }
@@ -133,7 +133,7 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
     follow ||= form?.f === 'follow'; layGround(sim, p, { id, follow, shape: 'circle', x: at.x, y: at.y, z: at.z, r: a.radius, yaw: 0, seconds: a.duration + extra, every: a.interval, amount: force(p, a), school: a.school, crits: true, slow: a.power, pull, leech: 0, hit: a.rune?.hit }, shown);
   };
   /** Hits everything around a point except the main target, for part of the damage. */
-  const around = (c: { x: number; y: number; z: number }, amount: number, radius: number) => { const hit = [...enemiesWithin(sim, c.x, c.y, c.z, radius)].filter((o) => o !== e); for (const o of hit) { damageEnemy(sim, p, o, amount * SPLASHED, false, a.school, 'ability'); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } return hit; };
+  const around = (c: { x: number; y: number; z: number }, amount: number, radius: number) => { const hit = [...enemiesWithin(sim, c.x, c.y, c.z, radius)].filter((o) => o !== e); for (const o of hit) { damageEnemy(sim, p, o, amount * SPLASHED, false, a.school, 'ability', id); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } return hit; };
   if (form?.f === 'trap') return layTrap(sim, p, a, form.r);
   if (form?.f === 'leap' || form?.f === 'ride') dash(sim, p, e!);
   if (form?.f === 'hook') { sim.emit({ e: 'arc', from: [p.x, p.y + 1, p.z], to: [e!.x, e!.y + 1, e!.z], school: 'physical' }); sim.ai.drag(e!, p.x, p.z, sim.def(e!).radius + 1.6); }
@@ -196,9 +196,9 @@ export function landBolt(sim: GameSim, b: Bolt) {
   p.save.mp = Math.min(p.stats.maxMp, p.save.mp + a.gain * Math.min(1, b.k));
   if (form?.f === 'wall') return raiseWall(sim, p, e, a);
   const near = a.radius ? [...enemiesWithin(sim, e.x, e.y, e.z, a.radius)].filter((o) => o !== e) : [], at = { x: e.x, y: e.y, z: e.z }, r = strike(sim, p, e, a, b.k);
-  if (a.radius) { sim.emit({ e: 'impact', x: at.x, z: at.z, r: a.radius, school: a.school }); for (const o of near) { damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability'); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } }
+  if (a.radius) { sim.emit({ e: 'impact', x: at.x, z: at.z, r: a.radius, school: a.school }); for (const o of near) { damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id); if (a.rune?.hit?.mend) sim.mend(p, p.stats.maxHp * a.rune.hit.mend); } }
   if (a.id === 'cleave') rewound(sim, p, [e, ...near]);
-  if (a.id === 'holy_strike' && hasTalent(p, 'zealot')) for (const o of [...enemiesWithin(sim, at.x, at.y, at.z, 3.6)]) if (o !== e) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability');
+  if (a.id === 'holy_strike' && hasTalent(p, 'zealot')) for (const o of [...enemiesWithin(sim, at.x, at.y, at.z, 3.6)]) if (o !== e) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'ability', a.id);
   if (a.id === 'swift_shot' && hasTalent(p, 'split_shot')) { const o = [...enemiesWithin(sim, at.x, at.y, at.z, 8)].find((v) => v !== e); if (o) damageEnemy(sim, p, o, r.amount * SPLASHED, false, a.school, 'proc'); }
   if (a.id === 'venom_arrow' && hasTalent(p, 'creeping_venom')) sim.ai.slow(e, 0.4, a.duration);
   if (a.id === 'fireball' && hasTalent(p, 'kindling')) sim.afflict(p, e, 'kindling', a.school, r.amount * 0.5, 6);
@@ -220,7 +220,7 @@ export function stepGrounds(sim: GameSim) {
       if (g.pull) for (const e of [...enemiesWithin(sim, g.x, g.y, g.z, g.pull)]) if (dist2(e.x, e.z, g.x, g.z) > 2.4) sim.ai.drag(e, g.x, g.z, Math.max(2, dist2(e.x, e.z, g.x, g.z) - 1.6));
       const own = Object.hasOwn(ABILITIES, g.id);
       for (const e of [...enemiesWithin(sim, g.x, g.y, g.z, g.r)]) {
-        if (!inGround(g, e.x, e.z, sim.def(e).radius)) continue; const amount = g.amount * luck(sim), dealt = damageEnemy(sim, p, e, amount, g.crits ? 'roll' : false, g.school, own ? 'ability' : 'proc');
+        if (!inGround(g, e.x, e.z, sim.def(e).radius)) continue; const amount = g.amount * luck(sim), dealt = damageEnemy(sim, p, e, amount, g.crits ? 'roll' : false, g.school, own ? 'ability' : 'proc', own ? (g.id as AbilityId) : undefined);
         if (g.leech) sim.mend(p, dealt * g.leech); if (g.hit) extras(sim, p, e, g.id, g.hit, amount, dealt, g.school); if (g.slow) sim.ai.slow(e, g.slow, g.every + 0.2);
       }
       if (g.id === 'consecration' && hasTalent(p, 'sanctuary')) sim.heal(p, p.stats.maxHp * 0.03);
@@ -235,6 +235,6 @@ export function stepGrounds(sim: GameSim) {
   const due = sim.blasts.filter((b) => b.at <= t); if (!due.length) return; sim.blasts = sim.blasts.filter((b) => b.at > t);
   for (const b of due) {
     const p = sim.players.get(b.owner); if (!p || p.dead) continue; sim.emit({ e: 'impact', x: b.x, z: b.z, r: b.r, school: b.school }); const own = Object.hasOwn(ABILITIES, b.id);
-    for (const e of [...enemiesWithin(sim, b.x, b.y, b.z, b.r)]) { const amount = b.amount * luck(sim), dealt = damageEnemy(sim, p, e, amount, 'roll', b.school, own ? 'ability' : 'proc'); if (b.hit) extras(sim, p, e, b.id, b.hit, amount, dealt, b.school); if (b.stun) stun(sim, p, e, b.stun); }
+    for (const e of [...enemiesWithin(sim, b.x, b.y, b.z, b.r)]) { const amount = b.amount * luck(sim), dealt = damageEnemy(sim, p, e, amount, 'roll', b.school, own ? 'ability' : 'proc', own ? (b.id as AbilityId) : undefined); if (b.hit) extras(sim, p, e, b.id, b.hit, amount, dealt, b.school); if (b.stun) stun(sim, p, e, b.stun); }
   }
 }

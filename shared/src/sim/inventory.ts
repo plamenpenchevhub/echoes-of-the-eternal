@@ -14,7 +14,7 @@ export function countItem(p: Player, id: string) {
 }
 
 /** Adds as many as fit. Returns how many did not. */
-export function addItem(p: Player, id: string, qty: number): number {
+export function addItem(p: Pick<Player, 'save' | 'dirty'>, id: string, qty: number): number {
   const def = ITEMS[id];
   if (!def) return 0;
   const bag = p.save.bag;
@@ -80,9 +80,11 @@ export function useItem(sim: GameSim, p: Player, index: number) {
   if (def.slot) return equip(sim, p, index);
   if (def.kind !== 'potion') return;
   if (on(sim, p, 'beast')) return sim.notice(p, 'Paws and corks do not agree.');
+  if (p.run && p.run.sips < 1) return sim.notice(p, 'You have drunk all you can down here.');
   if ((p.cooldowns.potion?.t1 ?? 0) > sim.time) return sim.notice(p, 'You cannot drink another potion yet.');
   if (def.heal && p.save.hp >= p.stats.maxHp) return sim.notice(p, 'You are already at full health.');
   if (def.mana && p.save.mp >= p.stats.maxMp) return sim.notice(p, 'Your mana is already full.');
+  if (p.run) p.run.sips--;
   p.cooldowns.potion = { t0: sim.time, t1: sim.time + 10 };
   if (def.heal) sim.heal(p, def.heal * (cursed(p.save, 'blood') ? 0.5 : 1));
   if (def.mana) { const n = Math.min(def.mana, p.stats.maxMp - p.save.mp); p.save.mp += n; sim.emit({ e: 'mana', target: p.save.id, amount: Math.round(n) }); }
