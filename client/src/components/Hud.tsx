@@ -1,11 +1,13 @@
-import { ABILITIES, CLASSES, enemyName, FATES, isAvailable, nextDeep, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, tune, type QuestDef, type SelfState } from '@echoes/shared';
+import { ABILITIES, CLASSES, DELVE_LEVEL, DELVE_NAME, enemyName, FATES, isAvailable, nextDeep, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, tune, type QuestDef, type SelfState } from '@echoes/shared';
 import { useRef, useState } from 'react';
 import { bridge, useGame } from '../stores/game';
 import { ActionBar, CastBar, MenuBar } from './ActionBar';
+import { RunPanel } from './Delve';
 import { usePortrait } from './CharacterPreview';
 import { useFrame, useSteady } from './hooks';
 import { AbilityIcon } from './Icons';
 import { MiniMap } from './Maps';
+import { enemyNote } from '../game/render/Overlay';
 import { tip } from './Tooltip';
 
 const Bar = ({ kind, v, max, label }: { kind: string; v: number; max: number; label?: string }) => <div className={`bar ${kind}`}><i style={{ transform: `scaleX(${max ? Math.max(0, Math.min(1, v / max)) : 0})` }} /><b style={{ transform: `scaleX(${max ? Math.max(0, Math.min(1, v / max)) : 0})` }} /><span>{label ?? `${v} / ${max}`}</span></div>;
@@ -25,10 +27,10 @@ function PlayerFrame() {
 const AILMENTS = { bleed: 'Bleeding', poison: 'Poisoned', burn: 'Burning' } as const;
 function TargetFrame() {
   const t = useGame((s) => (s.target && s.target.id !== s.boss?.id ? s.target : null)), lvl = useGame((s) => s.me?.level ?? 1); if (!t) return null;
-  const gap = t.level - lvl, marks = [t.state === 'windup' ? ['Attacking!', 'warn'] : t.state === 'return' ? ['Going home, immune', 'cold'] : t.state === 'stunned' ? ['Stunned', 'good'] : null, t.rooted ? ['Rooted', 'good'] : t.slowed ? ['Slowed', 'good'] : null, t.ailment ? [AILMENTS[t.ailment], t.ailment] : null, t.hexed ? ['Weakened', 'good'] : null].filter((m): m is string[] => !!m);
-  return <div className={`unit target ${t.champion ? 'champion' : ''}`}><h3><em className={gap > 2 ? 'deadly' : gap > 0 ? 'hard' : 'even'}>{t.level}</em>{enemyName(t)}</h3><Bar kind="hp foe" v={t.hp} max={t.maxHp} /><p className="marks">{marks.map(([m, c]) => <span key={m} className={c}>{m}</span>)}</p></div>;
+  const gap = t.level - lvl, marks = [t.state === 'windup' ? ['Attacking!', 'warn'] : t.state === 'return' ? ['Going home, immune', 'cold'] : t.state === 'stunned' ? ['Stunned', 'good'] : null, t.rooted ? ['Rooted', 'good'] : t.slowed ? ['Slowed', 'good'] : null, t.ailment ? [AILMENTS[t.ailment], t.ailment] : null, t.hexed ? ['Weakened', 'good'] : null].filter((m): m is string[] => !!m), note = enemyNote(t);
+  return <div className={`unit target ${t.champion ? 'champion' : ''}`}><h3><em className={gap > 2 ? 'deadly' : gap > 0 ? 'hard' : 'even'}>{t.level}</em>{enemyName(t)}</h3><Bar kind="hp foe" v={t.hp} max={t.maxHp} /><p className="marks">{note ? <span className={note[1]}>{note[0]}</span> : null}{marks.map(([m, c]) => <span key={m} className={c}>{m}</span>)}</p></div>;
 }
-function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; return <div className={`boss ${b.type}`}><h2>{enemyName(b)}</h2><Bar kind="hp foe" v={b.hp} max={b.maxHp} />{b.enraged ? <p>Enraged</p> : null}</div>; }
+function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; return <div className={`boss ${b.type}`}><h2>{enemyName(b)}</h2><Bar kind="hp foe" v={b.hp} max={b.maxHp} />{b.guard ? <p className="guard">Shielded in front. Get behind it, or answer its heavy blow.</p> : b.enraged ? <p>Enraged</p> : null}</div>; }
 
 interface Tracked { id: string; name: string; tag?: string; lines: { text: string; now?: number; of?: number; ready?: boolean }[] }
 /** What to do next, worked out from the journal. */
@@ -36,12 +38,13 @@ function tracked(save: SelfState['save'] | undefined): Tracked[] {
   if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '')), next = nextQuest(save), lesson = nextLesson(save), deep = nextDeep(save);
   const kind = (q: QuestDef) => (q.chapter === 'bounty' ? 'Bounty' : q.chapter === 'calling' ? 'Calling' : q.chapter === 'deep' ? 'Deep spell' : undefined);
   const offer = (q: QuestDef): Tracked => ({ id: q.id, name: q.name, tag: kind(q), lines: [{ text: `Speak to ${NPC_BY_ID[q.giver].name}`, ready: true }] }), waiting = [...(next && !act.some((q) => typeof q.chapter === 'number') ? [next] : []), ...(lesson ? [lesson] : []), ...(deep && !act.some((q) => q.chapter === 'deep') ? [deep] : [])].map(offer);
+  if (save.level >= DELVE_LEVEL && !save.delve.runs) waiting.push({ id: 'delve', name: DELVE_NAME, tag: 'Dungeon', lines: [{ text: 'Find the stone door west of the crypt road', ready: true }] });
   if (act.length) return [...act.map((q) => { const st = save.quests[q.id]!; return { id: q.id, name: q.name, tag: kind(q), lines: st.status === 'ready' ? [{ text: `Return to ${NPC_BY_ID[q.turnIn].name}`, ready: true }] : q.objectives.map((o, i) => ({ text: o.label, now: Math.min(o.count, Math.floor(st.progress[i])), of: o.count })) }; }), ...waiting];
   if (waiting.length) return waiting;
   return [{ id: '', name: 'The door is shut', lines: [{ text: QUEST_LIST.some((q) => q.chapter === 'bounty' && isAvailable(save, q.id)) ? 'Ilka at the north gate pays bounties' : 'Eldoria is safe', ready: true }] }];
 }
 function QuestTracker() {
-  const list = useSteady((s) => tracked(s.self?.save));
+  const list = useSteady((s) => tracked(s.self?.save)), below = useGame((s) => !!s.self?.run); if (below) return <RunPanel />;
   return <div className="tracker">{list.map((q) => <button key={q.id} onClick={() => useGame.getState().toggle('journal', true)}><h4>{q.name}{q.tag ? <small>{q.tag}</small> : null}</h4>{q.lines.map((l) => { const done = !l.ready && l.now! >= l.of!; return <p key={l.text} className={l.ready ? 'ready' : done ? 'done' : ''}><span>{l.text}</span>{!l.ready && l.of! > 1 ? <b>{l.now}/{l.of}</b> : <i aria-hidden>{l.ready ? '?' : done ? '✓' : ''}</i>}</p>; })}</button>)}</div>;
 }
 function Chat() {
@@ -69,7 +72,7 @@ export function GraphicsTestPanel() {
   const copy = async () => { text.current!.select(); let ok = false; try { await navigator.clipboard.writeText(t.report); ok = true; } catch { ok = document.execCommand('copy'); } setCopied(ok); };
   return <div className="gfx-test" role="dialog" aria-label="Graphics test result"><h3>Graphics test result</h3><p>Copy this and paste it into the chat with Claude.</p><textarea ref={text} readOnly value={t.report} onFocus={(e) => e.target.select()} onKeyDown={(e) => e.stopPropagation()} /><div className="row-btns"><button className="btn gold" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy result'}</button><button className="btn" onClick={() => { setCopied(false); useGame.setState({ graphicsTest: null }); }}>Close</button></div></div>;
 }
-function Death() { const dead = useGame((s) => s.me?.dead); return dead ? <div className="death"><h1>You have fallen</h1><p>The shrine still remembers your name.</p><button className="btn big" autoFocus onClick={() => bridge.send({ c: 'respawn' })}>Rise again</button></div> : null; }
+function Death() { const dead = useGame((s) => s.me?.dead), keep = useGame((s) => s.self?.run?.keep ?? 0); return dead ? <div className="death"><h1>You have fallen</h1><p>{keep ? `The Deep keeps its share. ${Math.round(keep * 100)}% of your haul comes back up with you.` : 'The shrine still remembers your name.'}</p><button className="btn big" autoFocus onClick={() => bridge.send({ c: 'respawn' })}>Rise again</button></div> : null; }
 
 /** Everything sits in one of five stacks, so parts push each other aside instead of overlapping, whatever the size of the window. */
 export function Hud() {

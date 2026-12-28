@@ -1,3 +1,4 @@
+import { EndScene, OfferScene, StairScene } from './Delve';
 import { CHAMPIONS, CLASS_ABILITIES, CURE_COST, CURSE_DEPTHS, CURSE_IDS, CURSE_LEVEL, curseDepth, curseLines, CURSES, DISCIPLINE_IDS, DISCIPLINES, echoRankOf, ECHO_SOURCES, ECHOES, FATE_IDS, FATES, FAVOUR, favourRank, GOD_IDS, GODS, GROWTH_CAP, growthNeed, MEMORIES, PLACE_BY_ID, knows, MASTERY_RANK, OATH_LEVELS, oathPlaces, PASSIVE_SLOT_LEVELS, pendingFates, POWER_KEYS, POWER_SLOT_LEVELS, POWERS, rankOf, RUNES, runesFor, type CharacterSave, type CurseId, type EchoSource, type FateId, type GodId, type SelfState, type Verdict } from '@echoes/shared';
 import { useState } from 'react';
 import { audio } from '../game/audio/Audio';
@@ -69,7 +70,7 @@ export function PathWindow() {
 }
 
 /** Moments that stop the player and ask something: a fallen enemy, or a curse. */
-export function Scene() { const scene = useGame((s) => s.scene); return !scene ? null : scene.kind === 'fate' ? <FateScene key={scene.id} id={scene.id} /> : scene.kind === 'memory' ? <MemoryScene key={scene.id} id={scene.id} /> : <CurseScene key={scene.id} id={scene.id} />; }
+export function Scene() { const scene = useGame((s) => s.scene); return !scene ? null : scene.kind === 'fate' ? <FateScene key={scene.id} id={scene.id} /> : scene.kind === 'memory' ? <MemoryScene key={scene.id} id={scene.id} /> : scene.kind === 'curse' ? <CurseScene key={scene.id} id={scene.id} /> : scene.kind === 'stair' ? <StairScene /> : scene.kind === 'offer' ? <OfferScene /> : <EndScene end={scene.end} />; }
 const leave = () => { audio.ui('close'); useGame.setState({ scene: null }); };
 function FateScene({ id }: { id: FateId }) {
   const f = FATES[id], [done, set] = useState<Verdict | null>(null), choose = (v: Verdict) => { audio.ui('complete'); bridge.send({ c: 'fate', id, verdict: v }); set(v); };

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeRng, worldLayout, type Structure } from '@echoes/shared';
+import { heightAt, makeRng, STAIR, worldLayout, type Structure } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
 import type { Paint } from '../render/models';
@@ -8,7 +8,7 @@ import { LANDMARKS } from './Landmarks';
 const P = { stone: '#979095', stoneDark: '#6b6469', plaster: '#d8c7a6', plaster2: '#c9b0a0', timber: '#4a3029', timberLight: '#7a5238', window: '#ffc35c', iron: '#3a3742', slate: '#4b4f7d', teal: '#2f6670', wine: '#7e3340', plum: '#5a3c6c', gold: '#d9a94a', bone: '#d8cfb8', canvas: '#8c5f4a' };
 const ROOFS = [P.slate, P.wine, P.teal, P.plum];
 
-export interface LightSource { x: number; y: number; z: number; color: number; power: number; kind: 'lamp' | 'fire' | 'soul' | 'forge'; indoor?: boolean }
+export interface LightSource { x: number; y: number; z: number; color: number; power: number; kind: 'lamp' | 'fire' | 'soul' | 'forge'; indoor?: boolean; /** Colour of its sparks, if not the usual one. */ sparks?: [number, number, number] }
 export const lightSources: LightSource[] = [];
 /** Tops of the chimneys that smoke. */
 export const chimneys: { x: number; y: number; z: number }[] = [];
@@ -85,6 +85,15 @@ const MAKERS: Record<Structure['kind'], Maker> = {
   },
 };
 
+/** The way down to the Restless Deep: a door frame that stands alone among the graves, with steps going down inside it. */
+function stair(b: GeoBuilder) {
+  b.box(5.2, 0.5, 2.6, P.stoneDark, [0, -0.1, 0.1]); for (const s of [-1, 1]) { b.model('pillar', { stone: P.stone }, [s * 1.9, 0, 0], [0, 0, 0], [1, 0.86, 1]); b.model('candles', {}, [s * 1.5, 0.15, 1], [0, s, 0], 0.7); b.cone(0.06, 0.2, '#c8a0ff', [s * 1.5, 0.78, 1], undefined, { glow: 1.8 }, 4); }
+  b.box(5.2, 0.7, 1.2, P.stone, [0, 4.1, 0]); b.box(4.2, 0.45, 1.05, P.stoneDark, [0, 4.65, 0], [0, 0, 0.03]); b.model('skull', {}, [0, 4.05, 0.62], [0, 0, 0], 0.8);
+  // The dark inside, and the steps that catch a light from below
+  b.box(3.1, 3.7, 0.2, '#07050d', [0, 1.95, -0.3]); for (let i = 0; i < 5; i++) b.box(2.7 - i * 0.36, 0.09 - i * 0.008, 0.06, '#9a6cff', [0, 0.36 + i * 0.36, -0.17], undefined, { glow: 1.5 - i * 0.26 }); for (const s of [-1, 1]) b.box(0.09, 3.6, 0.08, '#9a6cff', [s * 1.42, 1.95, -0.14], undefined, { glow: 0.9 });
+  for (const [x, z, r] of [[-3.1, 0.9, 0.3], [3.2, 0.6, -0.4]]) b.model('grave.stone', {}, [x, -0.15, z], [0.08, r, r * 0.3], 0.75);
+}
+
 /** Merges every structure into one mesh per 80 m tile. */
 export function buildStructures(): THREE.Group {
   const group = new THREE.Group(), tiles = new Map<string, GeoBuilder>();
@@ -109,6 +118,7 @@ export function buildStructures(): THREE.Group {
     if (s.kind === 'waystone') lightSources.push({ ...at(0, 2, 0.9), color: 0x7fd8ff, power: 12, kind: 'lamp' });
     if (s.kind === 'house' || s.kind === 'inn' || s.kind === 'elder') lightSources.push({ ...at(s.kind === 'inn' ? 1.25 : s.w * 0.3, 2.4, s.d / 2 + 1.1), color: 0xffb25e, power: 14, kind: 'lamp' });
   }
+  { const b = tiles.get(`${Math.floor((STAIR.x + 40) / 80)}:${Math.floor(STAIR.z / 80)}`)!, y = heightAt(STAIR.x, STAIR.z); b.push(STAIR.x, y, STAIR.z, STAIR.rot); stair(b); b.pop(); lightSources.push({ x: STAIR.x + Math.sin(STAIR.rot) * 1.6, y: y + 2, z: STAIR.z + Math.cos(STAIR.rot) * 1.6, color: 0xa078ff, power: 26, kind: 'lamp' }); }
   for (const b of tiles.values()) { const m = new THREE.Mesh(b.build(), worldMaterial); m.castShadow = m.receiveShadow = true; group.add(m); }
   return group;
 }

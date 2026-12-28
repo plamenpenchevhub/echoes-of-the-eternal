@@ -3,6 +3,8 @@ export * from './world/terrain';
 export * from './world/layout';
 export * from './world/landmarks';
 export * from './world/collision';
+export * from './world/delveRooms';
+export * from './data/delve';
 export * from './data/places';
 export * from './data/progression';
 export * from './data/talents';

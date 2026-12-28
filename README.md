@@ -66,6 +66,10 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
   - **Omens.** Set up three conditions on one enemy, then spend them all. The lamps on the button show which hold. Verdict, The Final Sentence, The Forty-First Arrow and The Red Reckoning.
   - **Answers.** Cast in the last 0.9 seconds before a marked attack lands, or an arrow. Answering Shield, Mirror Page, Fox-Step and Open Guard.
   - **Places.** Where and when you use them decides everything. Road of Light, Falling Star, Briar Line and Shared Debt.
+- **The Restless Deep.** A dungeon that is never the same twice, from level 3. A stone door stands west of the crypt road, marked on the map.
+  - **Runs.** Rooms, enemies, goals and the order of four bosses are drawn anew each time, on four kinds of floor. Every door shows what waits behind it. After each boss you climb out with everything or go deeper. If you fall, you keep half, and all cinders.
+  - **Bargains and blessings.** Twelve bargains trade a danger for a reward, such as enemies that burst when they die for twice the runes. Eighteen blessings make you stronger. Both last for one run. Cinders buy lasting help for later runs.
+  - **Enemies that break habits.** The Barrow Warden has a shield you must get behind. The Grave Singer heals the others until you stop her. The Listener blocks a spell it has just heard and strikes back.
 - **Your Path (P).** Six systems that stack on top of the class, so two characters of one class can play nothing alike:
   - **Runes.** Three for each ability, 60 in all. A rune changes what the ability does: Fireball becomes a wall of fire, three homing skulls or a buried trap. They come from quests, chests, bosses and rare kills, and Hakon carves one for gold.
   - **Echoes.** Kill something often enough and you learn what it knew. Nine enemies, each a power for Z or X, or a passive. Two powers and three passives at once.
@@ -121,7 +125,11 @@ All seven planned phases are in place.
 
 - `npm test` also walks from the village to every place, chest, memory and waystone, and checks discoveries, waystone travel and the climb in Harrow Keep. In Chromium: every place in still pictures at High, some at night and on Low and Lowest, plus one discovery, one memory, and waking and travelling by a waystone. Scenes were set up by a script. No console errors.
 
+- `npm test` also covers the Restless Deep: every room can be walked, every bargain, blessing and boss does what it says, falling and leaving, old saves, and test players of all four classes who fight their way down. In Chromium, on High and some of it on Lowest: the stair, rooms of all four kinds, the new enemies and bosses, a blessing, a bargain, a fire, giving up and the summary. Scenes were set up by a script. No console errors.
+
 **Not tested**
+
+- A run through the Restless Deep by hand, and one on screen while online. Its difficulty was set with automatic players.
 
 - Walking the whole new map by hand from start to finish.
 

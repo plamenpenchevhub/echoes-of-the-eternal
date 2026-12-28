@@ -5,6 +5,8 @@ import { heightAt } from '../world/terrain';
 import { damagePlayer } from './combat';
 import { immune } from './path';
 import { fate } from './pathSave';
+import { hunted, wayTo } from './delve';
+import { delveAttack, delvePhases, greeting, singingStops, stepSinger, turnOf, windupOver } from './delveFoes';
 import type { Enemy, Hazard, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -21,9 +23,9 @@ export class EnemyAI {
     e.target = playerId; e.state = 'chase'; e.losLostAt = 0;
     e.nextAttack = Math.max(e.nextAttack, this.sim.time + 0.4);
     this.sim.emit({ e: 'aggro', enemy: e.id });
-    if (this.sim.def(e).boss && e.phase === 0) { e.phase = 1; this.say(e, e.type === 'king' ? 'THAT IS MINE. GIVE IT BACK.' : 'WHO WAKES THE WATCH?'); }
+    if (this.sim.def(e).boss && e.phase === 0) { e.phase = 1; this.say(e, greeting(e) ?? (e.type === 'king' ? 'THAT IS MINE. GIVE IT BACK.' : 'WHO WAKES THE WATCH?')); }
   }
-  private say(e: Enemy, text: string) { this.sim.emit({ e: 'boss', name: this.sim.def(e).name, text, x: e.x, z: e.z }); }
+  say(e: Enemy, text: string) { this.sim.emit({ e: 'boss', name: this.sim.def(e).name, text, x: e.x, z: e.z }); }
   /** Nearby creatures of the same kind join the fight. */
   private alertPack(e: Enemy, playerId: string) {
     for (const o of this.sim.enemies.values())
@@ -59,7 +61,7 @@ export class EnemyAI {
     for (const h of this.sim.hazards) if (h.source === e.id) this.sim.emit({ e: 'telegraphEnd', id: h.id, hit: false });
     if (e.pending !== null) this.sim.emit({ e: 'telegraphEnd', id: e.pending, hit: false });
     this.sim.hazards = this.sim.hazards.filter((h) => h.source !== e.id);
-    e.pending = null;
+    e.pending = null; e.song = null; e.leap = null;
   }
 
   step(dt: number) {
@@ -84,7 +86,7 @@ export class EnemyAI {
     if (e.state === 'dead') { if (t > e.diedAt + def.respawn) sim.reviveEnemy(e); return; }
     if (e.type === 'dummy') { if (t > e.nextAttack) { e.hp = e.maxHp; e.nextAttack = t + 8; } return; }
     if (e.state === 'stunned') { if (t < e.stunUntil) return; e.state = 'chase'; }
-    if (e.state === 'windup') { if (t >= e.stateUntil) { e.state = 'chase'; if (e.type === 'archer') this.loose(e); } return; }
+    if (e.state === 'windup') { if (singingStops(e)) { this.cancel(e); e.state = 'chase'; } else if (t >= e.stateUntil) { e.state = 'chase'; if (e.type === 'archer') this.loose(e); else windupOver(this, sim, e); } return; }
 
     if (e.state === 'idle' || e.state === 'patrol') {
       const seen = this.look(e);
@@ -105,20 +107,26 @@ export class EnemyAI {
     // Chase
     let best: Player | null = null, top = -1;
     for (const [id, v] of e.threat) { const p = sim.players.get(id); if (!p || p.dead) { e.threat.delete(id); continue; } if (v > top) { top = v; best = p; } }
-    const far = dist2(e.x, e.z, e.homeX, e.homeZ);
-    if (!best || far > def.leash || dist2(best.x, best.z, e.x, e.z) > def.aggro + 26 || Math.abs(best.y - e.y) > 9) return this.giveUp(e);
+    const far = dist2(e.x, e.z, e.homeX, e.homeZ), run = hunted(sim, e);
+    // There is nowhere to run to in the Deep, and nobody gives up.
+    if (run && !best) return;
+    if (!best || (!run && (far > def.leash || dist2(best.x, best.z, e.x, e.z) > def.aggro + 26 || Math.abs(best.y - e.y) > 9))) return this.giveUp(e);
     e.target = best.save.id;
     if (immune(this.sim, best)) return; // It has lost sight of its prey for now.
+    const way = run ? wayTo(run, e) : best;
+    if (e.type === 'singer') return stepSinger(this, sim, e, best, way, dt);
     const d = dist2(best.x, best.z, e.x, e.z), blocked = lineBlocked(e.x, e.y, e.z, best.x, best.y, best.z);
     const reach = d - def.radius * 0.5 <= def.range && !blocked && Math.abs(best.y - e.y) < 3.5;
-    if (e.type === 'guardian') this.guardianPhases(e); else if (e.type === 'king') this.kingPhases(e);
+    if (e.type === 'guardian') this.guardianPhases(e); else if (e.type === 'king') this.kingPhases(e); else if (def.boss) delvePhases(this, sim, e);
     if (reach) {
-      e.yaw += clamp(angleDiff(e.yaw, Math.atan2(best.x - e.x, best.z - e.z)), -7 * dt, 7 * dt);
+      this.turn(e, best, turnOf(e), dt);
       if (e.type === 'archer' && d < 5 && t < e.nextAttack) this.walk(e, e.x + (e.x - best.x), e.z + (e.z - best.z), def.walk * 1.6, dt, false);
-      if (t >= e.nextAttack) this.attack(e, best, d);
-    } else this.walk(e, best.x, best.z, def.speed * (e.phase === 3 ? 1.25 : 1), dt);
+      // Whoever holds a shield strikes only at what is in front of it.
+      if (t >= e.nextAttack && (e.type !== 'warden' || Math.abs(angleDiff(e.yaw, Math.atan2(best.x - e.x, best.z - e.z))) < 0.7)) { this.attack(e, best, d); if (e.haste > 1) e.nextAttack = t + (e.nextAttack - t) / e.haste; }
+    } else this.walk(e, way.x, way.z, def.speed * (e.phase === 3 ? 1.25 : 1), dt);
   }
 
+  turn(e: Enemy, to: { x: number; z: number }, speed: number, dt: number) { e.yaw += clamp(angleDiff(e.yaw, Math.atan2(to.x - e.x, to.z - e.z)), -speed * dt, speed * dt); }
   private giveUp(e: Enemy) {
     this.cancel(e);
     e.state = 'return'; e.target = null; e.threat.clear(); e.tagged.clear(); e.stateUntil = this.sim.time + 14; e.slowUntil = 0; e.rootUntil = 0; e.dots = [];
@@ -141,31 +149,31 @@ export class EnemyAI {
     return null;
   }
 
-  private place(e: Enemy, x: number, z: number) {
+  place(e: Enemy, x: number, z: number) {
     const r = resolveCircle(x, e.y, z, this.sim.def(e).radius);
     e.x = r.x; e.z = r.z; e.y = heightAt(e.x, e.z);
     return r.hit;
   }
   /** Moves towards a point and slides around obstacles. Returns true on arrival. */
-  private walk(e: Enemy, x: number, z: number, speed: number, dt: number, turn = true): boolean {
+  walk(e: Enemy, x: number, z: number, speed: number, dt: number, turn = true): boolean {
     const d = dist2(x, z, e.x, e.z);
     if (d < 0.6) return true;
     if (this.sim.time < e.rootUntil) return false;
     const slow = this.sim.time < e.slowUntil ? 1 - e.slow : 1;
     let a = Math.atan2(x - e.x, z - e.z);
     if (e.stuck > 0) { a += e.side * 1.25; e.stuck -= dt; }
-    const step = Math.min(speed * slow * dt, d), ox = e.x, oz = e.z;
+    const step = Math.min(speed * e.haste * slow * dt, d), ox = e.x, oz = e.z;
     this.place(e, e.x + Math.sin(a) * step, e.z + Math.cos(a) * step);
-    if (turn) e.yaw += clamp(angleDiff(e.yaw, a), -9 * dt, 9 * dt);
+    if (turn) { const k = turnOf(e) < 7 ? turnOf(e) * 1.6 : 9; e.yaw += clamp(angleDiff(e.yaw, a), -k * dt, k * dt); }
     if (e.stuck <= 0 && dist2(ox, oz, e.x, e.z) < step * 0.45) { e.stuck = 0.7; e.side = this.sim.rng() < 0.5 ? 1 : -1; }
     return false;
   }
 
   /* ---------- Attacks ---------- */
-  private hazard(e: Enemy, h: Omit<Hazard, 'id' | 'source' | 'at'>, delay: number) {
+  hazard(e: Enemy, h: Omit<Hazard, 'id' | 'source' | 'at'>, delay: number) {
     const id = this.nextHazard++;
     this.sim.hazards.push({ ...h, id, source: e.id, at: this.sim.time + delay });
-    if (h.visible) this.sim.emit({ e: 'telegraph', id, source: e.id, shape: h.shape, x: h.x, z: h.z, r: h.r, yaw: h.yaw, arc: h.arc, time: delay });
+    if (h.visible) this.sim.emit({ e: 'telegraph', id, source: e.id, shape: h.shape, x: h.x, z: h.z, r: h.r, yaw: h.yaw, arc: h.arc, time: delay, inner: h.inner });
   }
 
   private attack(e: Enemy, p: Player, d: number) {
@@ -177,7 +185,8 @@ export class EnemyAI {
     if (e.type === 'archer') { kind = 'bow'; e.yaw = yaw; e.pending = this.nextHazard++; this.sim.emit({ e: 'telegraph', id: e.pending, source: e.id, shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw, arc: 0.5, time: wind }); }
     else if (e.type === 'guardian') return this.guardianAttack(e, p, yaw);
     else if (e.type === 'king') return this.kingAttack(e, p, yaw);
-    else if (e.champion && e.attackCount % 3 === 0) {
+    else if (e.prime ? e.attackCount % 3 !== 0 && delveAttack(this, sim, e, p, yaw) : delveAttack(this, sim, e, p, yaw)) return;
+    else if ((e.champion || e.prime) && e.attackCount % 3 === 0) {
       // Champions break the ground under their target.
       wind = 1.25; kind = 'slam'; this.hazard(e, { shape: 'circle', x: p.x, z: p.z, r: 4, yaw: 0, arc: 0, damage: e.damage * 1.9, school: 'shadow', visible: true }, wind);
     }
@@ -261,11 +270,11 @@ export class EnemyAI {
     sim.hazards = sim.hazards.filter((h) => h.at > sim.time);
     for (const h of due) {
       const src = sim.enemies.get(h.source);
-      if (!src || src.state === 'dead') continue;
+      if (!src || (src.state === 'dead' && !h.grim)) continue;
       let any = false;
       for (const p of sim.players.values()) {
         if (p.dead || Math.abs(p.y - src.y) > 3.2 || !insideShape(h, p.x, p.z)) continue;
-        if (lineBlocked(src.x, src.y, src.z, p.x, p.y, p.z)) continue;
+        if (!h.grim && lineBlocked(src.x, src.y, src.z, p.x, p.y, p.z)) continue;
         any = true;
         damagePlayer(sim, p, src, h.damage, h.school, h.visible);
       }
@@ -290,8 +299,9 @@ export class EnemyAI {
   }
 }
 
-export function insideShape(h: Pick<Hazard, 'shape' | 'x' | 'z' | 'r' | 'yaw' | 'arc'>, x: number, z: number) {
+export function insideShape(h: Pick<Hazard, 'shape' | 'x' | 'z' | 'r' | 'yaw' | 'arc' | 'inner'>, x: number, z: number) {
   const d = dist2(x, z, h.x, h.z);
-  if (h.shape === 'circle') return d <= h.r;
+  if (h.shape === 'circle') return d <= h.r && d >= (h.inner ?? 0);
+  if (h.shape === 'line') { const dx = x - h.x, dz = z - h.z, along = dx * Math.sin(h.yaw) + dz * Math.cos(h.yaw); return along >= 0 && along <= h.r && Math.abs(dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw)) <= h.arc; }
   return d <= h.r && (d < 0.8 || Math.abs(angleDiff(h.yaw, Math.atan2(x - h.x, z - h.z))) <= h.arc);
 }

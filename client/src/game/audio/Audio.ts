@@ -44,6 +44,12 @@ export class AudioEngine {
   growl(at: { x: number; z: number }) { const o = this.out(at); if (o) { this.tone(o, 'sawtooth', 96, 62, { a: 0.08, d: 0.55, v: 0.2 }); this.tone(o, 'sawtooth', 101, 70, { a: 0.08, d: 0.5, v: 0.14 }); } }
   rattle(at: { x: number; z: number }) { const o = this.out(at, 0.3); if (o) for (let i = 0; i < 5; i++) this.hiss(o, 'bandpass', 1500 + Math.random() * 1500, 1200, 8, { d: 0.05, v: 0.4 }, i * 0.055 + Math.random() * 0.02); }
   boss() { const o = this.out(undefined, 0.9); if (o) { this.tone(o, 'sawtooth', 58, 34, { a: 0.2, d: 2, v: 0.4 }); this.tone(o, 'square', 87, 41, { a: 0.3, d: 1.7, v: 0.13 }); this.hiss(o, 'lowpass', 400, 80, 1, { a: 0.2, d: 1.6, v: 0.5 }); } }
+  /** A blow that a shield turned, or one that was expected. */
+  clang(at: { x: number; z: number }, dull = false) { const o = this.out(at, 0.25); if (!o) return; for (const [f, v] of dull ? [[210, 0.2], [318, 0.12]] : [[1180, 0.12], [1790, 0.08], [2630, 0.05]]) this.tone(o, 'triangle', f, f * 0.97, { d: dull ? 0.16 : 0.32, v }); this.hiss(o, 'highpass', 3200, 1800, 1, { d: 0.05, v: 0.22 }); }
+  whisper(at: { x: number; z: number }) { const o = this.out(at, 0.8); if (o) for (let i = 0; i < 3; i++) this.hiss(o, 'bandpass', 2600 - i * 500, 1500, 5, { a: 0.05, d: 0.16, v: 0.3 }, i * 0.11); }
+  song(at: { x: number; z: number }) { const o = this.out(at, 0.8); if (o) [440, 523, 494, 392].forEach((f, i) => this.tone(o, 'sine', f, f * 1.01, { a: 0.12, d: 0.6, v: 0.13 }, i * 0.4)); }
+  /** Stone closing behind the player. */
+  door() { const o = this.out(undefined, 0.8); if (o) { this.hiss(o, 'lowpass', 260, 120, 1, { a: 0.15, d: 0.8, v: 0.7 }); this.tone(o, 'sine', 70, 30, { d: 0.5, v: 0.5 }, 0.55); } }
   boom(at: { x: number; z: number }) { const o = this.out(at, 0.5); if (o) { this.tone(o, 'sine', 120, 32, { d: 0.5, v: 0.8 }); this.hiss(o, 'lowpass', 1100, 90, 1, { d: 0.45, v: 0.6 }); } }
   footstep(surface: 'soft' | 'stone', v = 1) { const o = this.out(undefined, surface === 'stone' ? 0.12 : 0); if (o) this.hiss(o, 'bandpass', surface === 'stone' ? 1400 : 560, surface === 'stone' ? 700 : 260, 1.1, { d: 0.075, v: 0.14 * v }); }
   wings(at: { x: number; z: number }) { const o = this.out(at); if (!o) return; for (let i = 0; i < 9; i++) this.hiss(o, 'bandpass', 700 + Math.random() * 500, 380, 1.4, { a: 0.02, d: 0.09, v: 0.26 }, i * 0.075 + Math.random() * 0.03); for (const t of [0.1, 0.55]) this.tone(o, 'sawtooth', 620, 430, { a: 0.02, d: 0.2, v: 0.05 }, t); }

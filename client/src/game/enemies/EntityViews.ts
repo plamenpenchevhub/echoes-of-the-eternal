@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, TAU, CHAMPIONS, ENEMIES, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
+import { ABILITIES, angleDiff, TAU, CHAMPIONS, ENEMIES, GUARD_ANGLE, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
 import { animateDummy, animateHumanoid, animateWolf, newAnim, play, type AnimState } from '../characters/animate';
 import { buildHumanoid, ENEMY_LOOKS, humanoidGeometry, playerLook } from '../characters/humanoid';
 import { Body, type Rig } from '../characters/Rig';
@@ -8,8 +8,17 @@ import { worldMaterial } from '../render/materials';
 import { buildDummy, buildWolf, wolfGeometry } from '../characters/wolf';
 import { shieldMesh } from '../combat/Effects';
 
-const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, king: 2.3, dummy: 1 };
-export interface EnemyView { snap: EnemySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; scale: number }
+const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, king: 2.3, dummy: 1, warden: 1.12, singer: 1.02, listener: 1.1, bellkeeper: 2.1, teeth: 2.15, mason: 2.15, captain: 1.75 };
+const TINT: Partial<Record<EnemyType, string>> = { teeth: '#f0c8c4', listener: '#d8ccff' };
+export const isBeast = (t: EnemyType) => t === 'wolf' || t === 'teeth';
+/** How much larger than usual one of its kind is. */
+export const enemySize = (s: EnemySnap) => (s.champion ? CHAMPIONS[s.champion].size : 1) * (s.prime ? 1.32 : 1);
+/** What the player has to notice at once: the raised shield, and the light above the marked one. */
+const signs = {
+  shield: new THREE.CylinderGeometry(1, 1.06, 1.5, 14, 1, true, -GUARD_ANGLE, GUARD_ANGLE * 2).translate(0, 0.95, 0), light: new THREE.OctahedronGeometry(0.17).scale(1, 1.7, 1),
+  shieldLook: new THREE.MeshBasicMaterial({ color: '#8fb8e8', transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), lightLook: new THREE.MeshBasicMaterial({ color: '#ffe9a0' }),
+};
+export interface EnemyView { snap: EnemySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; scale: number; shield: THREE.Mesh | null; light: THREE.Mesh | null }
 export interface PlayerView { snap: PlayerSnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; shield: ReturnType<typeof shieldMesh>; look: string; /** Built the first time the player takes beast form. */ wolf: Rig | null; torches: THREE.Group | null }
 const lookKey = (p: PlayerSnap) => JSON.stringify([p.race, p.cls, p.appearance, p.equipment]);
 
@@ -28,10 +37,12 @@ export class EntityViews {
 
   /** Enemies of one kind share their shape, so a pack costs no more memory than a single wolf. */
   private bodies = new Map<EnemyType, Body>();
-  private body(t: Exclude<EnemyType, 'dummy'>) { let b = this.bodies.get(t); if (!b) this.bodies.set(t, (b = new Body(t === 'wolf' ? wolfGeometry() : humanoidGeometry(ENEMY_LOOKS[t])))); return b; }
+  private body(t: Exclude<EnemyType, 'dummy'>) { let b = this.bodies.get(t); if (!b) this.bodies.set(t, (b = new Body(isBeast(t) ? wolfGeometry() : humanoidGeometry(ENEMY_LOOKS[t as keyof typeof ENEMY_LOOKS])))); return b; }
   private makeEnemy(s: EnemySnap): EnemyView {
-    const rig = s.type === 'wolf' ? buildWolf(this.body('wolf')) : s.type === 'dummy' ? buildDummy() : buildHumanoid(ENEMY_LOOKS[s.type], this.body(s.type)), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * (s.champion ? CHAMPIONS[s.champion].size : 1);
-    rig.root.scale.setScalar(scale); this.group.add(rig.root); const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale }; this.enemies.set(s.id, v); return v;
+    const rig = s.type === 'dummy' ? buildDummy() : isBeast(s.type) ? buildWolf(this.body(s.type)) : buildHumanoid(ENEMY_LOOKS[s.type as keyof typeof ENEMY_LOOKS], this.body(s.type)), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * enemySize(s);
+    rig.root.scale.setScalar(scale); this.group.add(rig.root); const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale, shield: null as THREE.Mesh | null, light: null as THREE.Mesh | null };
+    if (s.type === 'warden' || s.type === 'captain') { v.shield = new THREE.Mesh(signs.shield, signs.shieldLook); v.shield.renderOrder = 3; rig.root.add(v.shield); }
+    if (s.marked) { v.light = new THREE.Mesh(signs.light, signs.lightLook); rig.root.add(v.light); } this.enemies.set(s.id, v); return v;
   }
   private makePlayer(s: PlayerSnap): PlayerView {
     const rig = buildHumanoid(playerLook(s.cls, s.appearance, s.equipment, s.race)), shield = shieldMesh(); shield.mesh.position.y = 1; rig.root.scale.setScalar(RACES[s.race].size); rig.root.add(shield.mesh); this.group.add(rig.root);
@@ -53,8 +64,9 @@ export class EntityViews {
       const d = Math.hypot(x - cam.x, z - cam.z), vis = d < far * 0.62, u = v.rig.material.uDissolve;
       u.value = n.state === 'dead' ? (v.anim.dead > 24 ? Math.min(1, u.value + dt * 0.4) : 0) : Math.max(0, u.value - dt * 0.9);
       v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48; v.rig.distance = d / v.scale;
-      v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : '#ffffff');
-      if (n.type === 'wolf') animateWolf(v.rig, v.anim, dt); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
+      v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : n.prime ? '#ffd9a0' : TINT[n.type] ?? '#ffffff');
+      if (v.shield) v.shield.visible = !!n.guard; if (v.light) { v.light.visible = n.state !== 'dead'; v.light.position.y = 2.45 + Math.sin(this.clock * 3) * 0.08; v.light.rotation.y += dt * 2; }
+      if (isBeast(n.type)) animateWolf(v.rig, v.anim, dt); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
     }
     for (const [id, v] of this.enemies) if (!seenE.has(id)) { v.rig.dispose(); this.enemies.delete(id); }
 
@@ -81,7 +93,7 @@ export class EntityViews {
   }
   view(id: string | number): EnemyView | PlayerView | undefined { return typeof id === 'number' ? this.enemies.get(id) : this.players.get(id); }
   /** A point on an entity; `h` is a fraction of its height. */
-  locate(id: string | number, h = 0.6): THREE.Vector3 | null { const v = this.view(id); if (!v) return null; const e = typeof id === 'number' ? (v as EnemyView).snap : null, height = e ? ENEMIES[e.type].height * (e.champion ? CHAMPIONS[e.champion].size : 1) : 1.8; return new THREE.Vector3(v.x, v.y + height * h, v.z); }
+  locate(id: string | number, h = 0.6): THREE.Vector3 | null { const v = this.view(id); if (!v) return null; const e = typeof id === 'number' ? (v as EnemyView).snap : null, height = e ? ENEMIES[e.type].height * enemySize(e) : 1.8; return new THREE.Vector3(v.x, v.y + height * h, v.z); }
 
   /** Plays the animation that belongs to an event. */
   animate(ev: SimEvent) {

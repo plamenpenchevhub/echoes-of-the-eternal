@@ -3,7 +3,7 @@ import type { SlotId } from './items';
 import { PLACES, FAR_CHESTS } from './places';
 import { WOLF_DENS } from '../world/layout';
 
-export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy';
+export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy' | /* Only in the Restless Deep */ 'warden' | 'singer' | 'listener' | 'bellkeeper' | 'teeth' | 'mason' | 'captain';
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 export interface EnemyDef {
   type: EnemyType; name: string; hp: number; damage: number; armor: number; xp: number;
@@ -22,6 +22,15 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   archer: { type: 'archer', name: 'Undead Archer', hp: 56, damage: 12, armor: 6, xp: 28, speed: 4.4, walk: 1.2, aggro: 19, leash: 34, range: 17, radius: 0.5, height: 1.9, interval: 2.7, windup: 1, respawn: 60, gold: [2, 6], loot: [{ id: 'bone_dust', chance: 0.65 }, { id: 'leather_gloves', chance: 0.1 }, ...potions] },
   guardian: { type: 'guardian', name: 'Crypt Guardian', hp: 1150, damage: 22, armor: 30, xp: 320, speed: 4.6, walk: 1.4, aggro: 15, leash: 27, range: 4.2, radius: 1.5, height: 4.2, interval: 2.4, windup: 0.95, respawn: 120, boss: true, gold: [60, 90], loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }, { id: 'mana_potion', chance: 1, min: 2, max: 3 }] },
   king: { type: 'king', name: 'The Hollow King', hp: 5600, damage: 40, armor: 40, xp: 620, speed: 5, walk: 1.4, aggro: 24, leash: 34, range: 4.4, radius: 1.5, height: 4.6, interval: 2.2, windup: 0.95, respawn: 90, boss: true, gold: [140, 180], loot: [{ id: 'health_potion', chance: 1, min: 3, max: 4 }, { id: 'mana_potion', chance: 1, min: 3, max: 4 }] },
+  // The Restless Deep. The first three each punish one habit: hitting from the front, hitting whoever is nearest, and repeating yourself.
+  warden: { type: 'warden', name: 'Barrow Warden', hp: 96, damage: 13, armor: 16, xp: 40, speed: 4.4, walk: 1.2, aggro: 40, leash: 99, range: 2.9, radius: 0.55, height: 2, interval: 2.9, windup: 1, respawn: 40, gold: [3, 8], loot: [] },
+  singer: { type: 'singer', name: 'Grave Singer', hp: 58, damage: 10, armor: 4, xp: 36, speed: 4.8, walk: 1.4, aggro: 40, leash: 99, range: 15, radius: 0.5, height: 1.9, interval: 2.4, windup: 1.1, respawn: 40, gold: [3, 8], loot: [] },
+  listener: { type: 'listener', name: 'The Listener', hp: 104, damage: 14, armor: 8, xp: 44, speed: 6, walk: 1.6, aggro: 40, leash: 99, range: 2.6, radius: 0.5, height: 2, interval: 2, windup: 0.6, respawn: 40, gold: [4, 9], loot: [] },
+  // Written for level 1: see `delveScale`.
+  bellkeeper: { type: 'bellkeeper', name: 'The Bell-Keeper', hp: 430, damage: 11.5, armor: 26, xp: 240, speed: 4.4, walk: 1.2, aggro: 60, leash: 99, range: 4.4, radius: 1.3, height: 4, interval: 2.2, windup: 1, respawn: 40, boss: true, gold: [0, 0], loot: [] },
+  teeth: { type: 'teeth', name: 'The Mother of Teeth', hp: 390, damage: 11.5, armor: 14, xp: 240, speed: 7, walk: 1.6, aggro: 60, leash: 99, range: 4, radius: 1.3, height: 2.6, interval: 1.9, windup: 0.8, respawn: 40, boss: true, gold: [0, 0], loot: [] },
+  mason: { type: 'mason', name: 'The Blind Mason', hp: 410, damage: 11.5, armor: 30, xp: 240, speed: 4, walk: 1.2, aggro: 60, leash: 99, range: 5, radius: 1.3, height: 4, interval: 2.3, windup: 1.1, respawn: 40, boss: true, gold: [0, 0], loot: [] },
+  captain: { type: 'captain', name: 'The Captain Who Shut the Door', hp: 350, damage: 12, armor: 26, xp: 240, speed: 5, walk: 1.4, aggro: 60, leash: 99, range: 4, radius: 1, height: 3.2, interval: 2.1, windup: 0.95, respawn: 40, boss: true, gold: [0, 0], loot: [] },
   dummy: { type: 'dummy', name: 'Training Dummy', hp: 400, damage: 0, armor: 0, xp: 0, speed: 0, walk: 0, aggro: 0, leash: 0, range: 0, radius: 0.5, height: 1.9, interval: 99, windup: 0, respawn: 6, gold: [0, 0], loot: [] },
 };
 /** Each boss always gives one relic matched to the killer's class, plus rarer class loot. */
@@ -34,6 +43,8 @@ export const BOSS_CLASS_LOOT: Partial<Record<EnemyType, Record<ClassId, { id: st
   },
   king: { templar: [{ id: 'dawnbringer', chance: 1 }], arcanist: [{ id: 'starfall', chance: 1 }], ranger: [{ id: 'winters_verdict', chance: 1 }], reaver: [{ id: 'kingsbane', chance: 1 }] },
 };
+/** In the Deep bosses come at any level, so their health and damage follow it. */
+export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.2 * (level - 1); return ENEMIES[type].boss ? { hp: k * k, damage: k } : { hp: k, damage: k }; };
 /** Health and damage multipliers by level. Boss numbers are already final. */
 export const enemyScale = (type: EnemyType, level: number) => (ENEMIES[type].boss || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
 
@@ -45,7 +56,9 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
   varrik: { id: 'varrik', name: 'Captain Varrik', hp: 12, damage: 1.5, xp: 5, size: 1.22, tint: '#ffb9a0', gold: [35, 55], respawn: 180, loot: [{ id: 'varriks_grips', chance: 1 }, { id: 'ashfang_badge', chance: 1, min: 3, max: 5 }] },
   choirmaster: { id: 'choirmaster', name: 'The Choirmaster', hp: 11, damage: 1.45, xp: 5, size: 1.28, tint: '#b8a8ff', gold: [35, 55], respawn: 180, loot: [{ id: 'choirmasters_treads', chance: 1 }, { id: 'bone_dust', chance: 1, min: 3, max: 5 }] },
 };
-export const enemyName = (e: { type: EnemyType; champion?: ChampionId; depth?: number }) => (e.champion ? CHAMPIONS[e.champion].name : `${ENEMIES[e.type].name}${e.depth ? `, ${e.depth === 1 ? 'called back' : `called back ${e.depth} times`}` : ''}`);
+/** What the strongest enemy of a hard room is called. */
+const PRIME_NAMES: Partial<Record<EnemyType, string>> = { wolf: 'Wolf That Came Back', bandit: 'Bandit Nobody Buried', skeleton: 'First of the Sleepers', archer: 'Archer of the Last Volley', warden: 'Warden of the Inner Door', singer: 'First Voice', listener: 'The One Who Heard' };
+export const enemyName = (e: { type: EnemyType; champion?: ChampionId; depth?: number; prime?: boolean }) => (e.prime && PRIME_NAMES[e.type] ? PRIME_NAMES[e.type]! : e.champion ? CHAMPIONS[e.champion].name : `${ENEMIES[e.type].name}${e.depth ? `, ${e.depth === 1 ? 'called back' : `called back ${e.depth} times`}` : ''}`);
 
 export interface EnemySpawn { type: EnemyType; x: number; z: number; level: number; patrol: number; champion?: ChampionId }
 export const SPAWNS: EnemySpawn[] = [

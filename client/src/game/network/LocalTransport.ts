@@ -14,7 +14,7 @@ export class LocalTransport implements Transport {
     this.playerId = save.id; this.sim.addPlayer(save);
     window.addEventListener('pagehide', this.unload); document.addEventListener('visibilitychange', this.unload);
   }
-  send(c: Command) { if (!this.paused || c.c === 'chat' || c.c === 'fate' || c.c === 'curse') this.sim.handle(this.playerId, c); }
+  send(c: Command) { if (!this.paused || c.c === 'chat' || c.c === 'fate' || c.c === 'curse' || c.c === 'delve') this.sim.handle(this.playerId, c); }
   /** Called every frame, so it only saves at the moment the game stops. */
   setPaused(p: boolean) { if (p === this.paused) return; this.paused = p; if (p) this.save(); }
   update(dt: number) {

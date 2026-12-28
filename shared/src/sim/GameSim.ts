@@ -1,12 +1,12 @@
 import { ABILITIES, MAX_RANK, type AbilityId, type School } from '../data/abilities';
-import { BOSS_CLASS_LOOT, CHAMPIONS, CHESTS, CRATES, ENEMIES, enemyName, enemyScale, RESPAWNS, SEAL, SPAWNS, WARD_FOE_LEVEL, WARDS, type ChampionId, type EnemyType } from '../data/enemies';
+import { BOSS_CLASS_LOOT, CHAMPIONS, CHESTS, CRATES, delveScale, ENEMIES, enemyName, enemyScale, RESPAWNS, SEAL, SPAWNS, WARD_FOE_LEVEL, WARDS, type ChampionId, type EnemyType } from '../data/enemies';
 import { NPC_BY_ID } from '../data/npcs';
 import { HUMAN_XP, LEVEL_CAP, xpToNext } from '../data/progression';
 import { TALENTS } from '../data/talents';
 import { clamp, dist2, isNight, makeRng, type Rng } from '../math';
 import { lineBlocked } from '../world/collision';
 import { ALTAR } from '../world/layout';
-import { heightAt, insideCrypt, WORLD_BOUND } from '../world/terrain';
+import { heightAt, inDelve, insideCrypt, WORLD_BOUND } from '../world/terrain';
 import { computeStats } from './character';
 import { hasTalent, noteStrike, spreadDots, stepCombat } from './combat';
 import { useAbility, EARLY } from './casting';
@@ -18,6 +18,9 @@ import { devotion, fate, knows, mastered, rankOf } from './pathSave';
 import { usePower } from './powers';
 import { CURSE_LEVEL, CURSES, type CurseId } from '../data/curses';
 import { OATH_STONES } from '../data/gods';
+import { STAIR } from '../data/delve';
+import { delveCommand, delveFelled, delveInteract, end as endRun, hunted, mayStand, runView, settle, stepRun, sworn } from './delve';
+import { LAST_WORDS, shielded } from './delveFoes';
 import { EnemyAI } from './EnemyAI';
 import * as inv from './inventory';
 import { discover, seeMemory, touchStone, travel } from './explore';
@@ -71,14 +74,14 @@ export class GameSim {
       if (p.ward) this.stepWard(p);
     }
     stepCombat(this, dt); for (const p of this.players.values()) if (!p.dead) stepDeep(this, p);
-    this.ai.step(dt);
+    this.ai.step(dt); for (const p of this.players.values()) if (p.run) stepRun(this, p);
   }
 
   /* ---------- Enemies ---------- */
   private spawn(type: EnemyType, x: number, z: number, level: number, patrol: number, champion?: ChampionId, group?: string): Enemy {
-    const k = enemyScale(type, level), c = champion && CHAMPIONS[champion], hp = Math.round(ENEMIES[type].hp * k * (c?.hp ?? 1));
+    const k = group?.startsWith('delve:') ? delveScale(type, level) : { hp: enemyScale(type, level), damage: enemyScale(type, level) }, c = champion && CHAMPIONS[champion], hp = Math.round(ENEMIES[type].hp * k.hp * (c?.hp ?? 1));
     const e: Enemy = {
-      id: this.nextEnemy++, type, level, homeX: x, homeZ: z, patrol, x, y: heightAt(x, z), z, yaw: type === 'dummy' || type === 'guardian' ? 0 : this.rng() * 6.28, hp, maxHp: hp, damage: ENEMIES[type].damage * k * (c?.damage ?? 1), champion, group, rootUntil: 0, dots: [], hexUntil: 0, hexBy: '', weakUntil: 0, signs: [],
+      id: this.nextEnemy++, type, level, homeX: x, homeZ: z, patrol, x, y: heightAt(x, z), z, yaw: type === 'dummy' || type === 'guardian' ? 0 : this.rng() * 6.28, hp, maxHp: hp, damage: ENEMIES[type].damage * k.damage * (c?.damage ?? 1), champion, group, rootUntil: 0, dots: [], hexUntil: 0, hexBy: '', weakUntil: 0, signs: [], haste: 1, openUntil: 0, heard: null, song: null, leap: null,
       state: 'idle', target: null, threat: new Map(), tagged: new Set(), nextAttack: 0, stateUntil: this.time + this.rng() * 4, stunUntil: 0, slowUntil: 0, slow: 0,
       wx: x, wz: z, attackCount: 0, pending: null, diedAt: 0, losLostAt: 0, stuck: 0, side: 1, phase: 0, summoned: 0,
     };
@@ -114,17 +117,19 @@ export class GameSim {
     e.hp = 0; e.state = 'dead'; e.diedAt = this.time; e.target = null; e.dots = [];
     const def = this.def(e), champ = e.champion && CHAMPIONS[e.champion], gold = champ?.gold ?? def.gold, title = enemyName(e);
     this.emit({ e: 'death', target: e.id, name: title });
-    if (def.boss) { this.emit({ e: 'boss', name: def.name, text: e.type === 'king' ? 'So light... it was always... so light...' : 'At last... the watch... is yours.', x: e.x, z: e.z }); for (const s of [...this.enemies.values()]) if (s.group === `boss:${e.id}` && s.state !== 'dead') this.killEnemy(s); }
+    if (def.boss) { this.emit({ e: 'boss', name: def.name, text: LAST_WORDS[e.type] ?? (e.type === 'king' ? 'So light... it was always... so light...' : 'At last... the watch... is yours.'), x: e.x, z: e.z }); for (const s of [...this.enemies.values()]) if (s.group === `boss:${e.id}` && s.state !== 'dead') this.killEnemy(s); }
     if (e.group?.startsWith('ward:')) { const ward = this.players.get(e.group.slice(5))?.ward; if (ward) ward.foes = ward.foes.filter((id) => id !== e.id); }
+    const runner = hunted(this, e); if (runner) delveFelled(this, runner, e);
     for (const id of e.tagged) {
       const p = this.players.get(id);
       if (!p || dist2(p.x, p.z, e.x, e.z) > 70) continue;
       const gap = p.save.level - e.level;
-      this.grantXp(p, Math.round(def.xp * (champ?.xp ?? 1) * (1 + (e.level - 1) * 0.18) * clamp(1 - (gap - 2) * 0.18, 0.15, 1)));
+      this.grantXp(p, Math.round(def.xp * (champ?.xp ?? 1) * (1 + (e.level - 1) * 0.18) * clamp(1 - (gap - 2) * 0.18, 0.15, 1) * (e.prime ? 3 : 1) * (sworn(p, 'crowded') ? 1.75 : 1)));
       const loot: LootBag = { source: `corpse:${e.id}`, title, gold: Math.round((gold[0] + this.rng() * (gold[1] - gold[0])) * (devotion(p.save, 'veles') ? 1.5 : 1) * (fate(p.save, 'varrik', 'mercy') ? 1.25 : 1)), items: [] };
       for (const l of [...(champ?.loot ?? []), ...def.loot]) if (this.rng() < l.chance) loot.items.push({ id: l.id, qty: (l.min ?? 1) + Math.floor(this.rng() * ((l.max ?? 1) - (l.min ?? 1) + 1)) });
       for (const l of BOSS_CLASS_LOOT[e.type]?.[p.save.cls] ?? []) if (this.rng() < l.chance) loot.items.unshift({ id: l.id, qty: 1 });
-      if (loot.gold || loot.items.length) p.loot.set(loot.source, loot);
+      // What the Deep gives goes into the haul instead.
+      if (!runner && (loot.gold || loot.items.length)) p.loot.set(loot.source, loot);
       advance(this, p, (o) => o.type === 'kill' && o.enemy === e.type);
       if (e.champion) advance(this, p, (o) => o.type === 'champion' && o.champion === e.champion);
       if (hasTalent(p, 'battle_hunger') && !p.dead) { this.heal(p, p.stats.maxHp * 0.1); p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * 0.1); }
@@ -138,7 +143,7 @@ export class GameSim {
     save.pos.y = Math.max(save.pos.y, heightAt(save.pos.x, save.pos.z));
     const p: Player = {
       save, stats: computeStats(save), dirty: true, x: save.pos.x, y: save.pos.y, z: save.pos.z, yaw: save.pos.yaw, g: true, allowance: MAX_ALLOWANCE, dead: false, diedAt: 0,
-      target: null, autoAttack: false, nextSwing: 0, cooldowns: {}, gcdUntil: 0, casting: null, dodgeUntil: 0, combatUntil: 0, divineUntil: 0, absorb: 0, absorbUntil: 0, graceUntil: 0, howlUntil: 0, undyingAt: 0, grounds: [], traps: [], until: {}, stacks: {}, casts: 0, searched: new Set(), ward: null, deep: newDeep(), loot: new Map(), chatTimes: [],
+      target: null, autoAttack: false, nextSwing: 0, cooldowns: {}, gcdUntil: 0, casting: null, dodgeUntil: 0, combatUntil: 0, divineUntil: 0, absorb: 0, absorbUntil: 0, graceUntil: 0, howlUntil: 0, undyingAt: 0, grounds: [], traps: [], until: {}, stacks: {}, casts: 0, searched: new Set(), ward: null, run: null, deep: newDeep(), loot: new Map(), chatTimes: [],
     };
     if (save.hp <= 0) { const r = this.nearestShrine(p); p.x = r.x; p.z = r.z; p.y = heightAt(r.x, r.z); save.hp = Math.round(p.stats.maxHp * 0.6); }
     this.players.set(save.id, p);
@@ -148,6 +153,7 @@ export class GameSim {
     const save = this.exportSave(id);
     const leaver = this.players.get(id); if (leaver) dropDeep(this, leaver);
     if (leaver?.ward) this.dismiss(`ward:${id}`);
+    if (leaver?.run) endRun(this, leaver, 'quit');
     this.players.delete(id);
     for (const e of this.enemies.values()) { e.threat.delete(id); e.tagged.delete(id); if (e.target === id) e.target = null; }
     return save;
@@ -157,7 +163,10 @@ export class GameSim {
     if (!p) return null;
     p.save.pos = { x: p.x, y: p.y, z: p.z, yaw: p.yaw };
     p.save.updatedAt = Date.now();
-    return structuredClone(p.save);
+    const out = structuredClone(p.save);
+    // Whoever leaves the game in the Deep has given up the run, and wakes at the top of the stair.
+    if (p.run) { settle(out, p.run, 'quit'); out.pos = { x: STAIR.out.x, y: heightAt(STAIR.out.x, STAIR.out.z), z: STAIR.out.z, yaw: 0 }; out.hp = Math.max(out.hp, Math.round(p.stats.maxHp * 0.6)); }
+    return out;
   }
 
   private healK(p: Player) { return 1 + rankOf(p.save, 'mending') * 0.02 + (fate(p.save, 'choirmaster', 'mercy') ? 0.1 : 0) + (fate(p.save, 'king', 'mercy') ? 0.25 : 0); }
@@ -181,7 +190,7 @@ export class GameSim {
     return insideCrypt(p.x, p.y, p.z) ? RESPAWNS[1] : [...RESPAWNS].sort((a, b) => dist2(p.x, p.z, a.x, a.z) - dist2(p.x, p.z, b.x, b.z))[0];
   }
   private respawn(p: Player) {
-    if (!p.dead) return;
+    if (!p.dead) return; if (p.run) return endRun(this, p, 'fall');
     const r = this.nearestShrine(p);
     p.dead = false; p.save.hp = Math.round(p.stats.maxHp * 0.6); p.save.mp = Math.round(p.stats.maxMp * 0.6); p.dirty = true; p.combatUntil = 0;
     this.teleport(p, r.x, r.z);
@@ -237,6 +246,7 @@ export class GameSim {
         if (used) advance(this, p, (o) => o.type === 'cast' && o.ability === cmd.id);
         return;
       }
+      case 'delve': return delveCommand(this, p, cmd);
       case 'interact': return this.interact(p, cmd.kind, String(cmd.id));
       case 'travel': return travel(this, p, cmd.to);
       case 'loot': return this.takeLoot(p, cmd.source, cmd.index);
@@ -281,7 +291,7 @@ export class GameSim {
   private move(p: Player, m: Extract<Command, { c: 'move' }>) {
     if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite)) return;
     const d = dist2(m.x, m.z, p.x, p.z), ground = heightAt(m.x, m.z);
-    const bad = d > p.allowance + 0.5 || Math.abs(m.x) > WORLD_BOUND + 1 || Math.abs(m.z) > WORLD_BOUND + 1 || m.y < ground - 2 || m.y > ground + 34 || (d > 0.05 && lineBlocked(p.x, p.y, p.z, m.x, m.y, m.z, 0.35));
+    const bad = d > p.allowance + 0.5 || (inDelve(m.x) ? !mayStand(p, m.x, m.z) : Math.abs(m.x) > WORLD_BOUND + 1) || Math.abs(m.z) > WORLD_BOUND + 1 || m.y < ground - 2 || m.y > ground + 34 || (d > 0.05 && lineBlocked(p.x, p.y, p.z, m.x, m.y, m.z, 0.35));
     if (bad) return this.emit({ e: 'teleport', x: p.x, y: p.y, z: p.z }, p.save.id);
     p.allowance -= d;
     p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.g = !!m.g;
@@ -303,6 +313,7 @@ export class GameSim {
     } else if (kind === 'corpse') {
       const e = this.enemies.get(Number(id)), loot = p.loot.get(`corpse:${id}`);
       if (e && loot && close(e.x, e.z)) { if (!p.searched.has(e.id)) { p.searched.add(e.id); earnFavour(this, p, 'veles', 2); } this.emit({ e: 'lootOpen', loot }, p.save.id); }
+    } else if (kind === 'stair' || kind === 'door' || kind === 'altar') { delveInteract(this, p, kind, id);
     } else if (kind === 'chest') {
       const c = CHESTS.find((v) => v.id === id);
       if (!c || !close(c.x, c.z)) return;
@@ -398,7 +409,7 @@ export class GameSim {
         hp: Math.ceil(p.save.hp), maxHp: p.stats.maxHp, mp: Math.floor(p.save.mp), maxMp: p.stats.maxMp, dead: p.dead,
         shield: this.time < p.divineUntil ? 'divine' : this.time < p.absorbUntil && p.absorb > 0 ? 'arcane' : this.time < p.graceUntil ? 'wind' : this.time < p.howlUntil ? 'rage' : 'none', spinning: p.grounds.some((g) => g.id === 'whirlwind' && g.follow), form: on(this, p, 'beast') ? 'beast' : on(this, p, 'mist') ? 'mist' : on(this, p, 'veil') ? 'veil' : null, torches: on(this, p, 'torches'), omens: omens(this, p), cast: p.casting ? { id: p.casting.id, t0: p.casting.t0, t1: p.casting.t1 } : null,
       })),
-      enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, depth: e.depth, target: e.target, enraged: e.phase === 3 })),
+      enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, depth: e.depth, target: e.target, enraged: e.phase === 3, ...(e.group?.startsWith('delve:') ? { prime: e.prime, marked: e.marked, guard: shielded(this, e) || undefined, heard: e.heard?.id, song: e.song?.target } : null) })),
     };
   }
   self(id: string): SelfState | null {
@@ -410,6 +421,6 @@ export class GameSim {
     if (this.time < p.graceUntil) effects.push({ id: 'winds_grace', until: p.graceUntil, amount: 0 });
     if (this.time < p.howlUntil) effects.push({ id: 'blood_howl', until: p.howlUntil, amount: 0 });
     for (const g of p.grounds) if (Object.hasOwn(ABILITIES, g.id) && !effects.some((e) => e.id === g.id)) effects.push({ id: g.id as AbilityId, until: g.until, amount: 0 });
-    return { save: structuredClone(p.save), stats: p.stats, xpNext: xpToNext(p.save.level), cooldowns: { ...p.cooldowns }, effects, inCombat: this.time < p.combatUntil, autoAttack: p.autoAttack, gcd: p.gcdUntil, speed: speedOf(this, p), dark: dark(this, p), night: isNight(this.time), boons: boons(this, p), lootable: [...p.loot.keys()].filter((k) => k.startsWith('corpse:')).map((k) => Number(k.slice(7))) };
+    return { save: structuredClone(p.save), stats: p.stats, xpNext: xpToNext(p.save.level), cooldowns: { ...p.cooldowns }, effects, inCombat: this.time < p.combatUntil, autoAttack: p.autoAttack, gcd: p.gcdUntil, speed: speedOf(this, p), dark: dark(this, p), night: isNight(this.time), boons: boons(this, p), run: runView(this, p), lootable: [...p.loot.keys()].filter((k) => k.startsWith('corpse:')).map((k) => Number(k.slice(7))) };
   }
 }

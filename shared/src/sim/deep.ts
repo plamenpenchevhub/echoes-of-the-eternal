@@ -2,7 +2,7 @@ import { ANSWER_WINDOW, DEEP_SPELLS, keyOf, OMEN_POWER, SIGN_SECONDS, WELL_COOLD
 import type { ClassId } from '../data/progression';
 import { clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
-import { heightAt, WORLD_BOUND } from '../world/terrain';
+import { heightAt, inDelve, WORLD_BOUND } from '../world/terrain';
 import { force, luck, newZone, root, stun, wound } from './casting';
 import { damageEnemy, enemiesWithin } from './combat';
 import { immune } from './path';
@@ -57,7 +57,7 @@ function outcome(sim: GameSim, p: Player, id: DeepId, result: string, well: bool
   }
   sim.emit({ e: 'deep', source: p.save.id, id, result, well, target: e?.id ?? null, x: at.x, z: at.z });
 }
-const hitWith = (sim: GameSim, p: Player, e: Enemy, a: Tuned, k: number, extra = 0) => damageEnemy(sim, p, e, force(p, a) * luck(sim) * k + extra, 'roll', a.school, 'ability');
+const hitWith = (sim: GameSim, p: Player, e: Enemy, a: Tuned, k: number, extra = 0) => damageEnemy(sim, p, e, force(p, a) * luck(sim) * k + extra, 'roll', a.school, 'ability', a.id);
 
 export function castDeep(sim: GameSim, p: Player, a: Tuned, e: Enemy | undefined, cost: number) {
   const t = sim.time, id = a.id as DeepId, d = p.deep, second = d.post?.id === id;
@@ -153,7 +153,7 @@ function leapFrom(sim: GameSim, p: Player, src: Enemy) {
     let last: Point | null = null;
     for (let d = 1; d <= FOX_LEAP; d++) {
       const x = fx + Math.sin(away + turn) * d, z = fz + Math.cos(away + turn) * d, y = heightAt(x, z), from: Point = last ?? p;
-      if (Math.abs(x) > WORLD_BOUND || Math.abs(z) > WORLD_BOUND || Math.abs(y - from.y) > 1.2 || lineBlocked(from.x, from.y, from.z, x, y, z, 0.45) || resolveCircle(x, y, z, 0.45).hit) break;
+      if ((!inDelve(x) && Math.abs(x) > WORLD_BOUND) || Math.abs(z) > WORLD_BOUND || Math.abs(y - from.y) > 1.2 || lineBlocked(from.x, from.y, from.z, x, y, z, 0.45) || resolveCircle(x, y, z, 0.45).hit) break;
       last = { x, y, z };
     }
     const d = last ? dist2(last.x, last.z, src.x, src.z) : 0; if (last && d > far + 0.5) { best = last; far = d; }

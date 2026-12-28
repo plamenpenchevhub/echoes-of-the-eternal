@@ -8,6 +8,10 @@ export const GRID = (WORLD_HALF * 2) / CELL + 1;
 /** Players may not walk past this distance from the centre on either axis. */
 export const WORLD_BOUND = 188;
 export const WATER_LEVEL = 0.1;
+/** Rooms of the Restless Deep lie far to the east of everything, on one level floor. */
+export const DELVE_X = 1000, DELVE_SLOT = 160, DELVE_FLOOR = -3;
+/** Whether a place belongs to the Restless Deep rather than the world. */
+export const inDelve = (x: number) => x > 600;
 
 export interface Vec2 { x: number; z: number }
 interface Flat { x: number; z: number; r: number; falloff: number; y: number }
@@ -138,6 +142,7 @@ export function heightGrid(): Float32Array {
 
 /** Walkable ground height. Interpolates the same triangles the mesh uses. */
 export function heightAt(x: number, z: number): number {
+  if (inDelve(x)) return DELVE_FLOOR;
   const g = heightGrid();
   const fx = clamp((x + WORLD_HALF) / CELL, 0, GRID - 1.001);
   const fz = clamp((z + WORLD_HALF) / CELL, 0, GRID - 1.001);
@@ -152,12 +157,15 @@ export function slopeAt(x: number, z: number): number {
   return Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e);
 }
 
+/** Under the ground: in the crypt or in the Restless Deep. */
 export function insideCrypt(x: number, y: number, z: number): boolean {
+  if (inDelve(x)) return true;
   if (y > 11 || z > -108) return false;
   return Object.values(CRYPT_ROOMS).some((r) => x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1);
 }
 
 export function zoneAt(x: number, y: number, z: number): string {
+  if (inDelve(x)) return 'The Restless Deep';
   if (insideCrypt(x, y, z)) return z < -152 ? "Guardian's Sanctum" : 'Crypt of the Forgotten';
   const place = placeAt(x, z);
   if (place) return place.id === 'village' && dist2(x, z, place.x, place.z) < 15 ? 'Hollowmere Square' : place.name;
