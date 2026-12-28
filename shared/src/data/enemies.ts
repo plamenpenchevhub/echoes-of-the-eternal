@@ -1,4 +1,4 @@
-import type { ClassId } from './progression';
+import { everyClass, perClass, type ClassId } from './progression';
 import type { SlotId } from './items';
 import { PLACES, FAR_CHESTS } from './places';
 import { WOLF_DENS } from '../world/layout';
@@ -35,13 +35,16 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
 };
 /** Each boss always gives one relic matched to the killer's class, plus rarer class loot. */
 export const BOSS_CLASS_LOOT: Partial<Record<EnemyType, Record<ClassId, { id: string; chance: number }[]>>> = {
-  guardian: {
+  guardian: perClass({
     templar: [{ id: 'oathkeeper', chance: 1 }, { id: 'raven_helm', chance: 0.35 }],
     arcanist: [{ id: 'veilpiercer', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
     ranger: [{ id: 'last_watch', chance: 1 }, { id: 'stalkers_cowl', chance: 0.35 }],
     reaver: [{ id: 'oathbreaker', chance: 1 }, { id: 'bonebrow_helm', chance: 0.35 }],
-  },
-  king: { templar: [{ id: 'dawnbringer', chance: 1 }], arcanist: [{ id: 'starfall', chance: 1 }], ranger: [{ id: 'winters_verdict', chance: 1 }], reaver: [{ id: 'kingsbane', chance: 1 }] },
+  }, {
+    nightblade: [{ id: 'last_whisper', chance: 1 }, { id: 'stalkers_cowl', chance: 0.35 }], bloodweaver: [{ id: 'red_testament', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
+    warden: [{ id: 'standing_promise', chance: 1 }, { id: 'bonebrow_helm', chance: 0.35 }], soulbinder: [{ id: 'ninth_bell', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
+  }),
+  king: perClass({ templar: [{ id: 'dawnbringer', chance: 1 }], arcanist: [{ id: 'starfall', chance: 1 }], ranger: [{ id: 'winters_verdict', chance: 1 }], reaver: [{ id: 'kingsbane', chance: 1 }] }, { nightblade: [{ id: 'nights_end', chance: 1 }], bloodweaver: [{ id: 'sovereigns_vein', chance: 1 }], warden: [{ id: 'first_fang', chance: 1 }], soulbinder: [{ id: 'roll_of_vael', chance: 1 }] }),
 };
 /** In the Deep bosses come at any level, so their health and damage follow it. */
 export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.2 * (level - 1); return ENEMIES[type].boss ? { hp: k * k, damage: k } : { hp: k, damage: k }; };
@@ -85,14 +88,14 @@ export const SPAWNS: EnemySpawn[] = [
 ];
 
 export interface ChestDef { id: string; name: string; x: number; z: number; rot: number; gold: number; items: Record<ClassId, [string, number][]> }
-const same = (l: [string, number][]): Record<ClassId, [string, number][]> => ({ templar: l, arcanist: l, ranger: l, reaver: l });
+const same = (l: [string, number][]) => everyClass(l), own = (...l: Parameters<typeof perClass<[string, number][]>>) => perClass<[string, number][]>(...l);
 export const CHESTS: ChestDef[] = [
   { id: 'chapel', name: 'Weathered Alms Box', x: -30, z: 80, rot: 2.3, gold: 8, items: same([['traveler_boots', 1], ['health_potion', 2]]) },
   { id: 'island', name: 'Drowned Coffer', x: 102, z: 94, rot: -2.2, gold: 18, items: same([['moonstone_amulet', 1], ['mana_potion', 2]]) },
   { id: 'hollow', name: "Hunter's Cache", x: -128, z: 96, rot: 1.9, gold: 14, items: same([['wolfhide_mantle', 1], ['wolf_pelt', 3]]) },
-  { id: 'vael', name: 'Reliquary of Vael', x: 105, z: -66, rot: 0, gold: 25, items: { templar: [['sunward_bulwark', 1]], arcanist: [['charred_grimoire', 1]], ranger: [['ravenfletch_quiver', 1]], reaver: [['howling_horn', 1]] } },
+  { id: 'vael', name: 'Reliquary of Vael', x: 105, z: -66, rot: 0, gold: 25, items: own({ templar: [['sunward_bulwark', 1]], arcanist: [['charred_grimoire', 1]], ranger: [['ravenfletch_quiver', 1]], reaver: [['howling_horn', 1]] }, { nightblade: [['second_shadow', 1]], bloodweaver: [['cooks_ledger', 1]], warden: [['heartwood_charm', 1]], soulbinder: [['corpse_lantern', 1]] }) },
   { id: 'ashfang', name: "Captain's Strongbox", x: -108.5, z: 1.5, rot: 1.6, gold: 20, items: same([['leather_armor', 1], ['health_potion', 2]]) },
-  { id: 'crypt', name: 'Embalmed Chest', x: -10, z: -143, rot: 0.8, gold: 30, items: { templar: [['gravewarden_sword', 1], ['health_potion', 2]], arcanist: [['gloamwood_staff', 1], ['health_potion', 2]], ranger: [['hollowthorn', 1], ['health_potion', 2]], reaver: [['gravebite', 1], ['health_potion', 2]] } },
+  { id: 'crypt', name: 'Embalmed Chest', x: -10, z: -143, rot: 0.8, gold: 30, items: own({ templar: [['gravewarden_sword', 1], ['health_potion', 2]], arcanist: [['gloamwood_staff', 1], ['health_potion', 2]], ranger: [['hollowthorn', 1], ['health_potion', 2]], reaver: [['gravebite', 1], ['health_potion', 2]] }, { nightblade: [['gravethorn', 1], ['health_potion', 2]], bloodweaver: [['cellar_branch', 1], ['health_potion', 2]], warden: [['antler_pike', 1], ['health_potion', 2]], soulbinder: [['quiet_crescent', 1], ['health_potion', 2]] }) },
   ...([
     ['mire', 'Waterlogged Chest', 2.4, 28, [['mana_potion', 3], ['bone_dust', 4]]], ['keep', "Paymaster's Chest", 0.6, 45, [['watchmans_greaves', 1]]], ['choir', 'Vestry Chest', -0.4, 40, [['mana_potion', 3], ['health_potion', 3]]],
     ['boneyard', 'Gnawed Pack', 1, 32, [['health_potion', 3], ['wolf_pelt', 4]]], ['falls', "Pilgrim's Offering", 2.6, 20, [['pilgrims_flask', 1]]], ['starfall', 'Scorched Strongbox', 3.6, 30, [['starlit_band', 1]]],

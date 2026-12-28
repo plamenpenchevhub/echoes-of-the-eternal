@@ -96,14 +96,14 @@ export type Command =
   | { c: 'chat'; text: string };
 
 /* ---------- Snapshots ---------- */
-export type ShieldKind = 'none' | 'divine' | 'arcane' | 'wind' | 'rage';
+export type ShieldKind = 'none' | 'divine' | 'arcane' | 'wind' | 'rage' | 'spirit';
 export interface PlayerSnap {
   id: string; name: string; race: RaceId; cls: ClassId; appearance: Appearance; equipment: Partial<Record<SlotId, string>>;
   x: number; y: number; z: number; yaw: number; g: boolean;
   level: number; hp: number; maxHp: number; mp: number; maxMp: number;
   dead: boolean; shield: ShieldKind; spinning: boolean; cast: { id: AbilityId; t0: number; t1: number } | null;
   /** Shape and look given by curses and gods. */
-  form: 'beast' | 'mist' | 'veil' | null; torches: boolean;
+  form: 'beast' | 'mist' | 'veil' | 'feral' | null; torches: boolean;
   /** Which omens of the class's deep spell hold for the current target. */
   omens: [boolean, boolean, boolean] | null;
   /** A copy that a dodge left behind. */
@@ -119,7 +119,9 @@ export interface EnemySnap {
   /** Whom a Grave Singer is healing. */ song?: number;
   /** Embers and arrows that are waiting in it. */ embers?: number; arrows?: number;
 }
-export interface Snapshot { t: number; players: PlayerSnap[]; enemies: EnemySnap[] }
+/** Somebody who fights for a player: a wolf of moonlight, or one of the dead. `strikes` counts its blows, so that each can be shown. */
+export interface AllySnap { id: number; kind: 'wolf' | 'wraith'; owner: string; x: number; y: number; z: number; yaw: number; strikes: number; size: number }
+export interface Snapshot { t: number; players: PlayerSnap[]; enemies: EnemySnap[]; allies: AllySnap[] }
 
 export interface LootBag { source: string; title: string; gold: number; items: ItemStack[] }
 /** Private state only its owner receives. */
@@ -140,7 +142,7 @@ export interface SelfState {
 export interface Boon { id: string; name: string; text: string; color: string; n?: number }
 
 /* ---------- Events ---------- */
-export type BoltKind = 'arcane_bolt' | 'fireball' | 'wand' | 'shot' | 'swift_shot' | 'venom_arrow' | 'hammer' | 'axe' | 'skull' | 'torch' | 'bone';
+export type BoltKind = 'arcane_bolt' | 'fireball' | 'wand' | 'shot' | 'swift_shot' | 'venom_arrow' | 'hammer' | 'axe' | 'skull' | 'torch' | 'bone' | 'dagger' | 'spear' | 'sanguine_bolt' | 'soul_lance';
 export type SimEvent =
   | { e: 'damage'; target: string | number; source: string | number; amount: number; crit: boolean; school: School; absorbed: number }
   /** A player dodged the hit, or an enemy on its way home ignored it. */
@@ -221,6 +223,8 @@ export interface Player {
   until: Record<string, number>;
   /** Named counters that fade. */
   stacks: Record<string, { n: number; until: number }>;
+  /** The last ability, and whether its magic was of another school than the one before. */
+  last: { id: AbilityId | null; school: School | null; turned: boolean };
   /** Abilities used, for effects that count them. */
   casts: number;
   /** Bodies already searched, so each pleases Veles once. */
@@ -241,6 +245,8 @@ export interface Ground {
   amount: number; school: School; crits: boolean; slow: number; pull: number; leech: number; hit?: HitExtra;
   /** Kept burning past its time, and how much hotter it has become. */ kept?: true; heat?: number;
 }
+/** Fights for its owner until its time is up. Enemies pay it no attention. */
+export interface Ally extends AllySnap { ability: AbilityId; school: School; /** Where in the ring around its owner it belongs. */ turn: number; amount: number; every: number; next: number; until: number }
 export interface Trap { id: AbilityId; zone: number; x: number; y: number; z: number; r: number; armedAt: number; until: number }
 /** An area that erupts once, after a delay. */
 export interface Blast { owner: string; id: AbilityId | PowerId; x: number; y: number; z: number; r: number; at: number; amount: number; school: School; stun: number; hit?: HitExtra }

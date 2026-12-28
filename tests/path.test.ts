@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ABILITIES, CHESTS, CLASS_ABILITIES, createCharacter, CURSES, dist2, ECHO_SOURCES, ECHOES, FATE_IDS, GameSim, GOD_IDS, GODS, growthNeed, heightAt, NPC_BY_ID, OATH_STONES, POWERS, powerSlots, priceFor, reshaped, RING, RUNES, runesFor, sanitizeSave, SEAL, tune,
+  ABILITIES, CHESTS, CLASS_ABILITIES, CLASS_IDS, createCharacter, CURSES, dist2, ECHO_SOURCES, ECHOES, FATE_IDS, GameSim, GOD_IDS, GODS, growthNeed, heightAt, NPC_BY_ID, OATH_STONES, POWERS, powerSlots, priceFor, reshaped, RING, RUNES, runesFor, sanitizeSave, SEAL, tune,
   type AbilityId, type ClassId, type Command, type Enemy, type EnemyType, type GodId, type SimEvent,
 } from '../shared/src/index';
 
@@ -35,18 +35,18 @@ function measure(cls: ClassId, id: AbilityId, rune: string | null) {
   return { dmg: foes.map((e) => Math.round(1e6 - e.hp)), healed: Math.round(f.p.save.hp - hp0), stopped, zones: f.has('zone').length, f };
 }
 
-test('all 60 runes change what their ability does', () => {
+test('all 108 runes change what their ability does', () => {
   const rows: string[] = [], odd: string[] = []; let count = 0;
-  for (const cls of ['templar', 'arcanist', 'ranger', 'reaver'] as ClassId[]) for (const a of CLASS_ABILITIES[cls]) {
+  for (const cls of CLASS_IDS) for (const a of CLASS_ABILITIES[cls]) {
     const sum = (m: ReturnType<typeof measure>) => m.dmg.reduce((x, y) => x + y, 0), plain = measure(cls, a.id, null); rows.push(`${a.name}: ${sum(plain)} (${plain.dmg}) heal ${plain.healed}`);
     for (const r of runesFor(a.id)) {
       count++; const m = measure(cls, a.id, r.id); rows.push(`   ${r.name}: ${sum(m)} (${m.dmg}) heal ${m.healed} held ${m.stopped}`);
       if (sum(plain) > 0 && !(sum(m) > sum(plain) * 0.25 && sum(m) < sum(plain) * 3.2)) odd.push(`${r.name} deals ${sum(m)}, plain ${sum(plain)}`);
       // The interface shows the rune's own numbers, and the client draws changed ground itself.
-      const t = tune(m.f.p.save, a.id); assert.equal(t.rune?.id, r.id); if (reshaped(a.id, r.id) && r.form?.f !== 'blast' && r.form?.f !== 'split' && r.form?.f !== 'distant' && a.id !== 'holy_strike' && !a.speed) assert.ok(m.zones > 0 || a.id === 'frost_nova', `${r.name} should mark the ground`);
+      const t = tune(m.f.p.save, a.id); assert.equal(t.rune?.id, r.id); if (reshaped(a.id, r.id) && r.form?.f !== 'blast' && r.form?.f !== 'split' && r.form?.f !== 'distant' && !['holy_strike', 'shadow_strike', 'wild_cleave', 'crippling_cut'].includes(a.id) && !a.speed) assert.ok(m.zones > 0 || a.id === 'frost_nova', `${r.name} should mark the ground`);
     }
   }
-  if (process.env.TABLE) console.log(rows.join('\n')); assert.equal(count, 60); assert.deepEqual(odd, []);
+  if (process.env.TABLE) console.log(rows.join('\n')); assert.equal(count, 108); assert.deepEqual(odd, []);
 });
 
 test('runes with rules of their own', () => {

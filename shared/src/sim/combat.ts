@@ -1,5 +1,6 @@
 import { ABILITIES, type AbilityId, type School } from '../data/abilities';
-import { CLASSES, UPIR_LEECH, VARGR_EXECUTE } from '../data/progression';
+import { ASHBORN_WARD, CLASSES, UPIR_LEECH, VARGR_EXECUTE } from '../data/progression';
+import { resourceOf } from '../data/resources';
 import type { TalentId } from '../data/talents';
 import { dist2 } from '../math';
 import { lineBlocked } from '../world/collision';
@@ -12,6 +13,7 @@ import { findPower } from './findSave';
 import { delveBonus, delveCrit, delveGuard, secondCandle } from './delve';
 import { letThrough } from './delveFoes';
 import { advance } from './quests';
+import { stepAllies } from './allies';
 import type { BoltKind, Enemy, HitTag, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -105,6 +107,7 @@ export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number
   if (forgiven(p, source)) { p.combatUntil = sim.time + 5; return sim.emit({ e: 'evade', target: p.save.id }); }
   let amount = raw * findGuard(sim, p) * (0.9 + sim.rng() * 0.2) * (1 - p.stats.armor / (p.stats.armor + 90 + source.level * 10)) * guard(sim, p, source) * delveGuard(p);
   if (sim.time < p.divineUntil) { shielded(sim, p); const stopped = amount * tune(p.save, 'divine_shield').power; amount -= stopped; if (socketed(p, 'mirror_ward')) damageEnemy(sim, p, source, stopped, false, 'holy', 'proc'); }
+  if (p.save.race === 'ashborn' && school !== 'physical') amount *= 1 - ASHBORN_WARD;
   if (sim.time < p.graceUntil) amount *= 1 - ABILITIES.winds_grace.power;
   if (sim.time < p.howlUntil) amount *= 1 - HOWL_GUARD;
   let absorbed = 0;
@@ -132,21 +135,22 @@ export function stepCombat(sim: GameSim, dt: number) {
       const e = p.target === null ? undefined : sim.enemies.get(p.target), def = CLASSES[p.save.cls], beast = on(sim, p, 'beast'), melee = beast || def.attack === 'melee';
       if (!e || e.state === 'dead') { p.autoAttack = false; p.dirty = true; }
       else if (!targetProblem(sim, p, e, beast ? 3.6 : def.attackRange)) {
-        p.nextSwing = t + def.attackInterval * (beast ? 0.55 : 1) * (fate(p.save, 'varrik', 'power') ? 0.83 : 1);
+        p.nextSwing = t + def.attackInterval * (beast ? 0.55 : on(sim, p, 'feral') ? 0.74 : 1) * (fate(p.save, 'varrik', 'power') ? 0.83 : 1);
         sim.emit({ e: 'swing', source: p.save.id, kind: melee ? 'melee' : def.attack === 'shot' ? 'bow' : 'cast' });
         if (melee) {
           const amount = autoDamage(sim, p); damageEnemy(sim, p, e, amount, 'roll', 'physical', 'basic');
           if (beast) for (const o of [...enemiesWithin(sim, p.x, p.y, p.z, 3.6)]) if (o !== e) damageEnemy(sim, p, o, amount * 0.6, false, 'physical', 'proc');
-        } else launchRaw(sim, p, e, def.attack as BoltKind, def.attack === 'shot' ? 38 : 34, autoDamage(sim, p), def.attack === 'shot' ? 'physical' : 'arcane');
+        } else launchRaw(sim, p, e, def.attack as BoltKind, def.attack === 'shot' ? 38 : 34, autoDamage(sim, p), def.attack === 'shot' ? 'physical' : def.attackSchool ?? 'arcane');
       }
     }
     stepPath(sim, p, dt); stepFinds(sim, p, dt); if (p.dead) continue;
     // Regeneration: slow while fighting, quick after five seconds of peace. In the Deep, wounds stay until something heals them.
     const calm = t > p.combatUntil, closes = calm && !(cursed(p.save, 'blood') && !dark(sim, p)), clear = (mastered(p.save, 'swiftness') ? 1 : 0) + (fate(p.save, 'choirmaster', 'mercy') ? 1 : 0);
     p.save.hp = Math.min(p.stats.maxHp, p.save.hp + p.stats.maxHp * (p.run || barred(sim, p) ? 0 : closes ? 0.05 : 0.004) * dt);
-    p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * (calm ? 0.07 : 0.02 * (1 + clear)) * dt);
+    const r = resourceOf(p.save.cls), max = p.stats.maxMp, rest = r.rest * max;
+    p.save.mp = !calm ? Math.min(max, p.save.mp + max * (r.fight * (1 + clear) || 0.01 * clear) * dt) : p.save.mp < rest ? Math.min(rest, p.save.mp + max * r.calm * dt) : Math.max(rest, p.save.mp - max * r.calm * dt);
   }
-  stepGrounds(sim);
+  stepGrounds(sim); stepAllies(sim, dt);
 }
 
 export function noteStrike(sim: GameSim, p: Player) { advance(sim, p, (o) => o.type === 'strike'); }

@@ -1,4 +1,4 @@
-import type { ClassId } from './progression';
+import { everyClass, type ClassId } from './progression';
 import type { DeepId } from './abilities';
 import type { QuestDef } from './quests';
 import { CALLINGS } from './spellbook';
@@ -11,14 +11,14 @@ const WHEN = ['q4', 'q5', 'q6'] as const, LEVEL = [4, 5, 6], XP = [60, 90, 120],
 /** A lesson lends its spell at once, and ends when the spell has been used well, not merely used. */
 const lessons = (letter: 't' | 'a' | 'r' | 'v', cls: ClassId, list: Lesson[]): [LessonId, QuestDef][] => list.map(({ label, count, ...s }, i) => {
   const id = `${letter}${i + 6}` as LessonId, giver = CALLINGS[cls].teacher, n = NPC_BY_ID[giver], none: [string, number][] = [];
-  return [id, { ...s, id, cls, order: 60 + i, chapter: 'deep', giver, turnIn: giver, level: LEVEL[i], requires: i ? [WHEN[i], `${letter}${i + 5}` as LessonId] : [WHEN[0]], objectives: [{ type: 'well', ability: s.lends, label, count }], rewards: { xp: XP[i], gold: GOLD[i], points: 1, items: { templar: none, arcanist: none, ranger: none, reaver: none } }, marker: { x: n.x, z: n.z, r: 6 } }];
+  return [id, { ...s, id, cls, order: 60 + i, chapter: 'deep', giver, turnIn: giver, level: LEVEL[i], requires: i ? [WHEN[i], `${letter}${i + 5}` as LessonId] : [WHEN[0]], objectives: [{ type: 'well', ability: s.lends, label, count }], rewards: { xp: XP[i], gold: GOLD[i], points: 1, items: everyClass(none) }, marker: { x: n.x, z: n.z, r: 6 } }];
 });
 
 export const LESSON_QUESTS = Object.fromEntries([
   ...lessons('t', 'templar', [
-    { name: 'Weigh It First', lends: 'verdict', label: 'Use Verdict with two or three omens', count: 2,
+    { name: 'Weigh It First', lends: 'verdict', label: 'Use Judgment with two or three omens', count: 2,
       offer: 'You are quick now. I have watched you from the chapel steps, and you are very quick, and I wonder if you have had a thought in weeks. There is an older prayer. It does nothing for people in a hurry. The light will ask you three things: is it held, does it stand on ground you have blessed, and are you guarded? Say yes to two of them, at least, before you ask it for a judgement.',
-      summary: 'Use Verdict on an enemy with two omens or more: stunned, on your Consecration, or with Divine Shield on you.',
+      summary: 'Use Judgment on an enemy with two omens or more: stunned, on your Consecration, or with Aegis of Dawn on you.',
       progress: 'Bless the ground, then knock it silly, then ask. In that order, I should think, since a stunned thing does not stay stunned for long. The straw men by the north gate are very patient.',
       complete: 'There. You stopped and thought, and you were not even late. Ser Aldric used to stand quite still in the middle of a fight, with a face like a man doing sums. We thought that he was praying. He was. It is the same thing.' },
     { name: 'Let It Come', lends: 'answering_shield', label: 'Answer heavy attacks with Answering Shield', count: 2,
@@ -35,7 +35,7 @@ export const LESSON_QUESTS = Object.fromEntries([
   ...lessons('a', 'arcanist', [
     { name: 'Grammar', lends: 'final_sentence', label: 'Use Final Sentence with two or three signs', count: 2,
       offer: 'You have three good words, and you shout them in whatever order they occur to you. It is like listening to a goose. Words leave a mark, child. Fire leaves an ember, frost a rime, thunder a stain. Write two of them on the same enemy, and then read out what you have written. It matters which two. If you can manage three, stand back.',
-      summary: 'Mark one enemy with two of Fireball, Frost Nova and Lightning Strike, then use Final Sentence on it.',
+      summary: 'Mark one enemy with two of Fireball, Frostbind and Lightning Strike, then use Final Sentence on it.',
       progress: 'Ember and rime, and it breaks. Ember and storm, and it spreads. Rime and storm, and nothing moves. Choose the sentence first, and then the words. The dummies by the north gate will not interrupt you.',
       complete: 'You paused. I saw you. You had two, and you wondered whether to wait for the third. That pause is the whole art. Everything before it was only noise, though I will allow that it was impressive noise.' },
     { name: 'Read It Back', lends: 'mirror_page', label: 'Catch heavy attacks with Mirror Page', count: 2,

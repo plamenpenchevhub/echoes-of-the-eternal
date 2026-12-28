@@ -1,4 +1,5 @@
-import { ITEMS, sellValue, type SlotId } from '../data/items';
+import { canUse, ITEMS, sellValue, type SlotId } from '../data/items';
+import { resourceOf } from '../data/resources';
 import { CLASSES } from '../data/progression';
 import { NPC_BY_ID } from '../data/npcs';
 import { computeStats } from './character';
@@ -50,7 +51,7 @@ export function refreshStats(p: Player) {
 export function equip(sim: GameSim, p: Player, index: number) {
   const s = p.save.bag[index], def = s && ITEMS[s.id];
   if (!s || !def?.slot) return;
-  if (def.cls && def.cls !== p.save.cls) return sim.notice(p, `Only ${CLASSES[def.cls].plural} can use that.`);
+  if (!canUse(s.id, p.save.cls)) return sim.notice(p, `Only ${CLASSES[def.cls!].plural} can use that.`);
   if ((def.level ?? 1) > p.save.level) return sim.notice(p, `Requires level ${def.level}.`);
   const old = p.save.equipment[def.slot];
   if (isFind(old)) { if (!calmFor(sim, p)) return; dropFinds(p); }
@@ -88,11 +89,11 @@ export function useItem(sim: GameSim, p: Player, index: number) {
   if ((p.cooldowns.potion?.t1 ?? 0) > sim.time) return sim.notice(p, 'You cannot drink another potion yet.');
   if (def.heal && p.save.hp >= p.stats.maxHp) return sim.notice(p, 'You are already at full health.');
   if (def.heal && barred(sim, p)) return sim.notice(p, 'Nothing can heal you right now.');
-  if (def.mana && p.save.mp >= p.stats.maxMp) return sim.notice(p, 'Your mana is already full.');
+  if (def.mana && p.save.mp >= p.stats.maxMp) return sim.notice(p, `Your ${resourceOf(p.save.cls).name.toLowerCase()} is already full.`);
   if (p.run) p.run.sips--;
   p.cooldowns.potion = { t0: sim.time, t1: sim.time + 10 };
   if (def.heal) sim.heal(p, def.heal * (cursed(p.save, 'blood') ? 0.5 : 1));
-  if (def.mana) { const n = Math.min(def.mana, p.stats.maxMp - p.save.mp); p.save.mp += n; sim.emit({ e: 'mana', target: p.save.id, amount: Math.round(n) }); }
+  if (def.mana) { const n = Math.min(def.mana * resourceOf(p.save.cls).unit, p.stats.maxMp - p.save.mp); p.save.mp += n; sim.emit({ e: 'mana', target: p.save.id, amount: Math.round(n) }); }
   removeAt(p, index);
 }
 export function discard(sim: GameSim, p: Player, index: number) {

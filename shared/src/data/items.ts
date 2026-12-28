@@ -1,5 +1,5 @@
 import { FIND_COLOR, FIND_IDS, FINDS, growAt, isFind } from './finds';
-import { CLASSES, type ClassId } from './progression';
+import { CLASSES, KIN, type ClassId } from './progression';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'find' | 'quest';
 export const SLOTS = ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet', 'mainhand', 'offhand', 'amulet', 'ring'] as const;
@@ -7,7 +7,7 @@ export type SlotId = (typeof SLOTS)[number];
 export const SLOT_NAMES: Record<SlotId, string> = { head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet', mainhand: 'Main hand', offhand: 'Off hand', amulet: 'Amulet', ring: 'Ring' };
 export const RARITY_COLOR: Record<Rarity, string> = { common: '#d9d2c3', uncommon: '#6fd46a', rare: '#5aa9ff', epic: '#c77dff', find: FIND_COLOR, quest: '#ffcf5a' };
 
-export type IconKind = 'sword' | 'staff' | 'shield' | 'tome' | 'helm' | 'hood' | 'pauldron' | 'chest' | 'robe' | 'gloves' | 'legs' | 'boots' | 'ring' | 'amulet' | 'potion' | 'pelt' | 'bone' | 'badge' | 'heart' | 'dust' | 'bow' | 'axe' | 'quiver' | 'horn';
+export type IconKind = 'sword' | 'staff' | 'shield' | 'tome' | 'helm' | 'hood' | 'pauldron' | 'chest' | 'robe' | 'gloves' | 'legs' | 'boots' | 'ring' | 'amulet' | 'potion' | 'pelt' | 'bone' | 'badge' | 'heart' | 'dust' | 'bow' | 'axe' | 'quiver' | 'horn' | 'dagger' | 'scythe' | 'spear' | 'lantern' | 'charm';
 export interface ItemDef {
   id: string; name: string; description: string; rarity: Rarity; kind: 'gear' | 'potion' | 'junk' | 'quest';
   slot?: SlotId; cls?: ClassId; level?: number;
@@ -38,12 +38,43 @@ const defs: Record<string, G> = {
   gravebite: { name: 'Gravebite', description: 'The edge is notched. Count the notches, if you like.', rarity: 'rare', slot: 'mainhand', cls: 'reaver', level: 4, weapon: 14, str: 5, sta: 3, value: 120, icon: 'axe', color: '#8fb0a8', accent: '#3a5b58' },
   oathbreaker: { name: 'Oathbreaker', description: 'The other half of the vow the Guardian swore.', rarity: 'epic', slot: 'mainhand', cls: 'reaver', level: 5, weapon: 22, str: 9, sta: 6, value: 400, icon: 'axe', color: '#ff7a6a', accent: '#3a1c24' },
   kingsbane: { name: 'Kingsbane', description: 'It had no name until this week.', rarity: 'epic', slot: 'mainhand', cls: 'reaver', level: 8, weapon: 30, str: 13, sta: 9, value: 700, icon: 'axe', color: '#d8c0ff', accent: '#8a2f5c' },
+  worn_dirk: { name: 'Worn Dirk', description: 'It has opened more letters than throats. So far.', rarity: 'common', slot: 'mainhand', cls: 'nightblade', weapon: 5, str: 1, value: 4, icon: 'dagger', color: '#9a8f86', accent: '#6b4630' },
+  dusk_knife: { name: 'Dusk Knife', description: 'Hakon blackened the blade in lamp smoke, and did not ask what for.', rarity: 'uncommon', slot: 'mainhand', cls: 'nightblade', level: 2, weapon: 9, str: 3, sta: 1, value: 40, icon: 'dagger', color: '#7f889c', accent: '#4a3a66' },
+  gravethorn: { name: 'Gravethorn', description: 'Pulled out of a tomb door. Somebody had used it as the bolt.', rarity: 'rare', slot: 'mainhand', cls: 'nightblade', level: 4, weapon: 14, str: 5, sta: 3, value: 120, icon: 'dagger', color: '#8fb0a8', accent: '#3a3a5b' },
+  last_whisper: { name: 'Last Whisper', description: 'The Guardian kept it in his boot. He was ashamed of it, and very good with it.', rarity: 'epic', slot: 'mainhand', cls: 'nightblade', level: 5, weapon: 22, str: 9, sta: 6, value: 400, icon: 'dagger', color: '#b48cff', accent: '#2a1c3a' },
+  nights_end: { name: "Night's End", description: 'It casts a shadow in a dark room.', rarity: 'epic', slot: 'mainhand', cls: 'nightblade', level: 8, weapon: 30, str: 13, sta: 9, value: 700, icon: 'dagger', color: '#e8e0ff', accent: '#5a2f8c' },
+  butchers_wand: { name: "Butcher's Skewer", description: 'The craft began in kitchens. Nobody writes that in the books.', rarity: 'common', slot: 'mainhand', cls: 'bloodweaver', weapon: 5, int: 1, value: 4, icon: 'staff', color: '#8a6238', accent: '#c2404a' },
+  thread_staff: { name: 'Red Thread Staff', description: 'The thread is wound on very tightly. Do not find the end of it.', rarity: 'uncommon', slot: 'mainhand', cls: 'bloodweaver', level: 2, weapon: 9, int: 3, sta: 1, value: 40, icon: 'staff', color: '#5a3038', accent: '#ff6a78' },
+  cellar_branch: { name: 'Cellar Branch', description: 'Grown in the dark, on wine. It leans towards company.', rarity: 'rare', slot: 'mainhand', cls: 'bloodweaver', level: 4, weapon: 14, int: 5, sta: 3, value: 120, icon: 'staff', color: '#4a2a30', accent: '#ff4a5a' },
+  red_testament: { name: 'The Red Testament', description: 'A will, wrapped round a pole. The Guardian was the witness.', rarity: 'epic', slot: 'mainhand', cls: 'bloodweaver', level: 5, weapon: 22, int: 9, sta: 6, value: 400, icon: 'staff', color: '#2a1018', accent: '#ff2f4a' },
+  sovereigns_vein: { name: "Sovereign's Vein", description: 'It has a pulse. It is not yours.', rarity: 'epic', slot: 'mainhand', cls: 'bloodweaver', level: 8, weapon: 30, int: 13, sta: 9, value: 700, icon: 'staff', color: '#6a0f22', accent: '#ffb0b8' },
+  hedge_spear: { name: 'Hedge Spear', description: 'A straight branch, a sharp stone, and a clear conscience.', rarity: 'common', slot: 'mainhand', cls: 'warden', weapon: 5, str: 1, value: 4, icon: 'spear', color: '#8a6238', accent: '#9a9a8a' },
+  gloam_spear: { name: 'Gloamwood Spear', description: 'The bark is still on it. The wood asked for that.', rarity: 'uncommon', slot: 'mainhand', cls: 'warden', level: 2, weapon: 9, str: 3, sta: 1, value: 40, icon: 'spear', color: '#6a7a4a', accent: '#c9d2dd' },
+  antler_pike: { name: 'Antler Pike', description: 'Shed, not taken. It makes a difference to how it flies.', rarity: 'rare', slot: 'mainhand', cls: 'warden', level: 4, weapon: 14, str: 5, sta: 3, value: 120, icon: 'spear', color: '#7a5a34', accent: '#e8dcc0' },
+  standing_promise: { name: 'Standing Promise', description: 'Plant it, and it stays. So did the last person who held it.', rarity: 'epic', slot: 'mainhand', cls: 'warden', level: 5, weapon: 22, str: 9, sta: 6, value: 400, icon: 'spear', color: '#3f6b48', accent: '#a8ffb0' },
+  first_fang: { name: 'Fang of the First Beast', description: 'One tooth. The rest are where they always were.', rarity: 'epic', slot: 'mainhand', cls: 'warden', level: 8, weapon: 30, str: 13, sta: 9, value: 700, icon: 'spear', color: '#cfe0d8', accent: '#5affa0' },
+  gravekeepers_hook: { name: "Gravekeeper's Hook", description: 'For clearing brambles off the names.', rarity: 'common', slot: 'mainhand', cls: 'soulbinder', weapon: 5, int: 1, value: 4, icon: 'scythe', color: '#9aa3ad', accent: '#6b4630' },
+  tally_scythe: { name: 'Tally Scythe', description: 'One notch for each name. There is room.', rarity: 'uncommon', slot: 'mainhand', cls: 'soulbinder', level: 2, weapon: 9, int: 3, sta: 1, value: 40, icon: 'scythe', color: '#b9c0cb', accent: '#4a5a66' },
+  quiet_crescent: { name: 'Quiet Crescent', description: 'It makes no sound at all, even when you drop it.', rarity: 'rare', slot: 'mainhand', cls: 'soulbinder', level: 4, weapon: 14, int: 5, sta: 3, value: 120, icon: 'scythe', color: '#8fe3d8', accent: '#3a4a5b' },
+  ninth_bell: { name: 'The Ninth Bell', description: 'The Guardian never rang it. He was one short.', rarity: 'epic', slot: 'mainhand', cls: 'soulbinder', level: 5, weapon: 22, int: 9, sta: 6, value: 400, icon: 'scythe', color: '#7dffe0', accent: '#2a3a48' },
+  roll_of_vael: { name: 'The Roll of Vael', description: 'Forty thousand names, on one edge.', rarity: 'epic', slot: 'mainhand', cls: 'soulbinder', level: 8, weapon: 30, int: 13, sta: 9, value: 700, icon: 'scythe', color: '#eafff8', accent: '#2b9a94' },
   // Off hands
   oak_shield: { name: 'Oak Shield', description: 'Round, heavy and honest.', rarity: 'common', slot: 'offhand', cls: 'templar', armor: 6, value: 4, icon: 'shield', color: '#8b5f38', accent: '#9aa3ad' },
   sunward_bulwark: { name: 'Sunward Bulwark', description: 'The painted sun never fades, even underground.', rarity: 'rare', slot: 'offhand', cls: 'templar', level: 3, armor: 16, sta: 4, value: 95, icon: 'shield', color: '#36518c', accent: '#ffd467' },
   charred_grimoire: { name: 'Charred Grimoire', description: 'The surviving pages are the ones that did the burning.', rarity: 'rare', slot: 'offhand', cls: 'arcanist', level: 3, int: 5, sta: 2, value: 95, icon: 'tome', color: '#5b2436', accent: '#ff9d4d' },
   ravenfletch_quiver: { name: 'Ravenfletch Quiver', description: 'The feathers were a gift. The ravens still ask after them.', rarity: 'rare', slot: 'offhand', cls: 'ranger', level: 3, str: 5, sta: 2, value: 95, icon: 'quiver', color: '#3f4c66', accent: '#c9a24d' },
   howling_horn: { name: 'Howling Horn', description: 'Nobody has blown it. It howls anyway.', rarity: 'rare', slot: 'offhand', cls: 'reaver', level: 3, str: 5, sta: 3, value: 95, icon: 'horn', color: '#d8c8a0', accent: '#8d2f3a' },
+  second_shadow: { name: 'Second Shadow', description: 'A knife for the other hand. It moves a little before you do.', rarity: 'rare', slot: 'offhand', cls: 'nightblade', level: 3, str: 5, sta: 2, value: 95, icon: 'dagger', color: '#6a5a8c', accent: '#2a2238' },
+  cooks_ledger: { name: "The Cook's Ledger", description: 'Recipes, mostly. Some of the guests are listed as ingredients.', rarity: 'rare', slot: 'offhand', cls: 'bloodweaver', level: 3, int: 5, sta: 2, value: 95, icon: 'tome', color: '#5a0f1c', accent: '#e8c8a0' },
+  heartwood_charm: { name: 'Heartwood Charm', description: 'A knot from the oldest tree in Eldoria. It is still listening to the others.', rarity: 'rare', slot: 'offhand', cls: 'warden', level: 3, armor: 8, str: 4, sta: 4, value: 95, icon: 'charm', color: '#6a4a2c', accent: '#8ee06a' },
+  corpse_lantern: { name: 'Corpse Lantern', description: 'It gives no light. It takes a little, and holds it for somebody.', rarity: 'rare', slot: 'offhand', cls: 'soulbinder', level: 3, int: 5, sta: 2, value: 95, icon: 'lantern', color: '#3a4a52', accent: '#7dffe0' },
+  // Brought from home: one for each people
+  lantern_key: { name: 'Lantern Key', description: 'Every human village has a lamp for whoever is late. This opened the one at home.', rarity: 'common', slot: 'amulet', sta: 1, str: 1, int: 1, value: 1, icon: 'amulet', color: '#e8c87a', accent: '#7a5a34' },
+  pressed_leaf: { name: 'Pressed Leaf', description: 'From a tree that was cut down eleven hundred years ago. Your aunt still will not talk about it.', rarity: 'common', slot: 'amulet', int: 2, sta: 1, value: 1, icon: 'amulet', color: '#8fd08a', accent: '#d8c9a0' },
+  house_signet: { name: 'House Signet', description: 'The crest has been filed off. Good manners forbid you to say by whom.', rarity: 'common', slot: 'ring', int: 1, str: 1, sta: 1, value: 1, icon: 'ring', color: '#8a1f30', accent: '#c9c2d8' },
+  first_tooth: { name: 'First Tooth', description: 'Yours. Your mother kept it, both of it.', rarity: 'common', slot: 'amulet', str: 2, sta: 1, value: 1, icon: 'amulet', color: '#f4ead0', accent: '#5a4a38' },
+  star_feather: { name: 'Small Feather', description: 'It was in the cradle. It gives off just enough light to find your shoes.', rarity: 'common', slot: 'amulet', sta: 2, int: 1, value: 1, icon: 'amulet', color: '#fff6d8', accent: '#ffd45e' },
+  cold_ember: { name: 'Cold Ember', description: 'A coal from the edge of the wound. Every child there is given one, and told to keep it out.', rarity: 'common', slot: 'ring', sta: 1, str: 1, int: 1, value: 1, icon: 'ring', color: '#4a3632', accent: '#ff7a3a' },
   // Armour
   leather_armor: { name: 'Leather Armor', description: 'Boiled hide, stitched twice.', rarity: 'common', slot: 'chest', armor: 9, sta: 2, value: 14, icon: 'chest', color: '#8a5a34', accent: '#4c2f1c' },
   iron_chestplate: { name: 'Iron Chestplate', description: 'Dented on the outside, whole on the inside. Aim to stay that way.', rarity: 'uncommon', slot: 'chest', cls: 'templar', level: 3, armor: 22, str: 3, sta: 4, value: 70, icon: 'chest', color: '#a7b1bd', accent: '#c79a45' },
@@ -106,9 +137,14 @@ export function itemAt(id: string, level: number): ItemDef {
 }
 export interface ItemStack { id: string; qty: number }
 export const BAG_SIZE = 24;
+/** Weapons and finds belong to one class. Other class gear also fits its kin. */
+export function canUse(id: string, cls: ClassId): boolean {
+  const it = ITEMS[id]; if (!it.cls || it.cls === cls) return true;
+  return it.slot !== 'mainhand' && it.slot !== 'offhand' && it.rarity !== 'find' && KIN[cls] === it.cls;
+}
 /** One number for how much a piece of gear does for a class. Used to point out upgrades. */
 export function gearScore(id: string | undefined, cls: ClassId): number {
-  const it = id ? ITEMS[id] : undefined; if (!it?.slot || (it.cls && it.cls !== cls)) return 0;
+  const it = id ? ITEMS[id] : undefined; if (!it?.slot || !canUse(it.id, cls)) return 0;
   return (it.weapon ?? 0) * 3 + (it[CLASSES[cls].primary] ?? 0) * 2 + (it.sta ?? 0) * 1.5 + (it.armor ?? 0) * 0.6;
 }
 export const sellValue = (id: string) => Math.max(1, Math.floor(ITEMS[id].value * (ITEMS[id].kind === 'junk' ? 1 : 0.4)));

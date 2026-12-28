@@ -32,5 +32,18 @@ const LINES: { npc: string; when: (s: CharacterSave) => boolean; text: Text }[] 
   { npc: 'milo', when: (s) => s.path.fates.greymaw === 'mercy', text: 'There is a big grey dog waiting for you by the gate. I gave him a trout. He said thank you. I am going to lie down.' },
   { npc: 'anwen', when: (s) => s.path.curse?.id === 'blood', text: 'I could let that collar out for you. Or higher. Higher might be best, all things considered.' },
   { npc: 'anwen', when: (s) => s.path.curse?.id === 'moon', text: 'Third shirt this month. I am using stronger thread, and buttons you can lose.' },
+  // People have an eye for where somebody comes from. Said once their own small story is done.
+  { npc: 'anwen', when: (s) => s.quests.h1?.status === 'done' && !s.path.curse, text: 'The lamp by the wall is still burning. I trim it, mornings. Last week somebody found their way in by it. They were not even from here.' },
+  { npc: 'maren', when: (s) => s.quests.h2?.status === 'done' && !s.path.curse, text: 'I have been thinking about your missing name, child. A thing that nobody did would not need to be cut out so neatly.' },
+  { npc: 'dobrava', when: (s) => s.quests.h3?.status === 'done' && !s.path.curse, text: 'Your chair is by the wall, away from the window. I thought about it. You need not say anything. Eat.' },
+  { npc: 'guard1', when: (s) => s.quests.h4?.status === 'done' && !s.path.curse, text: 'She came again last night. I said good evening. I do not know if one is supposed to. She sat down.' },
+  { npc: 'ysolde', when: (s) => s.quests.h5?.status === 'done' && !s.path.curse, text: 'Come in, dear, and stand by the bookshelf. I have saved four candles since Tuesday.' },
+  { npc: 'hakon', when: (s) => s.quests.h6?.status === 'done' && !s.path.curse, text: 'Somebody asked me if I was not worried, with one of you by the forge. I said, by the forge is the one place where I am not worried.' },
+  { npc: 'milo', when: (s) => s.quests.n3?.status === 'done' && !s.path.curse, text: 'Trout? ...No, leave the money. You have already taken one. I counted. I am so proud.' },
+  { npc: 'dobrava', when: (s) => s.quests.c3?.status === 'done' && !s.path.curse, text: 'Wash your hands. I do not care what the craft says, there is always time to wash your hands.' },
+  { npc: 'anwen', when: (s) => s.quests.w3?.status === 'done' && !s.path.curse, text: 'You were out there again this morning. I can always tell, the hedge stands up straighter.' },
+  { npc: 'ysolde', when: (s) => s.quests.s3?.status === 'done' && !s.path.curse, text: 'Liesl says good evening. Every evening. I am so glad that I can say it back properly.' },
+  { npc: 'ysolde', when: (s) => s.quests.e4?.status === 'done', text: 'I have moved my bed. It was over the seam, you see. I sleep better. But I do miss the company.' },
+  { npc: 'maren', when: (s) => s.quests.e4?.status === 'done', text: 'I keep thinking of it, scratched on the other side in letters as big as a man. ARE YOU ALL RIGHT? Somebody ought to answer. I have not worked out what.' },
 ];
 export const reaction = (npc: string, s: CharacterSave) => { const l = LINES.find((v) => v.npc === npc && v.when(s)); return l ? textOf(l.text, s) : null; };

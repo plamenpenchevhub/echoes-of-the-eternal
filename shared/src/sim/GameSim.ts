@@ -1,7 +1,7 @@
 import { ABILITIES, MAX_RANK, type AbilityId, type School } from '../data/abilities';
 import { BOSS_CLASS_LOOT, CHAMPIONS, CHESTS, CRATES, delveScale, ENEMIES, enemyName, enemyScale, RESPAWNS, SEAL, SPAWNS, WARD_FOE_LEVEL, WARDS, type ChampionId, type EnemyType } from '../data/enemies';
 import { NPC_BY_ID } from '../data/npcs';
-import { HUMAN_XP, LEVEL_CAP, xpToNext } from '../data/progression';
+import { HUMAN_XP, LEVEL_CAP, NEPHILIM_HEAL, xpToNext } from '../data/progression';
 import { TALENTS } from '../data/talents';
 import { clamp, dist2, isNight, makeRng, type Rng } from '../math';
 import { lineBlocked } from '../world/collision';
@@ -27,13 +27,15 @@ import * as inv from './inventory';
 import { discover, seeMemory, touchStone, travel } from './explore';
 import { SPOT_QUEST } from '../data/quests';
 import { accept, advance, turnIn } from './quests';
-import type { Arrow, Blast, Bolt, Dot, CharacterSave, Command, Enemy, Hazard, LootBag, Outgoing, Player, SelfState, SimEvent, Snapshot } from './types';
+import type { Ally, Arrow, Blast, Bolt, Dot, CharacterSave, Command, Enemy, Hazard, LootBag, Outgoing, Player, SelfState, SimEvent, Snapshot } from './types';
 
 export const RUN_SPEED = 7.4;
 export const DODGE = { distance: 6.2, time: 0.42, cooldown: 1.4, immune: 0.5 };
 const MAX_ALLOWANCE = 9;
 export const INTERACT_RANGE = 4.2;
 const AILMENT: Partial<Record<School, 'bleed' | 'poison' | 'burn'>> = { blood: 'bleed', nature: 'poison', fire: 'burn' };
+/** Timers of abilities that are shown with the time they have left. */
+const LASTING: [string, AbilityId][] = [['pact', 'blood_pact'], ['embrace', 'natures_embrace'], ['hunt', 'wild_hunt'], ['wrath', 'wrath_of_the_ancients']];
 /** How far a player can step back from a body or chest and still take from it. */
 export const LOOT_RANGE = 7;
 
@@ -51,6 +53,8 @@ export class GameSim {
   arrows: Arrow[] = [];
   /** Eruptions that players have set off. */
   blasts: Blast[] = [];
+  allies: Ally[] = [];
+  nextAlly = 1;
   readonly ai: EnemyAI;
   private visitors = new Visitors(this);
   readonly rng: Rng;
@@ -148,7 +152,7 @@ export class GameSim {
     save.pos.y = Math.max(save.pos.y, heightAt(save.pos.x, save.pos.z));
     const p: Player = {
       save, stats: computeStats(save), dirty: true, x: save.pos.x, y: save.pos.y, z: save.pos.z, yaw: save.pos.yaw, g: true, allowance: MAX_ALLOWANCE, dead: false, diedAt: 0,
-      target: null, autoAttack: false, nextSwing: 0, cooldowns: {}, gcdUntil: 0, casting: null, dodgeUntil: 0, combatUntil: 0, divineUntil: 0, absorb: 0, absorbUntil: 0, graceUntil: 0, howlUntil: 0, undyingAt: 0, grounds: [], traps: [], until: {}, stacks: {}, casts: 0, searched: new Set(), ward: null, run: null, deep: newDeep(), finds: newFindState(), loot: new Map(), chatTimes: [],
+      target: null, autoAttack: false, nextSwing: 0, cooldowns: {}, gcdUntil: 0, casting: null, dodgeUntil: 0, combatUntil: 0, divineUntil: 0, absorb: 0, absorbUntil: 0, graceUntil: 0, howlUntil: 0, undyingAt: 0, grounds: [], traps: [], until: {}, stacks: {}, last: { id: null, school: null, turned: false }, casts: 0, searched: new Set(), ward: null, run: null, deep: newDeep(), finds: newFindState(), loot: new Map(), chatTimes: [],
     };
     if (save.hp <= 0) { const r = this.nearestShrine(p); p.x = r.x; p.z = r.z; p.y = heightAt(r.x, r.z); save.hp = Math.round(p.stats.maxHp * 0.6); }
     this.players.set(save.id, p);
@@ -159,7 +163,7 @@ export class GameSim {
     const leaver = this.players.get(id); if (leaver) dropDeep(this, leaver);
     if (leaver?.ward) this.dismiss(`ward:${id}`);
     if (leaver?.run) endRun(this, leaver, 'quit');
-    this.players.delete(id);
+    this.players.delete(id); this.allies = this.allies.filter((a) => a.owner !== id);
     for (const e of this.enemies.values()) { e.threat.delete(id); e.tagged.delete(id); if (e.target === id) e.target = null; }
     return save;
   }
@@ -174,7 +178,7 @@ export class GameSim {
     return out;
   }
 
-  private healK(p: Player) { return 1 + rankOf(p.save, 'mending') * 0.02 + (fate(p.save, 'choirmaster', 'mercy') ? 0.1 : 0) + (fate(p.save, 'king', 'mercy') ? 0.25 : 0); }
+  private healK(p: Player) { return 1 + rankOf(p.save, 'mending') * 0.02 + (fate(p.save, 'choirmaster', 'mercy') ? 0.1 : 0) + (fate(p.save, 'king', 'mercy') ? 0.25 : 0) + (p.save.race === 'nephilim' ? NEPHILIM_HEAL : 0); }
   /** `anyway` is for what keeps the dying alive, which nothing can forbid. */
   heal(p: Player, amount: number, anyway = false) {
     if (!anyway && barred(this, p)) return; amount *= this.healK(p); const n = Math.min(amount, p.stats.maxHp - p.save.hp);
@@ -191,7 +195,7 @@ export class GameSim {
   lethal(p: Player) { if (spared(this, p)) return; p.save.hp = 0; this.killPlayer(p); }
   killPlayer(p: Player) {
     Object.assign(p, { dead: true, diedAt: this.time, casting: null, autoAttack: false, target: null, grounds: [], traps: [], absorb: 0, divineUntil: 0, graceUntil: 0, howlUntil: 0, dirty: true });
-    dropDeep(this, p); dropFinds(p); clearTimers(p); this.blasts = this.blasts.filter((b) => b.owner !== p.save.id);
+    dropDeep(this, p); dropFinds(p); clearTimers(p); this.allies = this.allies.filter((a) => a.owner !== p.save.id); this.blasts = this.blasts.filter((b) => b.owner !== p.save.id);
     this.emit({ e: 'death', target: p.save.id, name: p.save.name });
   }
   private nearestShrine(p: Player) {
@@ -418,8 +422,9 @@ export class GameSim {
       players: [...this.players.values()].map((p) => ({
         id: p.save.id, name: p.save.name, race: p.save.race, cls: p.save.cls, appearance: p.save.appearance, equipment: p.save.equipment, x: p.x, y: p.y, z: p.z, yaw: p.yaw, g: p.g, level: p.save.level,
         hp: Math.ceil(p.save.hp), maxHp: p.stats.maxHp, mp: Math.floor(p.save.mp), maxMp: p.stats.maxMp, dead: p.dead,
-        shield: this.time < p.divineUntil ? 'divine' : this.time < p.absorbUntil && p.absorb > 0 ? 'arcane' : this.time < p.graceUntil ? 'wind' : this.time < p.howlUntil ? 'rage' : 'none', spinning: p.grounds.some((g) => g.id === 'whirlwind' && g.follow), form: on(this, p, 'beast') ? 'beast' : on(this, p, 'mist') ? 'mist' : on(this, p, 'veil') ? 'veil' : null, torches: on(this, p, 'torches'), omens: omens(this, p), copy: p.finds.copy && { x: p.finds.copy.x, y: p.finds.copy.y, z: p.finds.copy.z, yaw: p.finds.copy.yaw }, cast: p.casting ? { id: p.casting.id, t0: p.casting.t0, t1: p.casting.t1 } : null,
+        shield: this.time < p.divineUntil ? 'divine' : this.time < p.absorbUntil && p.absorb > 0 ? (on(this, p, 'ward') ? 'spirit' : 'arcane') : this.time < p.graceUntil ? 'wind' : this.time < p.howlUntil ? 'rage' : 'none', spinning: p.grounds.some((g) => g.id === 'whirlwind' && g.follow), form: on(this, p, 'beast') ? 'beast' : on(this, p, 'mist') ? 'mist' : on(this, p, 'veil') ? 'veil' : on(this, p, 'feral') ? 'feral' : null, torches: on(this, p, 'torches'), omens: omens(this, p), copy: p.finds.copy && { x: p.finds.copy.x, y: p.finds.copy.y, z: p.finds.copy.z, yaw: p.finds.copy.yaw }, cast: p.casting ? { id: p.casting.id, t0: p.casting.t0, t1: p.casting.t1 } : null,
       })),
+      allies: this.allies.map((a) => ({ id: a.id, kind: a.kind, owner: a.owner, x: a.x, y: a.y, z: a.z, yaw: a.yaw, strikes: a.strikes, size: a.size })),
       enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, depth: e.depth, target: e.target, enraged: e.phase === 3, ...(e.group?.startsWith('delve:') ? { prime: e.prime, marked: e.marked, guard: shielded(this, e) || undefined, heard: e.heard?.id, song: e.song?.target } : null), ...stuck.get(e.id) })),
     };
   }
@@ -428,9 +433,11 @@ export class GameSim {
     if (!p) return null;
     const effects: SelfState['effects'] = [];
     if (this.time < p.divineUntil) effects.push({ id: 'divine_shield', until: p.divineUntil, amount: 0 });
-    if (this.time < p.absorbUntil && p.absorb > 0) effects.push({ id: 'arcane_shield', until: p.absorbUntil, amount: Math.round(p.absorb) });
+    if (this.time < p.absorbUntil && p.absorb > 0) effects.push({ id: on(this, p, 'ward') ? 'spirit_ward' : 'arcane_shield', until: p.absorbUntil, amount: Math.round(p.absorb) });
     if (this.time < p.graceUntil) effects.push({ id: 'winds_grace', until: p.graceUntil, amount: 0 });
     if (this.time < p.howlUntil) effects.push({ id: 'blood_howl', until: p.howlUntil, amount: 0 });
+    for (const [key, id] of LASTING) if (on(this, p, key)) effects.push({ id, until: p.until[key], amount: 0 });
+    for (const a of this.allies) if (a.owner === id && !effects.some((e) => e.id === a.ability)) effects.push({ id: a.ability, until: a.until, amount: 0 });
     for (const g of p.grounds) if (Object.hasOwn(ABILITIES, g.id) && !effects.some((e) => e.id === g.id)) effects.push({ id: g.id as AbilityId, until: g.until, amount: 0 });
     return { save: structuredClone(p.save), stats: p.stats, xpNext: xpToNext(p.save.level), cooldowns: { ...p.cooldowns }, effects, inCombat: this.time < p.combatUntil, autoAttack: p.autoAttack, gcd: p.gcdUntil, speed: speedOf(this, p), dark: dark(this, p), night: isNight(this.time), boons: boons(this, p), run: runView(this, p), lootable: [...p.loot.keys()].filter((k) => k.startsWith('corpse:')).map((k) => Number(k.slice(7))) };
   }

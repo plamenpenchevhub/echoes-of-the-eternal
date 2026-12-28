@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { findPower, FINDS, ABILITIES, angleDiff, CHESTS, CLASS_ABILITIES, DEEP_SPELLS, keyOf, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, WAYSTONES, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { findPower, FINDS, ABILITIES, angleDiff, CHESTS, keyOf, SPELL_KEYS, spellAt, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, WAYSTONES, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
@@ -8,6 +8,7 @@ import { PlayerController } from '../characters/PlayerController';
 import { Effects, selectionRing } from '../combat/Effects';
 import { SCHOOL_COLOR } from '../combat/schools';
 import { Zones } from '../combat/Zones';
+import { castLook, giftLook } from '../combat/callings';
 import { cycleTarget, nearest, pickAt } from '../combat/Targeting';
 import { enemySize, EntityViews, isBeast, type EnemyView } from '../enemies/EntityViews';
 import type { Transport } from '../network/Transport';
@@ -33,8 +34,6 @@ import { paintMinimap } from '../world/Minimap';
 import { Input } from './Input';
 import { Wilds } from '../world/Wilds';
 
-/** The five ordinary abilities, then the three deep spells. */
-const spellAt = (cls: keyof typeof CLASS_ABILITIES, slot: number): AbilityDef | undefined => CLASS_ABILITIES[cls][slot - 1] ?? DEEP_SPELLS[cls][slot - 6];
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** Ties input, movement, the simulation link and rendering together. One instance per play session. */
@@ -195,6 +194,7 @@ export class Engine {
       case 'ability': {
         const p = at(ev.source, 0.6); if (!p) return; const a: AbilityDef = ABILITIES[ev.id], form = ev.rune ? RUNES[ev.rune].form?.f : undefined, shaped = reshaped(ev.id, ev.rune), v = this.views.view(ev.source)!, t = ev.target === null ? null : at(ev.target, 0.5); audio.ability(ev.id, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
         if (a.deep) { this.zones.deepCast(ev, a); return; }
+        if (form !== 'throw' && castLook(this.fx, ev, { feet: at(ev.source, 0)!, chest: p, yaw: v.yaw, hit: t, shake: (k) => this.cam.shake(k) })) return;
         const tint = ev.rune && RUNES[ev.rune].set?.school ? SCHOOL_COLOR[RUNES[ev.rune].set!.school!] : null;
         if (form === 'throw') return; if (form === 'trap') { this.fx.particles.burst({ x: ev.x, y: v.y + 0.2, z: ev.z, n: 14, color: '#8a7a66', speed: 2, size: 0.3, life: 0.4 }); return; }
         if (ev.id === 'rain_of_arrows' && shaped) { const c = t ?? p, own = ev.source === meId && ui.self?.save.talents[9] === 'tempest' ? 2 : 0; if (form === 'sunken') this.zones.greatArrow(c.x, c.z, 1.2); else this.fx.arrowRain(c.x, heightAt(c.x, c.z), c.z, a.radius, a.duration + own, tint ?? undefined, form === 'follow' ? ev.source : null); return; }
@@ -218,6 +218,7 @@ export class Engine {
       }
       case 'power': {
         const p = at(ev.source, 0.6), d = POWERS[ev.id], t = ev.target === null ? null : at(ev.target, 0.5), color = SCHOOL_COLOR[d.school]; if (!p) return; audio.power(d.school, p); if (ev.source === meId && t) this.player.faceTowards(t.x, t.z);
+        if (giftLook(this.fx, ev.id, ev.source, ev.target, at(ev.source, 0)!)) return;
         if (ev.id === 'wolfs_leap' && t) { this.fx.slash(p, this.views.view(ev.source)!.yaw, '#dfe6f5', 1.3, 0.8); this.fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 26, color: '#ff5a5a', speed: 5, size: 0.24, life: 0.45, gravity: 9 }); }
         else if (ev.id === 'greymaws_howl' || ev.id === 'avalanche' || ev.id === 'war_cry') { this.fx.column(ev.source, color, '#ffffff'); this.fx.shockwave(p.x, p.y - 1, p.z, 10, color, 0.6); if (ev.id === 'avalanche') this.fx.frostNova(ev.x, p.y - 1.08, ev.z, 10); this.cam.shake(0.18); }
         else if (ev.id === 'murder_of_crows' && ev.target !== null) this.zones.crows(ev.target, 8);
@@ -335,9 +336,9 @@ export class Engine {
       if (ui.dialogue || ui.loot) { useGame.setState({ dialogue: null, loot: null }); return; } const w = (['map', 'inventory', 'character', 'journal', 'path'] as const).filter((k) => ui.windows[k]);
       if (ui.windows.settings) ui.toggle('settings', false); else if (w.length) useGame.setState({ windows: {} }); else if (this.targetId !== null) this.setTarget(null); else open('settings'); return;
     }
-    if (ui.windows.settings) return; const n = /^(?:Digit|Numpad)([1-7])$/.exec(code);
-    if (n) { const k = Number(n[1]); if (k <= 5) this.ability(k); else this.potion(k === 6 ? 'heal' : 'mana'); return; }
-    const deep = ['KeyT', 'KeyH', 'KeyN'].indexOf(code); if (deep >= 0) { this.ability(6 + deep); return; }
+    if (ui.windows.settings) return; const n = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (n) { const k = Number(n[1]); if (k <= 5) this.ability(k); else if (k > 7) this.power(k - 4); else this.potion(k === 6 ? 'heal' : 'mana'); return; }
+    const deep = SPELL_KEYS.indexOf(code.slice(3) as (typeof SPELL_KEYS)[number]); if (deep >= 0) { this.ability(6 + deep); return; }
     const extra = ['KeyZ', 'KeyX', 'KeyV', 'KeyG'].indexOf(code); if (extra >= 0) { this.power(extra); return; }
     switch (code) {
       case 'KeyP': open('path'); return;

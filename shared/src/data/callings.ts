@@ -1,17 +1,22 @@
-import type { ClassId } from './progression';
+import { everyClass, type ClassId } from './progression';
 import type { AbilityId } from './abilities';
 import type { QuestDef } from './quests';
 import { CALLINGS } from './spellbook';
 import { SPOTS, type SpotId } from './spots';
 import { NPC_BY_ID } from './npcs';
 
-export type CallingId = `${'t' | 'a' | 'r' | 'v'}${1 | 2 | 3 | 4 | 5}`;
+type Letter = 't' | 'a' | 'r' | 'v'; type NewLetter = 'n' | 'c' | 'w' | 's';
+export type CallingId = `${Letter}${1 | 2 | 3 | 4 | 5}` | `${NewLetter}${1 | 2 | 3}`;
+/** The letter that begins the ids of a class's quests. */
+export const CALLING_LETTER: Record<ClassId, Letter | NewLetter> = { templar: 't', arcanist: 'a', ranger: 'r', reaver: 'v', nightblade: 'n', bloodweaver: 'c', warden: 'w', soulbinder: 's' };
 type Step = Pick<QuestDef, 'name' | 'offer' | 'progress' | 'complete' | 'summary' | 'objectives' | 'choice'> & { teaches?: AbilityId };
 /** When each step opens, beside the step before it: as the main story goes on. */
-const WHEN = ['q1', 'q2', 'q3', 'q5', 'q7'] as const, LEVEL = [2, 2, 3, 5, 7], XP = [20, 35, 55, 110, 180], GOLD = [0, 5, 10, 30, 60];
-const calling = (letter: 't' | 'a' | 'r' | 'v', cls: ClassId, steps: Step[]): [CallingId, QuestDef][] => steps.map((s, i) => {
-  const id = `${letter}${i + 1}` as CallingId, giver = CALLINGS[cls].teacher, first = s.objectives.find((o) => o.type === 'find'), at = first?.type === 'find' ? SPOTS[first.spots[0]] : NPC_BY_ID[giver], none: [string, number][] = [];
-  return [id, { ...s, id, cls, order: 50 + i, chapter: 'calling', giver, turnIn: giver, level: LEVEL[i], requires: i ? [WHEN[i], `${letter}${i}` as CallingId] : [WHEN[0]], rewards: { xp: XP[i], gold: GOLD[i], points: i === 3 ? 1 : 0, items: { templar: none, arcanist: none, ranger: none, reaver: none } }, marker: { x: at.x, z: at.z, r: 6 } }];
+const FIVE = { when: ['q1', 'q2', 'q3', 'q5', 'q7'] as const, level: [2, 2, 3, 5, 7], xp: [20, 35, 55, 110, 180], gold: [0, 5, 10, 30, 60] };
+/** The younger callings are told in three steps so far. */
+const THREE = { when: ['q1', 'q2', 'q5'] as const, level: [2, 2, 5], xp: [20, 40, 120], gold: [0, 10, 40] };
+const calling = (cls: ClassId, steps: Step[]): [CallingId, QuestDef][] => steps.map((s, i) => {
+  const letter = CALLING_LETTER[cls], plan = steps.length === 3 ? THREE : FIVE, id = `${letter}${i + 1}` as CallingId, giver = CALLINGS[cls].teacher, first = s.objectives.find((o) => o.type === 'find'), at = first?.type === 'find' ? SPOTS[first.spots[0]] : NPC_BY_ID[giver], none: [string, number][] = [];
+  return [id, { ...s, id, cls, order: 50 + i, chapter: 'calling', giver, turnIn: giver, level: plan.level[i], requires: i ? [plan.when[i], `${letter}${i}` as CallingId] : [plan.when[0]], rewards: { xp: plan.xp[i], gold: plan.gold[i], points: i === (plan === THREE ? 2 : 3) ? 1 : 0, items: everyClass(none) }, marker: { x: at.x, z: at.z, r: 6 } }];
 });
 const find = (label: string, ...spots: SpotId[]) => ({ type: 'find' as const, label, spots, count: spots.length });
 const cast = (ability: AbilityId, label: string, count: number) => ({ type: 'cast' as const, ability, label, count });
@@ -19,7 +24,7 @@ const mercy = (fate: 'guardian' | 'greymaw' | 'varrik' | 'choirmaster' | 'king',
 
 /** The story of each class. The first three steps teach a spell, the fourth deepens them all, and the last asks what they are for. */
 export const CALLING_QUESTS = Object.fromEntries([
-  ...calling('t', 'templar', [
+  ...calling('templar', [
     { name: 'Three Candles', teaches: 'healing_light',
       offer: 'You carry a Templar\'s shield, and you swing it like a door. Nobody has told you where the light comes from, have they? Three candles ought to be burning in this village, for people who died so that it could stand. The wind has had them. Light them for me, and read the names.',
       summary: 'Light three candles in Hollowmere for Sister Ysolde: by the chapel, at the shrine and in the square.',
@@ -34,10 +39,10 @@ export const CALLING_QUESTS = Object.fromEntries([
       objectives: [cast('healing_light', 'Use Healing Light', 2), find("Ser Aldric's trail followed", 't2_shield')] },
     { name: 'The Ground That Remembers', teaches: 'consecration',
       offer: 'I have not told you all of it. The dead came down the north road that night, and there were sixty of us running, and he stopped. He just stopped. "This will do," he said, as if he were choosing a place for a picnic. Find where he stood. Go with his shield up.',
-      summary: 'Use Divine Shield, and find the place on the north road where Ser Aldric stopped.',
+      summary: 'Use Aegis of Dawn, and find the place on the north road where Ser Aldric stopped.',
       progress: 'Before the field of stones, on the west side of the road. You will not need me to tell you which patch of grass it is.',
       complete: 'Still green? After thirty years? Oh, you stubborn, stubborn man. Then the ground remembers a promise, if it is made with both feet. That is the whole prayer. Say where you stand, and that you will not be moved.',
-      objectives: [cast('divine_shield', 'Use Divine Shield', 2), find('The place where he stopped', 't3_ring')] },
+      objectives: [cast('divine_shield', 'Use Aegis of Dawn', 2), find('The place where he stopped', 't3_ring')] },
     { name: "The Knight's Own Words",
       offer: mercy('guardian', 'You let the Guardian go, and that night every candle in my chapel bowed. Every one. They know him. Why would they know him? He wore gloves with writing inside. Bring me one, from the first hall of the crypt, and hallow the ground there while you are about it.', 'You have taken up the Guardian\'s oath, and I hear it whenever you pray, like a second voice in the room. The same words. Why the same words? He wore gloves with writing inside. Bring me one, from the first hall of the crypt, and hallow the ground there while you are about it.', 'The Guardian fell, and that night every candle in my chapel went out for the space of one breath. They know him. Why would they know him? He wore gloves with writing inside. Bring me one, from the first hall of the crypt, and hallow the ground there while you are about it.'),
       summary: "Return to the crypt, use Consecration, and find one of the Guardian's gloves in the first hall.",
@@ -54,7 +59,7 @@ export const CALLING_QUESTS = Object.fromEntries([
         { label: 'To whoever is hurt', rune: 'borrowed_breath', after: 'Ysolde lets go of a breath that she took when she was sixteen. "Then I shall teach the children to sing it," she says. "It is meant for many hands." The light in the chapel turns, very slightly, towards the door.' },
         { label: 'In front of them all', rune: 'thrown_dawn', after: 'Ysolde nods, for quite a long time. "Then throw it as far as you can," she says. "And I will tell them that it was not the wind." Somewhere on your left, somebody laughs out loud.' }] } },
   ]),
-  ...calling('a', 'arcanist', [
+  ...calling('arcanist', [
     { name: 'Three Words on Three Walls', teaches: 'frost_nova',
       offer: 'You are a reader, then. I thought so. You looked at my staff before you looked at me. I was one too, once, and I put it away. There is a sentence written on this village, in three places. Nobody has noticed it for sixty years. Find me the words, and then we shall see whether you are any good.',
       summary: 'Find three hidden words in Hollowmere for Elder Maren: on the well, on the statue and on the inn.',
@@ -63,23 +68,23 @@ export const CALLING_QUESTS = Object.fromEntries([
       objectives: [find('Words read', 'a1_well', 'a1_statue', 'a1_inn')] },
     { name: 'The Reader on the West Road', teaches: 'arcane_shield',
       offer: 'There were ten readers between Vael and me, each one teaching the next. The tenth set out along the west road with a cart full of books, to teach somebody else after me. I had disappointed him, you see. He never arrived. See whether anything is left. And practise your winter on the way.',
-      summary: "Use Frost Nova, and look for the tenth reader's lectern beside the west road.",
+      summary: "Use Frostbind, and look for the tenth reader's lectern beside the west road.",
       progress: 'Past the first bend, on the north side. He would have stopped where the light was good. He always did.',
       complete: 'He wrote it on himself. Of course he did, the vain old goat. There is a rule here, and he paid for it, so listen: a word is stronger on something living than it ever is on paper. That is why paper is safer. Hold out your arm. This will itch.',
-      objectives: [cast('frost_nova', 'Use Frost Nova', 3), find("The tenth reader's lectern", 'a2_lectern')] },
+      objectives: [cast('frost_nova', 'Use Frostbind', 3), find("The tenth reader's lectern", 'a2_lectern')] },
     { name: 'A Receipt From the Sky', teaches: 'lightning_strike',
       offer: 'Has it struck you that these words all sound like parts of one document? Skin. Hearth. And. Item, so many, of each. I noticed that at your age, and I closed the book, and I became an elder. You could still do the same. No? Then go and look at the tree on the north road that was struck on a cloudless day. Take your new skin.',
       summary: 'Use Arcane Shield, and read the split oak on the north road.',
       progress: 'On the west side of the road, just before the field of stones. Do not stand under it. It has been hit once, and I doubt that it was the last.',
       complete: 'A receipt. The gods struck something from the account, and the sky wrote it down. So it is a contract that we have been reading, all of us, for four hundred years. We have been throwing pieces of a contract at wolves. Well, here is the piece with the thunder in it. I am sorry. I ought to have told you on the first day.',
       objectives: [cast('arcane_shield', 'Use Arcane Shield', 2), find('The split oak read', 'a3_tree')] },
-    { name: 'The Last Page of the School',
+    { name: 'The Last Page of the School', teaches: 'rift_step',
       offer: 'The Heart talks at night, and it uses our grammar. I can bear not knowing no longer. The school of readers stood at Vael, among what is now columns and crows. If one page is left of whatever they wrote there, I want to see whose hands are on it.',
       summary: 'Go to the Ruins of Vael and find the last page of the readers\' school. Use Lightning Strike.',
       progress: 'Vael, at the end of the east road, between the old arch and the columns. The dead there were clerks. They will want to see your papers.',
       complete: 'Eleven hands. We wrote it. Not the king, he could barely sign. We drew it up for him, very neatly, and told ourselves it was a matter of taxes. Every spell that you own is a word that somebody tore out of it afterwards, in shame, so that it would hold a little less. That is what magic is, child. It is people who were sorry. You are better at it than any of us. So tear.',
       objectives: [cast('lightning_strike', 'Use Lightning Strike', 3), find('The last page read', 'a4_school')] },
-    { name: 'The Twelfth Name',
+    { name: 'The Twelfth Name', teaches: 'arcane_nova',
       offer: 'There is a stone in the field with our names on it, all eleven of us. I had my own cut thirty years ago, last in the line, so that it would be over with. This morning I sent a boy up there with a chisel, and told him to smooth a place below mine. Go and look at it. And then come and tell me what a twelfth reader is for.',
       summary: "Find the readers' stone in the Field of Quiet Stones, and use what you have learned on six of the dead.",
       progress: 'On the east side of the field, near the mausoleum. Bring the chisel back. It is Hakon\'s, and he counts them.',
@@ -89,7 +94,7 @@ export const CALLING_QUESTS = Object.fromEntries([
         { label: 'To steal the words back', rune: 'spellthief', after: '"Quietly, then," says Maren, and she actually smiles. "One by one, out of his own pocket." She takes the chisel and cuts your name herself. She spells it correctly, which from her is a declaration of love.' },
         { label: 'To read them out loud', rune: 'forked', after: '"Loudly, then," says Maren. She stands up, which takes her a while, and puts down her staff. "I have been whispering for sixty years. Do it once for me." Over the square, out of a clear sky, something clears its throat.' }] } },
   ]),
-  ...calling('r', 'ranger', [
+  ...calling('ranger', [
     { name: 'Good Manners', teaches: 'bramble_snare',
       offer: 'That is a warden\'s grip you have on that bow. Who taught you? Nobody? Hm. I knew a warden. Listen, before you go and shoot anything out there, go and say hello. I mean it. There are three marks just outside this gate, for those who know to look. If the wood likes you, it will let you know.',
       summary: 'Find the three signs of the wood outside the north gate for Bram: a knotted thorn, a mark and a gift.',
@@ -124,7 +129,7 @@ export const CALLING_QUESTS = Object.fromEntries([
         { label: 'To hold, and to heal', rune: 'hungry_roots', after: '"She would have liked you," says Bram. He is looking out past the gate with his eyes very bright. In the hedge beside him a bramble comes slowly into flower, in the wrong month, only to be looked at.' },
         { label: 'To stand its ground', rune: 'briar_wall', after: '"Good," says Bram, after a moment. "Good. Somebody should have." Out beyond the lamps, all along the edge of the Gloamwood, you can hear hedges growing. It is not a loud noise. It is a very determined one.' }] } },
   ]),
-  ...calling('v', 'reaver', [
+  ...calling('reaver', [
     { name: 'Tallies', teaches: 'blood_howl',
       offer: 'Exile. Do not bother, I can see it in how you stand. I was in a company of them. The Red Ledger. We had one rule, that you pay what you owe. There are three marks cut in this village, on three posts. Go and read them, out loud. Then I will know whether there is any point in teaching you anything.',
       summary: 'Read the three tallies of the Red Ledger in Hollowmere: by the smithy, on the well and inside the north gate.',
@@ -158,5 +163,97 @@ export const CALLING_QUESTS = Object.fromEntries([
       choice: { ask: 'How do you pay the dead?', options: [
         { label: 'By living, and well', rune: 'overflowing_cup', after: 'Hakon puts the book on the forge, and watches it for as long as it takes. Then he fetches three cups, and fills all three, right to the brim. "My round," he says, and his voice hardly shakes at all.' },
         { label: 'By collecting from him', rune: 'headsman', after: 'Hakon turns to a clean page and writes one line on it: "The King at the door. Everything." He hands you the book, still wet. "Cross it out when it is done," he says. "Press hard."' }] } },
+  ]),
+  ...calling('nightblade', [
+    { name: 'Three Locked Doors', teaches: 'crippling_cut',
+      offer: 'You did not make any noise just now. Nobody can cross this square without making a noise, I have fish boxes everywhere. ...The Thin Hand, is it? Do not look round. I had small hands once myself. There are three marks in this village that only people like us would find. If you can tell me what they say, I might remember something useful.',
+      summary: 'Find three thieves\' marks in Hollowmere for Milo: on the smithy, on the well and on the inn.',
+      progress: 'The smithy, the well and the inn. Not where you would look. Where you would put your hand.',
+      complete: 'Take nothing, leave it, and ask nicely. That was Fen. She was the best of us. She could have emptied this village in a night, and what she took was notes. Right. First thing she taught me: you do not win a fight. You cut the one thing that lets them follow you, and you go home.',
+      objectives: [find('Marks found', 'n1_post', 'n1_well', 'n1_inn')] },
+    { name: 'The Gap in the Road', teaches: 'veil_of_shadows',
+      offer: 'I will tell you how the Thin Hand got so good. We cheated. There are gaps, friend. The world was torn once, and whoever sewed it up was in a hurry. A thin person can stand in there. Fen found one by the west road, and I watched her go in and come out, and once I watched her go in. See if it is still there.',
+      summary: 'Use Crippling Cut, and look for the gap that Fen found beside the west road.',
+      progress: 'Past the first bend, on the north side. Look for the place where the grass has no shadow.',
+      complete: 'Warm? And somebody keeping still? ...She is hiding. That is all. Something was after her, and she stepped in, and she is still waiting for it to go past. Thirty years! She always was careful. Do not stay in for longer than you can hold a breath. It is not that you cannot get out. It is that it is so very quiet.',
+      objectives: [cast('crippling_cut', 'Use Crippling Cut', 2), find('The gap found', 'n2_gap')] },
+    { name: 'What We Took',
+      offer: 'Now that the big fellow is off the door, I can say it. It was us. The Thin Hand went into that crypt, the winter before it all began. Fen and I and a locksmith called Osk. We took something out, and it cried, all the way home. I ran. I sell fish. Osk went back to return it. Would you see how far he got?',
+      summary: 'Return to the first hall of the crypt and find what is left of Osk the locksmith.',
+      progress: 'The first hall, among the tombs. He had a velvet case. He was so proud of that case.',
+      complete: 'He put it back. He shut himself in there with it, and he put it back. Little Osk, who was afraid of geese. And I have spent thirty years telling people about trout. So you are the Hand now, all five fingers of it. Fen hid, so that nobody would be hurt. Osk went in, so that nobody would be hurt. I do not know who was right. I never have. Which of them do you take after?',
+      objectives: [{ type: 'kill', enemy: 'skeleton', label: 'Skeleton Warriors laid to rest', count: 4 }, find("Osk's tools found", 'n3_case')],
+      choice: { ask: 'Which of them do you take after?', options: [
+        { label: 'Fen, who hid', rune: 'quiet_breath', after: 'Milo laughs until he has to hold on to the stall. "Then learn to breathe in there," he says. "She did." That Friday there is an extra trout on the counter. In the evening it is gone, and nobody saw who took it, and Milo does not open the shop for a whole day.' },
+        { label: 'Osk, who went in', rune: 'left_behind', after: '"Then leave something behind for them to chase," says Milo. He takes a small velvet case from under the ice, where it has apparently been all this time. No. It is another one. It is his own. He has kept it oiled.' }] } },
+  ]),
+  ...calling('bloodweaver', [
+    { name: 'The Cellar Book', teaches: 'crimson_chains',
+      offer: 'Show me your thumb. Yes, I thought so, pricked in three places. You weave. Sit down, nobody is going to shout. Where do you suppose my family learned to run an inn? We cooked for House Carrow for nine generations. My great-aunt Marta wrote things on the walls here, in case. Find me three of them.',
+      summary: "Find three of Marta's recipes in Hollowmere for Dobrava: on the inn, on the well and on the north gate.",
+      progress: 'My own drainpipe, the well, and the inside of the north gate. She wrote small. She was used to the backs of menus.',
+      complete: 'One length of his own thread, tied before the soup. That is the one! We used to do it to uncles. You see, the houses think that blood is about taking. Any cook could tell them, it is about who is sitting down and who is allowed to get up. Hold them still. Then you can talk.',
+      objectives: [find('Recipes read', 'c1_inn', 'c1_well', 'c1_gate')] },
+    { name: "Somebody's Dinner", teaches: 'blood_pact',
+      offer: 'Nine generations, and then one night Marta put down her spoon and walked out, and the coachman drove her. They would have come for her. They would have come for all of us. But they never did, and I never knew why. The coach stopped somewhere on the west road. Have a look, would you? Take care of your thumbs.',
+      summary: 'Use Crimson Chains, and look for traces of the coach beside the west road.',
+      progress: 'Past the first bend, on the north side. A coach like that leaves something behind. If only the smell of polish.',
+      complete: 'He left his hat on the box and walked. Three hundred years old, and he had never once been late, and he let them find the empty coach, so that they would follow *him*. So that is who paid. Listen, this is the whole craft, and Carrow has never understood it. You may spend blood. But you start with your own.',
+      objectives: [cast('crimson_chains', 'Use Crimson Chains', 2), find('What the coach left', 'c2_coach')] },
+    { name: 'The Bill',
+      offer: 'A letter came. On the good paper. House Carrow regrets the inconvenience, and asks to have its craft back, with interest, now that the crypt is open and "certain old arrangements are again of value". They mean you. Before I answer, I want you to go and see Marta. She is up in the field. Read the back of the stone. We never let the children read the back.',
+      summary: "Find the grave of Marta the cook in the Field of Quiet Stones, and clear the dead from around it.",
+      progress: 'On the east side of the field, near the mausoleum. She wanted a dry spot, and a view of the road.',
+      complete: 'Every cup. She counted every cup, for forty years, and she never let one of them be somebody who had not said yes. I could not have done it. I shout at people about gravy. So, I have to write back, and I am only good at menus. What do we tell them? What is it for, all this, if it is not for them?',
+      objectives: [{ type: 'kill', enemy: 'skeleton', label: 'Skeleton Warriors laid to rest', count: 5 }, find("Marta's grave", 'c3_grave')],
+      choice: { ask: 'What is the craft for?', options: [
+        { label: 'For feeding people', rune: 'deep_draught', after: 'Dobrava writes it on the back of a menu, in capitals, and seals it with gravy. No answer ever comes. But in the winter a silver cup stands on the step of the inn, full to the brim with soup spices, worth about as much as the street.' },
+        { label: 'For paying what it costs', rune: 'signed_twice', after: '"Twice," says Dobrava, "sign it twice, they respect that." You sign with your own thumb, and the paper takes it, and somewhere a long way off a very old lady puts down her glass and says, "Oh dear."' }] } },
+  ]),
+  ...calling('warden', [
+    { name: 'Mending', teaches: 'natures_embrace',
+      offer: 'You have thorns on your sleeve. No, leave them, they are holding on, they like you. My mother was a Warden, did you know? Not one of the bow sort. The other sort, the ones that stay. She taught me to sew on hedges. I have been keeping three things alive outside the gate since she died, and I do not know if I am doing it right.',
+      summary: "Look at Anwen's three mendings just outside the north gate: a hedge, a birch and a nest.",
+      progress: 'All three are just outside the gate, two to the east of the road and one to the west. Do not tell Bram. He thinks that it is the wood.',
+      complete: 'It took the bow for a leaf? Oh! Oh, that is more than I ever... Then it works on people as well. She always said so. It is not a spell, really. It is only that you stop hurrying, on purpose, and you let the thing next to you stop as well.',
+      objectives: [find('Mendings looked at', 'w1_hedge', 'w1_birch', 'w1_nest')] },
+    { name: 'Somebody Is Still Here', teaches: 'spirit_companion',
+      offer: 'My mother went out one night with three others, and in the morning she came home and she was so happy that she could not speak. She said, "We only had to be there." That was all. I think that they slept somewhere in the east wood. I should like to know what they were being there for.',
+      summary: "Use Nature's Embrace, and find where the four Wardens slept in the Gloamwood, east of the road.",
+      progress: 'East, off the road, where the trees begin to close. Four beds, I should think. Mother always took the side by the wind.',
+      complete: 'It slept in the *middle*? Then they were not hunting it, and they were not praying to it. It was tired. The oldest thing in the world was tired, and four women from Hollowmere sat up with it. ...There is something behind you. No, it is all right. It has very kind eyes. I think that you have been sent one of the grandchildren.',
+      objectives: [cast('natures_embrace', "Use Nature's Embrace", 2), find('Four beds found', 'w2_coat')] },
+    { name: 'The Morning Promise',
+      offer: 'Tobin says that when they were all standing down there in the dark, he could hear something breathing, a long way under the knight. Slow. Like a dog by a fire. He was not afraid of it. He thinks that it was the only thing down there that was on our side. Mother had a place where she used to stand, by the great bones in the east. I think that it is time somebody stood there again.',
+      summary: "Go to the eastern Gloamwood, near Greymaw's Boneyard, and find the place where the Wardens stood.",
+      progress: 'Far to the east, before the bones. You will know it. She said that you just fit.',
+      complete: 'For longer than there have been boots. And you fitted. I have been frightened for so long that I had forgotten that somebody was standing there. It was only empty for thirty years. That is not so long, is it, for a wood? There is only the one promise, and Mother said that everybody puts it a different way. What do you tell it, in the mornings?',
+      objectives: [{ type: 'kill', enemy: 'wolf', label: 'Blackened wolves put out of their pain', count: 4 }, find('The place to stand', 'w3_bone')],
+      choice: { ask: 'What do you tell the wood in the mornings?', options: [
+        { label: 'That it may lean on you', rune: 'drinking_roots', after: 'Anwen says nothing. She takes the oldest needle out of the cushion, the bone one, and she sews one small green stitch into your collar. It takes root. It does not hurt. In spring it will want water.' },
+        { label: 'That nothing gets past you', rune: 'iron_briar', after: '"She used to say it that way too," says Anwen, "on the bad days." That night the hedge by the gate, the one that she had sewn, closes over the last gap by itself. You can hear it from the inn. It sounds like someone buttoning a coat.' }] } },
+  ]),
+  ...calling('soulbinder', [
+    { name: 'Say It Properly', teaches: 'spirit_ward',
+      offer: 'I heard you this morning. You were talking to somebody in the graves, and you got her name wrong, and she did not like to say. You have the gift, and nobody has given you any manners. There are three candles in this village, with a name at each. Do not light them. Just say who they are, out loud, and then be quiet.',
+      summary: 'Say the names at three candles in Hollowmere for Sister Ysolde: by the chapel, at the shrine and in the square.',
+      progress: 'By the chapel, at the shrine, and in the square under the statue. The third is the hard one.',
+      complete: 'You apologised to the third one. Good. I have had bishops who could not manage that. They will stand in front of you, now, if you ask them. Not because you command it. Really, the things one reads. Because you are the only one in the room who knows that they are there.',
+      objectives: [find('Names said', 's1_chapel', 's1_shrine', 's1_square')] },
+    { name: 'The One With No Stone', teaches: 'soul_chains',
+      offer: 'There is one that I never found out. She came with the snow, forty years ago, and she died in my kitchen before she could tell us who she was. I put her by the north road with a blank stone, where she could see people coming. I have said good evening to her every night. I have never been able to say it to *her*. Would you ask?',
+      summary: 'Use Spirit Ward, and listen at the blank stone beside the north road.',
+      progress: 'Before the field of stones, on the west side of the road. Take your time. She did.',
+      complete: 'Liesl. Liesl! Oh, how lovely. Oh, wait until I tell her that I... yes. Well. You know what you have done, do you not? That is a chain, dear. A name. It ties a person to everyone who has ever said it. It is the strongest thing that there is, and it works on anybody. Do be careful whom you tie.',
+      objectives: [cast('spirit_ward', 'Use Spirit Ward', 2), find('The blank stone', 's2_stone')] },
+    { name: 'The Roll',
+      offer: 'I keep a list. All of us have, back to the founders. When that knight fell, every name on it moved, just a little, on the paper, as if someone had opened a window. I am seventy-one. I have left the book out in the field, on purpose, by an empty grave. I could not think of a way to say it. Go and read the last page.',
+      summary: "Find Sister Ysolde's roll of names in the Field of Quiet Stones, and lay five of the dead to rest.",
+      progress: 'On the west side of the crypt road, near the front. I have weighted it down with a stone. I know whose.',
+      complete: 'So you read it. Then I do not have to ask, thank goodness, for I had a whole speech. It is yours, when I go, and not one minute before. Only tell me this, and then I can sleep. They follow you about, all these poor people. They would do anything for someone who remembers them. What are you going to let them do?',
+      objectives: [{ type: 'kill', enemy: 'skeleton', label: 'Skeleton Warriors laid to rest', count: 5 }, find('The roll of names', 's3_book')],
+      choice: { ask: 'What will you let the dead do?', options: [
+        { label: 'Look after the living', rune: 'kept_warm', after: '"They would like that," says Ysolde. "They always worry so." On the way home you pass the inn, and through the window you see a blanket slide back up over a sleeping child, all by itself, and tuck itself in.' },
+        { label: 'Finish what they started', rune: 'watchful_dead', after: 'Ysolde looks out over the field, at all the stones that face the crypt. "They have been standing the wrong way round for four hundred years," she says. "Somebody had better tell them that they may turn round." In the morning, every one of them has.' }] } },
   ]),
 ]) as Record<CallingId, QuestDef>;

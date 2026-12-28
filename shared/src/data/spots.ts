@@ -50,6 +50,49 @@ const defs = {
   v3_ground: S(-8, -58, 'blade', 'Where the company stood', 'Read the ground', 'A ring of old iron: buckles, blades, rivets. All of it lies outside a circle about nine feet across. Inside the circle there is nothing, except the heel mark of somebody turning.'),
   v4_ledger: S(-115, -50, 'page', 'The Red Ledger', 'Read the last page', 'The company book, wrapped in oilcloth. On the last page: "The voice under the hill says it can give her back. It asks for very little. I know what Hakon would say, so I have not told him. V."'),
   v5_cairn: S(5, -102, 'stone', "Runa's cairn", 'Set down a stone', 'You add a stone. There are two others on top already, worn smooth by thirty years of thumbs. One of them is still warm.'),
+
+  /* ---------- Nightblade ---------- */
+  n1_post: S(17.5, 41, 'blade', 'A mark on the smithy post', 'Feel under the ledge', 'A thumb, pressed into the wood while it was still wet. Under it, a shallow cut that says: a good man lives here, take nothing.'),
+  n1_well: S(11, 61.5, 'blade', 'A mark on the well', 'Feel under the ledge', 'The same thumb. This cut says: deep, and something at the bottom is awake. Somebody has added, later and in a hurry: leave it.'),
+  n1_inn: S(-16.4, 40, 'blade', 'A mark on the inn', 'Feel under the ledge', 'Behind the drainpipe. The cut says: she will feed you if you ask. You can feel that the thief stood here for a while, and then went round to the front.'),
+  n2_gap: S(-42, 13, 'lantern', 'A gap in the road', 'Put your hand in', 'There is a place here, the width of one person, where the grass has no shadow. You put your hand in and it is not in the other side of the air. It is just gone, and warm. Somebody on the other side is holding very still.'),
+  n3_case: S(-8, -137, 'satchel', 'A case of fine tools', 'Open the case', 'Lock picks, in velvet, for a man with small hands. The tomb beside it was opened from the outside and shut again from the inside. A note: "It was not treasure. Put it back. If I cannot, somebody put it back."'),
+
+  /* ---------- Bloodweaver ---------- */
+  c1_inn: S(-16.4, 40, 'page', 'A recipe on the wall', 'Read the recipe', '"To hold a guest who wishes to leave: one length of his own thread, tied before the soup." It is in chalk, in the hand of someone who wrote a great many menus.'),
+  c1_well: S(11, 61.5, 'page', 'A recipe on the well', 'Read the recipe', '"Never draw more than you would lend." Underneath, crossed out and written again: "Never draw more than you would lend."'),
+  c1_gate: S(4, 11.5, 'page', 'A recipe on the gate', 'Read the recipe', '"If they come for you, salt the step, bar the door, and remember that they were your guests first. You know what each of them is allergic to."'),
+  c2_coach: S(-42, 13, 'lantern', 'A black coach lamp', 'Lift the lamp', 'Silver, with a crest filed off. It came from a coach of House Carrow. The driver stopped here, got down, and walked away from three hundred years of service without taking his hat.'),
+  c3_grave: S(17, -76, 'stone', 'The grave of a cook', 'Read the stone', '"Here lies Marta, who fed them." On the back, where the family would not look: "and did not let them eat us. Forty years. I counted every cup."'),
+
+  /* ---------- Warden ---------- */
+  w1_hedge: S(8, -3, 'ribbon', 'A mended hedge', 'Look at the stitches', 'Somebody has sewn a gap in the hedge shut with green thread. The stitches are Anwen\'s. The hedge has grown over them like skin over a splinter.'),
+  w1_birch: S(-9, -1, 'ribbon', 'A bandaged birch', 'Look at the bandage', 'A strip of good linen around a torn branch, tied in a bow. The tree has put out one leaf, on the bow.'),
+  w1_nest: S(16, 3, 'satchel', 'A nest in a glove', 'Look inside', 'A lost glove, a wren, four eggs. The glove has been darned since it was lost.'),
+  w2_coat: S(45, 2, 'ribbon', 'Four beds in the leaves', 'Kneel and look', 'People slept here, in a ring, with their backs to each other so that somebody was always looking out. The leaves in the middle are pressed flat by something much larger. It slept in the middle. They were guarding it.'),
+  w3_bone: S(118, -4, 'stone', 'A place to stand', 'Stand in it', 'Two footprints, worn into the rock by a great many different boots, one pair after another, for longer than there have been boots. From here you can see the bones, and the whole wood, and the smoke of the village. You fit.'),
+
+  /* ---------- Soulbinder ---------- */
+  s1_chapel: S(-6, 76, 'candle', 'A name on the chapel wall', 'Say the name', '"Joan Weir." You say it, and a door that is not there opens a very little way, and somebody brisk says: yes? What is it?'),
+  s1_shrine: S(6, 68, 'candle', 'A name at the shrine', 'Say the name', '"Piet." He is delighted. He has been standing just behind you all morning, hoping that somebody would ask.'),
+  s1_square: S(3, 52.8, 'candle', 'No name at all', 'Say something', 'There is nothing to say. So you say: "I am sorry. We did not know you." The silence that comes back is the friendliest you have ever heard.'),
+  s2_stone: S(-8, -58, 'stone', 'A stone with nothing on it', 'Kneel and listen', 'Someone lies here with a blank stone. When you listen, it is like pressing your ear to a door while someone on the other side does the same. After a long time, she tells you. It is a pretty name. She had thought that nobody would ever want it.'),
+  s3_book: S(-9, -74, 'page', "The gravekeeper's roll", 'Read the last page', 'A list of everyone in this field, in nine different hands, going back to the founders. After the last entry, in Ysolde\'s writing: "Those I could not find out. Those I got wrong. Those who came after, when I am here too. Somebody go on."'),
+
+  /* ---------- The Sundering ---------- */
+  e2_stag: S(42, 28, 'ribbon', 'A stag, standing', 'Look at the stag', 'It died on its feet, facing east, and it has not fallen over. There is no wound. Moss has started on its back. All around it the grass is combed flat in one direction, as if everything here had bowed.'),
+  e2_echo: S(56, 34, 'lantern', 'The first Echo', 'Reach out', 'A hollow in the ground, shaped like a hand. A hand the size of a door, pressed down hard, as one does when trying to get up. In the middle of the palm something small is shining. It is not a stone. It is a note, held for a very long time by somebody who has forgotten the tune.\n\nWhen you reach for it, it goes out, and you can hear it behind your own ribs instead.'),
+  e3_ring: S(-2, 139, 'stone', 'The middle of the ring', 'Ask who is there', 'Eight names are cut around the edge of the slab, one towards each stone. There is a place for a ninth. The name was there once. It has been chiselled out with great care, by somebody who wanted it to be noticed that it was missing.\n\nYou ask who is there. Eight silences turn to look at you. And then, from the empty place, from under it, from very far down, a ninth.'),
+  e4_throne: S(103, -57, 'stone', 'Under the throne', 'Look into the crack', 'The seal burned the paving away. Below it there is a crack, no wider than a finger, with perfectly straight sides. It has no bottom. The king\'s workmen built round it. You can see where they tried to fill it, and with what, and how often. It goes south-west, under everything, as straight as a ruled line. Towards Hollowmere.'),
+  e4_well: S(8.6, 57.4, 'stone', 'Under the well', 'Look into the well', 'You send a lamp down on a rope. Past the water line, behind the founders\' stonework, is the same crack, with the same straight sides. On one side of it the rock is grey. On the other side it is a colour that you have no word for, and there are stars in it.\n\nSomething has scratched a message on that side, long ago, in letters as tall as a man. It takes you a while to see that it is not a warning. It says: ARE YOU ALL RIGHT?'),
+
+  /* ---------- Your people ---------- */
+  h_lamp: S(38, 50, 'lantern', 'The late lamp', 'Light the lamp', 'The key fits. It should not, it was made for another village altogether, but they were all made by people with the same idea. The wick is dry. You breathe on it, as you were taught, and tell it who is late.'),
+  h_page: S(-22, 88, 'stone', 'A marker in old elven', 'Read the marker', '"To those who stood with us on the last day, when they might have stood aside. We do not forget. Signed for all of us by" and then a neat square hole, exactly as large as one name.'),
+  h_cup: S(-37, 50, 'satchel', 'A silver cup', 'Look into the cup', 'Empty, polished, and still cold. A card is folded into it: "Dearest. You left without your coat. We are not angry. The house is so quiet. Do come home before the ground opens. C."'),
+  h_tracks: S(7, 2, 'stone', 'Tracks like dinner plates', 'Put your hand in one', 'Your hand does not fill it. It is warm. She stood here for most of the night, with her nose towards the wall, and breathed in: one, two, three, all the way up to the number of people in the village. Then she breathed in once more, for you.'),
+  h_feather: S(13, 72, 'ribbon', 'A burned circle', 'Pick up the feather', 'One white feather, as long as your arm, standing upright on its point. Fine gold letters run down the shaft, in a hand that has never been in a hurry: "Subject has reached the seam. Do not assist. Observe."'),
+  h_ember: S(-3, 63, 'stone', 'A smoking stone', 'Put your hand on it', 'It does not burn you. It has been waiting not to. A voice comes up through your palm, warm, reasonable and very tired: "Little coal. You belong to me. It was agreed, before you were born, by people who loved you." It waits. It really does seem to want an answer.'),
 };
 export type SpotId = keyof typeof defs;
 export const SPOTS: Record<SpotId, SpotDef> = defs;

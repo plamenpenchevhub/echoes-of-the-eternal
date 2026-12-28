@@ -29,6 +29,18 @@ const POWER_ART: Record<PowerId, ReactNode> = {
   shed_skin: <>{L('M12 52c14 6 40 2 40-10S20 36 20 24s16-14 26-10', 7)}{F('M44 8l14 4-6 8-10-2z')}</>,
   mist_form: <>{L('M8 22c8-8 14 6 24 0s14-8 24 0M6 34c8-8 16 6 26 0s16-6 26 0M12 46c8-6 12 4 20 0s12-4 20 0', 5)}{F('M32 2c4 6 6 8 6 11a6 6 0 01-12 0c0-3 2-5 6-11z')}</>,
   beast_form: <>{F('M12 8l10 10h20L52 8l2 22-8 14-6 12h-16l-6-12-8-14z')}<path d="M20 28l8 4-6 3zM44 28l-8 4 6 3z" fill="#2a4a9a" stroke="none" /><path d="M27 48l5-6 5 6z" fill="#2a2240" stroke="none" /></>,
+  indomitable_will: <>{F('M22 60V34l-6-8 4-6 6 5V10h5v13l2-15h5l0 15 4-12 5 2-3 14 4-5 4 3-6 14-3 6v21z')}{L('M6 14l6 5M58 12l-6 5M32 4V0', 3.5)}</>,
+  mortal_resolve: <>{F('M14 4h36v7H14zM14 53h36v7H14z')}{L('M18 12c0 12 10 14 10 20s-10 8-10 20M46 12c0 12-10 14-10 20s10 8 10 20', 4)}{F('M24 50c0-6 8-8 8-14 0 6 8 8 8 14zM25 18h14l-7 9z')}</>,
+  ancient_sight: <>{F('M4 34C14 18 50 18 60 34 50 50 14 50 4 34z')}<circle cx="32" cy="34" r="10" fill="#4a2a8a" stroke="none" /><circle cx="32" cy="34" r="4" fill="#fff6e4" stroke="none" />{L('M32 12V4M16 16l-4-7M48 16l4-7', 3.5)}</>,
+  elven_grace: <>{F('M8 50C10 26 26 10 56 8 54 34 40 50 8 50z')}<path d="M10 56C20 38 32 26 48 16" stroke="#2a6a4a" strokeWidth="3.500" fill="none" />{L('M34 56h20M40 48h18', 3.5)}</>,
+  blood_essence: <>{F('M32 4c10 15 16 23 16 33a16 16 0 01-32 0C16 27 22 19 32 4z')}<path d="M24 38a8 8 0 008 8" stroke="#a8142a" strokeWidth="4" fill="none" strokeLinecap="round" />{L('M6 58h52', 4)}</>,
+  blood_surge: <>{L('M4 34h12l6-18 10 34 8-24 5 8h15', 5.5)}{F('M32 52c4 5 5 6 5 8a5 5 0 01-10 0c0-2 1-3 5-8z')}</>,
+  primal_instinct: <>{F('M32 30c9 0 17 9 17 17 0 7-8 6-17 6s-17 1-17-6c0-8 8-17 17-17z')}{([[13, 25], [25, 14], [39, 14], [51, 25]] as const).map(([x, y]) => <ellipse key={x} cx={x} cy={y} rx="6" ry="8.500" fill="#fff6e4" stroke="none" />)}</>,
+  feral_transformation: <>{L('M12 6c8 14 10 34 4 52M28 4c8 16 10 36 4 56M44 6c8 14 10 34 4 52', 6)}{F('M10 4l6-4 4 10zM26 2l6-4 4 10zM42 4l6-4 4 10z')}</>,
+  celestial_resistance: <>{F('M32 14c6 4 12 5 17 5 0 19-5 31-17 39-12-8-17-20-17-39 5 0 11-1 17-5z')}<path d="M32 24v24M22 34h20" stroke="#b8862a" strokeWidth="5" strokeLinecap="round" /><ellipse cx="32" cy="7" rx="14" ry="4.500" fill="none" strokeWidth="3.500" /></>,
+  radiant_pulse: <><circle cx="32" cy="32" r="10" fill="#fff6e4" stroke="none" /><circle cx="32" cy="32" r="18" fill="none" strokeWidth="3.500" /><circle cx="32" cy="32" r="27" fill="none" strokeWidth="2.500" strokeDasharray="9 7" />{L('M32 2v7M32 55v7M2 32h7M55 32h7', 4)}</>,
+  abyssal_resistance: <>{F('M10 4c-2 14 4 20 12 22 3-2 7-3 10-3s7 1 10 3c8-2 14-8 12-22-4 8-8 10-14 11H24C18 14 14 12 10 4z')}{F('M32 26c10 0 16 7 16 16 0 10-7 18-16 18s-16-8-16-18c0-9 6-16 16-16z')}<path d="M32 32c4 5 6 8 6 12a6 6 0 01-12 0c0-4 2-7 6-12z" fill="#c8421f" stroke="none" /></>,
+  infernal_surge: <>{F('M32 2c14 16 20 24 18 38-2 12-9 18-18 18s-16-6-18-18c-1-8 4-12 8-19 4 6 7 4 10-19z')}<path d="M32 32c6 7 8 10 8 15a8 8 0 01-16 0c0-5 2-8 8-15z" fill="#c8421f" stroke="none" /></>,
 };
 export function PowerIcon({ id, color }: { id: PowerId; color?: string }) { const c = color ?? SCHOOL_COLOR[POWERS[id].school]; return <Tile from={c} to="#1b1028"><g stroke="#fff6e4" transform="translate(4 4) scale(.875)">{POWER_ART[id]}</g></Tile>; }
 

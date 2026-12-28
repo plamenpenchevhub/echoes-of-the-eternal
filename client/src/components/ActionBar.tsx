@@ -1,4 +1,4 @@
-import { ABILITIES, CLASS_ABILITIES, DEEP_SPELLS, ECHO_POWER, echoRankOf, ENEMIES, ITEMS, keyOf, knows, openTalentTiers, POWER_KEYS, powerSlots, tune, type AbilityId, type PowerId } from '@echoes/shared';
+import { ABILITIES, ARTS, CLASS_ABILITIES, DEEP_SPELLS, ECHO_POWER, echoRankOf, ENEMIES, inResource, ITEMS, keyOf, knows, openTalentTiers, POWER_KEYS, POWERS, powerSlots, tune, ULTIMATES, type AbilityId, type PowerId } from '@echoes/shared';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { audio } from '../game/audio/Audio';
 import { bridge, useGame, type WindowId } from '../stores/game';
@@ -48,24 +48,30 @@ function Experience() {
   return <div className="xp" {...tip(<><h4>Experience</h4><p>{x.next ? `${x.xp} of ${x.next} to level ${x.level + 1}` : 'You have reached the level cap.'}</p></>)}><i style={{ transform: `scaleX(${x.next ? x.xp / x.next : 1})` }} /><s /></div>;
 }
 
-/** The three deep spells, in a row of their own. Lamps show which omens hold for the target. They do not say when to act: that is up to the player. */
-function DeepBar({ free }: { free: boolean }) {
-  const v = useSteady((s) => { const x = s.self?.save, mp = s.me?.mp ?? 0; return x && { cls: x.cls, omens: s.me?.omens ?? null, set: s.self!.boons.map((b) => b.id), list: DEEP_SPELLS[x.cls].filter((a) => knows(x, a.id)).map((a) => ({ id: a.id, mana: tune(x, a.id).mana })).map((a) => ({ ...a, dry: mp < a.mana && !free })) }; }), bar = useRef<HTMLDivElement>(null); useReach(bar);
-  if (!v || !v.list.length) return null;
-  return <div className="slots deep" ref={bar}>{v.list.map(({ id, mana, dry }) => { const a = ABILITIES[id], set = v.set.includes(id); return <span key={id} className="deep-slot"><button className={`slot ability ${dry && !set ? 'nomana' : ''} ${set ? 'auto' : ''}`} data-range={a.target === 'enemy' ? a.range : undefined} onClick={() => bridge.useAbility(a.slot)} aria-label={a.name} {...tip(<AbilityTip id={id} />)}><AbilityIcon id={id} /><Cooldown id={id} pause /><small>{set ? 'again' : free ? 0 : mana}</small><kbd>{keyOf(a)}</kbd></button>{a.deep!.omens ? <span className="omens" aria-label="Omens">{a.deep!.omens.map((o, i) => <i key={o} className={v.omens?.[i] ? 'on' : ''} />)}</span> : null}</span>; })}</div>;
+/** What came later: deep spells, the ultimate, arts, and the two gifts of birth, in a row of their own. Lamps show which omens hold for the target. They do not say when to act: that is up to the player. */
+function UpperBar({ free, beast }: { free: boolean; beast: boolean }) {
+  const v = useSteady((s) => {
+    const x = s.self?.save, mp = s.me?.mp ?? 0; if (!x) return null; const last = ULTIMATES[x.cls];
+    return { omens: s.me?.omens ?? null, set: s.self!.boons.map((b) => b.id), list: [...DEEP_SPELLS[x.cls], last, ...ARTS[x.cls]].filter((a) => knows(x, a.id)).map((a) => ({ id: a.id, mana: tune(x, a.id).mana })).map((a) => ({ ...a, last: a.id === last.id, dry: mp < a.mana && !free })), gifts: powerSlots(x).slice(GIFTS).map((p) => { const cost = inResource(x.cls, p!.mana); return { id: p!.id, cost, dry: mp < cost }; }) };
+  }), bar = useRef<HTMLDivElement>(null); useReach(bar);
+  if (!v) return null;
+  return <div className="slots deep" ref={bar}>{v.list.map(({ id, mana, dry, last }) => { const a = ABILITIES[id], set = v.set.includes(id); return <span key={id} className="deep-slot"><button className={`slot ability ${last ? 'ultimate' : ''} ${beast ? 'locked' : dry && !set ? 'nomana' : ''} ${set ? 'auto' : ''}`} data-range={a.target === 'enemy' ? a.range : undefined} onClick={() => bridge.useAbility(a.slot)} aria-label={a.name} {...tip(<AbilityTip id={id} />)}><AbilityIcon id={id} /><Cooldown id={id} pause /><small>{set ? 'again' : free ? 0 : mana}</small><kbd>{keyOf(a)}</kbd></button>{a.deep?.omens ? <span className="omens" aria-label="Omens">{a.deep.omens.map((o, i) => <i key={o} className={v.omens?.[i] ? 'on' : ''} />)}</span> : null}</span>; })}
+    {v.list.length ? <span className="gap" /> : null}{v.gifts.map(({ id, cost, dry }, i) => { const p = POWERS[id]; return <button key={id} className={`slot ability gift ${beast ? 'locked' : dry ? 'nomana' : ''}`} data-range={p.target === 'enemy' ? p.range : undefined} onClick={() => bridge.usePower(GIFTS + i)} aria-label={p.name} {...tip(<PowerTip id={id} note="A gift of your people." />)}><PowerIcon id={id} /><Cooldown id={id} pause />{cost ? <small>{cost}</small> : null}<kbd>{POWER_KEYS[GIFTS + i]}</kbd></button>; })}</div>;
 }
+/** The first of the two slots for gifts of birth. */
+const GIFTS = 4;
 const POTIONS = [['heal', 'health_potion', 'Health Potion'], ['mana', 'mana_potion', 'Mana Potion']] as const;
 export function ActionBar() {
   const save = useSteady((s) => { const v = s.self?.save; return v && { ...v, xp: 0, hp: 0, mp: 0, gold: 0, quests: {}, bag: [], chests: {}, crates: [], updatedAt: 0, path: { ...v.path, growth: {}, favour: v.path.favour } } as typeof v; });
   const on = useSteady((s) => ({ auto: !!s.self?.autoAttack, free: !!s.self?.boons.some((b) => b.id === 'road'), beast: !!s.self?.boons.some((b) => b.id === 'beast') }));
   const count = useSteady((s) => POTIONS.map(([k]) => s.self?.save.bag.reduce((n, i) => n + (i && ITEMS[i.id][k] ? i.qty : 0), 0) ?? 0));
-  const abilities = save ? CLASS_ABILITIES[save.cls].map((a) => tune(save, a.id)) : [], powers = save ? powerSlots(save) : [];
-  const dry = useSteady((s) => { const mp = s.me?.mp ?? 0; return [abilities.map((a) => mp < a.mana && !on.free), powers.map((p) => !!p && mp < p.mana)]; });
+  const abilities = save ? CLASS_ABILITIES[save.cls].map((a) => tune(save, a.id)) : [], powers = save ? powerSlots(save).slice(0, GIFTS) : [], cost = (mana: number) => (save ? inResource(save.cls, mana) : mana);
+  const dry = useSteady((s) => { const mp = s.me?.mp ?? 0; return [abilities.map((a) => mp < a.mana && !on.free), powers.map((p) => !!p && mp < cost(p.mana))]; });
   const bar = useRef<HTMLDivElement>(null); useReach(bar); if (!save) return null;
   const slot = (key: string, name: string, state: string, press: () => void, hint: ReactNode, inside: ReactNode, k: string | number, range?: number) => <button key={key} className={`slot ability ${state}`} data-range={range} onClick={press} aria-label={name} {...tip(hint)}>{inside}<kbd>{k}</kbd></button>;
-  return <div className="actions"><DeepBar free={on.free} /><div className="slots" ref={bar}>
+  return <div className="actions"><UpperBar free={on.free} beast={on.beast} /><div className="slots" ref={bar}>
     {slot('dodge', 'Dodge', 'dodge', () => bridge.dodge(), <><h4>Dodge</h4><p className="dim">Free</p><p>Roll in the direction you are moving. Nothing can hit you for a moment.</p></>, <><DodgeIcon /><Cooldown id="dodge" /></>, 'Q')}<span className="gap" />
     {abilities.map((a, i) => { const locked = !knows(save, a.id); return slot(a.id, a.name, `${locked || on.beast ? 'locked' : dry[0][i] ? 'nomana' : ''} ${a.slot === 1 && on.auto ? 'auto' : ''}`, () => bridge.useAbility(a.slot), <AbilityTip id={a.id} />, <><AbilityIcon id={a.id} />{locked ? <span className="lock" aria-hidden>?</span> : <Cooldown id={a.id} pause />}{!locked && a.mana ? <small>{on.free ? 0 : a.mana}</small> : null}</>, a.slot, !locked && a.target === 'enemy' ? a.range : undefined); })}
-    {powers.some(Boolean) ? <span className="gap" /> : null}{powers.map((p, i) => { if (!p) return null; const e = i < 2 ? save.path.powers[i] : null; return slot(p.id, p.name, `power ${dry[1][i] ? 'nomana' : ''} ${i === 3 && on.beast ? 'auto' : ''}`, () => bridge.usePower(i), <PowerTip id={p.id} k={e ? ECHO_POWER[echoRankOf(save, e)] : 1} />, <><PowerIcon id={p.id} /><Cooldown id={p.id} pause />{p.mana ? <small>{p.mana}</small> : null}</>, POWER_KEYS[i], p.target === 'enemy' ? p.range : undefined); })}
+    {powers.some(Boolean) ? <span className="gap" /> : null}{powers.map((p, i) => { if (!p) return null; const e = i < 2 ? save.path.powers[i] : null; return slot(p.id, p.name, `power ${dry[1][i] ? 'nomana' : ''} ${i === 3 && on.beast ? 'auto' : ''}`, () => bridge.usePower(i), <PowerTip id={p.id} k={e ? ECHO_POWER[echoRankOf(save, e)] : 1} />, <><PowerIcon id={p.id} /><Cooldown id={p.id} pause />{p.mana ? <small>{cost(p.mana)}</small> : null}</>, POWER_KEYS[i], p.target === 'enemy' ? p.range : undefined); })}
     <span className="gap" />{POTIONS.map(([k, id, name], i) => slot(k, name, count[i] ? '' : 'locked', () => bridge.usePotion(k), <ItemTip id={id} />, <><ItemIcon id={id} /><Cooldown id="potion" /><small>{count[i]}</small></>, 6 + i))}</div><Experience /></div>;
 }

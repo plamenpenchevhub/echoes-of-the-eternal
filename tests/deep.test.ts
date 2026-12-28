@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ABILITIES, ANSWER_WINDOW, CALLINGS, CLASS_ABILITIES, CLASS_IDS, createCharacter, DEEP_SPELLS, dist2, GameSim, heightAt, isAvailable, knows, NPC_BY_ID, OMENS_OF, QUEST_LIST, QUESTS, sanitizeSave, SPELLBOOK,
+  ABILITIES, ANSWER_WINDOW, CALLINGS, CLASS_ABILITIES, createCharacter, DEEP_SPELLS, dist2, GameSim, heightAt, isAvailable, knows, NPC_BY_ID, OMENS_OF, QUEST_LIST, QUESTS, sanitizeSave, SPELLBOOK,
   type AbilityId, type ClassId, type Command, type DeepId, type Enemy, type EnemyType, type QuestId, type SimEvent,
 } from '../shared/src/index';
 
+/** The classes that have deep spells so far. */
+const DEEP_CLASSES = ['templar', 'arcanist', 'ranger', 'reaver'] as const;
 /** An empty field and one level 8 character who knows everything. */
 class Field {
   sim = new GameSim(11); events: SimEvent[] = [];
@@ -34,14 +36,14 @@ class Field {
 const time = (f: Field, id: DeepId) => { const c = f.p.cooldowns[id]!; return c.t1 - c.t0; };
 
 test('spells that read omens reward setting them up', () => {
-  const ratio: Record<string, number> = {}, setups: Record<ClassId, (f: Field, e: Enemy) => void> = {
+  const ratio: Record<string, number> = {}, setups: Record<(typeof DEEP_CLASSES)[number], (f: Field, e: Enemy) => void> = {
     templar: (f, e) => { f.use('divine_shield'); f.use('consecration'); f.use('shield_bash', e); },
     arcanist: (f, e) => { f.use('fireball', e); f.run(0.5); f.use('frost_nova'); f.use('lightning_strike', e); },
     ranger: (f, e) => { f.use('venom_arrow', e); f.run(0.5); f.use('bramble_snare', e); },
     reaver: (f, e) => { e.hp = e.maxHp * 0.39; f.use('blood_howl'); f.use('rend', e); },
   };
-  for (const cls of CLASS_IDS) {
-    const id = OMENS_OF[cls], z = cls === 'ranger' ? 16 : 2.5, cold = new Field(cls), a = cold.foe(0, cls === 'ranger' ? 8 : z); cold.hold(a); a.rootUntil = 0;
+  for (const cls of DEEP_CLASSES) {
+    const id = OMENS_OF[cls]!, z = cls === 'ranger' ? 16 : 2.5, cold = new Field(cls), a = cold.foe(0, cls === 'ranger' ? 8 : z); cold.hold(a); a.rootUntil = 0;
     const mashed = cold.loss(a, () => cold.use(id, a)); assert.equal(cold.last!.well, false); assert.equal(Math.round(time(cold, id)), ABILITIES[id].cooldown);
     const f = new Field(cls), e = f.foe(0, z); f.hold(e); setups[cls](f, e); f.do({ c: 'target', id: e.id }); assert.deepEqual(f.sim.snapshot().players[0].omens, [true, true, true], cls);
     const planned = f.loss(e, () => f.use(id, e)); assert.equal(f.last!.well, true); assert.ok(time(f, id) < ABILITIES[id].cooldown * 0.7, 'ready again sooner'); ratio[cls] = planned / mashed;
@@ -97,7 +99,7 @@ test('dying or leaving clears what deep spells left behind', () => {
 });
 
 test('each lesson lends its spell and wants it used well', () => {
-  for (const cls of CLASS_IDS) {
+  for (const cls of DEEP_CLASSES) {
     const list = QUEST_LIST.filter((q) => q.chapter === 'deep' && q.cls === cls); assert.deepEqual(list.map((q) => q.lends), DEEP_SPELLS[cls].map((a) => a.id)); for (const a of DEEP_SPELLS[cls]) assert.equal(new Set(SPELLBOOK[a.id].pages).size, 3);
     const f = new Field(cls), s = f.p.save, id = list[0].id, n = NPC_BY_ID[CALLINGS[cls].teacher]; s.spells = CLASS_ABILITIES[cls].slice(0, 4).map((a) => a.id); s.quests.q4 = { status: 'done', progress: [5] }; assert.ok(!isAvailable(s, id), 'the ordinary spells come first'); s.spells = CLASS_ABILITIES[cls].map((a) => a.id); assert.ok(isAvailable(s, id));
     f.at(n.x, n.z + 1.5); f.do({ c: 'accept', quest: id }); assert.ok(knows(s, list[0].lends!)); assert.ok(f.events.some((e) => e.e === 'story'));

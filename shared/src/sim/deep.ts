@@ -23,7 +23,7 @@ const LINE_MIN = 3, LINE_MAX = 14, STAR = { after: 2.5, core: 1.5, edge: 0.2, bu
 
 /* ---------- Omens ---------- */
 /** Which spell of each class reads omens. */
-export const OMENS_OF = Object.fromEntries(Object.entries(DEEP_SPELLS).map(([cls, l]) => [cls, l.find((a) => a.deep!.kind === 'omens')!.id])) as Record<ClassId, DeepId>;
+export const OMENS_OF = Object.fromEntries(Object.entries(DEEP_SPELLS).map(([cls, l]) => [cls, l.find((a) => a.deep!.kind === 'omens')?.id])) as Partial<Record<ClassId, DeepId>>;
 const hallowed = (sim: GameSim, p: Player, e: Enemy) => p.grounds.find((g) => g.id === 'consecration' && dist2(g.x, g.z, e.x, e.z) - sim.def(e).radius <= g.r && Math.abs(g.y - e.y) < 6);
 const venom = (p: Player, e: Enemy) => e.dots.find((d) => d.owner === p.save.id && d.key === 'venom_arrow');
 function omensOn(sim: GameSim, p: Player, e: Enemy): [boolean, boolean, boolean] {
@@ -33,12 +33,13 @@ function omensOn(sim: GameSim, p: Player, e: Enemy): [boolean, boolean, boolean]
     case 'arcanist': return [0, 1, 2].map((s) => e.signs.some((v) => v.by === p.save.id && v.sign === s && v.until > t)) as [boolean, boolean, boolean];
     case 'ranger': return [dist2(p.x, p.z, e.x, e.z) >= FAR, e.state === 'stunned' || t < e.slowUntil || t < e.rootUntil, !!venom(p, e)];
     case 'reaver': return [e.dots.some((d) => d.owner === p.save.id && d.key === 'rend'), t < p.howlUntil, e.hp < e.maxHp * FADING];
+    default: return [false, false, false];
   }
 }
 /** What the interface shows for the current target. */
 export function omens(sim: GameSim, p: Player) {
   const e = p.target === null ? undefined : sim.enemies.get(p.target);
-  return e && e.state !== 'dead' && knows(p.save, OMENS_OF[p.save.cls]) ? omensOn(sim, p, e) : null;
+  return e && e.state !== 'dead' && OMENS_OF[p.save.cls] && knows(p.save, OMENS_OF[p.save.cls]!) ? omensOn(sim, p, e) : null;
 }
 const SIGNS: Partial<Record<AbilityId, 0 | 1 | 2>> = { fireball: 0, frost_nova: 1, lightning_strike: 2 };
 /** An Arcanist's spells leave signs for Final Sentence to read. */

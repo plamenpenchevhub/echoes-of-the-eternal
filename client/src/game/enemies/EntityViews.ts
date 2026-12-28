@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ABILITIES, angleDiff, TAU, CHAMPIONS, ENEMIES, GUARD_ANGLE, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
-import { animateDummy, animateHumanoid, animateWolf, newAnim, play, type AnimState } from '../characters/animate';
+import { ABILITIES, angleDiff, type AbilityId, type AllySnap, TAU, CHAMPIONS, ENEMIES, GUARD_ANGLE, lerp, RACES, type EnemySnap, type EnemyType, type PlayerSnap, type SimEvent, type Snapshot } from '@echoes/shared';
+import { animateDummy, animateHumanoid, animateWolf, newAnim, play, type ActionKind, type AnimState } from '../characters/animate';
 import { buildHumanoid, ENEMY_LOOKS, humanoidGeometry, playerLook } from '../characters/humanoid';
 import { Body, type Rig } from '../characters/Rig';
 import { GeoBuilder } from '../render/GeoBuilder';
@@ -25,12 +25,25 @@ function dressStuck(v: EnemyView, embers: number, arrows: number) {
   for (let i = 0; i < embers + arrows; i++) { const hot = i < embers, a = i * 2.4, m = new THREE.Mesh(hot ? stuckIn.ember : stuckIn.arrow, hot ? stuckIn.hot : stuckIn.shaft), r = beast ? 0.3 : 0.27; m.position.set(Math.sin(a) * r, low + ((i * 0.37) % 0.55), Math.cos(a) * r); if (!hot) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.sin(a), 0.35, Math.cos(a)).normalize()); g.add(m); } v.rig.root.add(g);
 }
 export interface EnemyView { snap: EnemySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; scale: number; shield: THREE.Mesh | null; light: THREE.Mesh | null; stuck?: THREE.Group | null; stuckKey?: number }
-export interface PlayerView { snap: PlayerSnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; shield: ReturnType<typeof shieldMesh>; look: string; /** Built the first time the player takes beast form. */ wolf: Rig | null; torches: THREE.Group | null; /** Left behind by a dodge. */ copy: Rig | null; copyAnim: AnimState }
+export interface PlayerView { snap: PlayerSnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; shield: ReturnType<typeof shieldMesh>; look: string; /** Built the first time the player takes beast form. */ wolf: Rig | null; claws?: THREE.Mesh[]; torches: THREE.Group | null; /** Left behind by a dodge. */ copy: Rig | null; copyAnim: AnimState }
+/** Someone a player has called to their side. */
+interface AllyView { snap: AllySnap; rig: Rig; anim: AnimState; x: number; y: number; z: number; yaw: number; /** 0 while standing up, 1 when there, and back to 0 when leaving. */ here: number; gone: boolean }
+/** The forgotten wear what they had on. There is not much left of it. */
+const WRAITH = { ...ENEMY_LOOKS.singer, torso: '#3f8f88', trim: '#c8fff4', hood: '#2f6f6a', skin: '#c8fff0', eyes: '#eafff8', cape: '#2f6f6a', weapon: 'none' as const };
 const lookKey = (p: PlayerSnap) => JSON.stringify([p.race, p.cls, p.appearance, p.equipment]);
 
+/** The gestures that belong to the younger callings, the arts and the ultimates: which one, how long it winds up, and how long it lasts. */
+const MOVES: Partial<Record<AbilityId, [ActionKind, number, number]>> = {
+  shadow_strike: ['twin', 0.05, 0.36], crippling_cut: ['low', 0.05, 0.32], umbral_daggers: ['fling', 0.06, 0.3], deaths_embrace: ['twin', 0.08, 0.4],
+  siphon_life: ['draw', 0.12, 0.7], crimson_chains: ['draw', 0.1, 0.5], blood_pact: ['heart', 0.2, 0.5], crimson_dominion: ['burst', 0.22, 0.55],
+  wild_cleave: ['sweep', 0.07, 0.34], thornbind: ['plant', 0.14, 0.45], spirit_companion: ['plant', 0.14, 0.4], wrath_of_the_ancients: ['plant', 0.24, 0.7],
+  wraithcall: ['lift', 0.2, 0.5], spirit_ward: ['heart', 0.16, 0.5], soul_chains: ['draw', 0.1, 0.5], army_of_the_forgotten: ['lift', 0.34, 0.8],
+  divine_reckoning: ['slam', 0.18, 0.5], cataclysm: ['lift', 0.1, 0.6], arcane_nova: ['burst', 0.08, 0.4], final_account: ['sweep', 0.08, 0.42],
+};
 /** Keeps a 3D view for every enemy and player, and interpolates between snapshots. */
 export class EntityViews {
   readonly group = new THREE.Group(); readonly enemies = new Map<number, EnemyView>(); readonly players = new Map<string, PlayerView>();
+  private allies = new Map<number, AllyView>(); private wraith: Body | null = null; private moonWolf: Body | null = null;
   private buffer: { at: number; snap: Snapshot }[] = []; private offset: number | null = null; private clock = 0;
   constructor(scene: THREE.Scene, private delay: number, private selfId: string) { scene.add(this.group); }
 
@@ -77,6 +90,7 @@ export class EntityViews {
     }
     for (const [id, v] of this.enemies) if (!seenE.has(id)) { v.rig.dispose(); this.enemies.delete(id); }
 
+    this.friends(a.snap, b.snap, k, dt, cam);
     const prevP = new Map(a.snap.players.map((e) => [e.id, e])), latest = new Map(newest.players.map((e) => [e.id, e])), seenP = new Set<string>();
     for (const n0 of b.snap.players) {
       const n = latest.get(n0.id) ?? n0; seenP.add(n.id); const p = prevP.get(n.id) ?? n0, v = this.players.get(n.id) ?? this.makePlayer(n), key = lookKey(n);
@@ -89,6 +103,22 @@ export class EntityViews {
     for (const [id, v] of this.players) if (!seenP.has(id)) { v.rig.dispose(); v.wolf?.dispose(); v.copy?.dispose(); if (v.copy) this.group.remove(v.copy.root); this.players.delete(id); }
   }
 
+  /** Wolves of moonlight and the forgotten dead. All of one kind share one body. */
+  private friends(a: Snapshot, b: Snapshot, k: number, dt: number, cam: THREE.Vector3) {
+    const before = new Map(a.allies.map((o) => [o.id, o])), seen = new Set<number>();
+    for (const n of b.allies) {
+      seen.add(n.id); const wolf = n.kind === 'wolf'; let v = this.allies.get(n.id);
+      if (!v) { const rig = wolf ? buildWolf((this.moonWolf ??= new Body(wolfGeometry()))) : buildHumanoid(WRAITH, (this.wraith ??= new Body(humanoidGeometry(WRAITH)))); rig.root.scale.setScalar((wolf ? 1 : 0.98) * n.size); rig.material.color.set(wolf ? '#a8ccff' : '#8ff0dc'); rig.material.uDissolve.value = 1; rig.shadow = false; this.group.add(rig.root); v = { snap: n, rig, anim: newAnim(), x: n.x, y: n.y, z: n.z, yaw: n.yaw, here: 0, gone: false }; this.allies.set(n.id, v); }
+      const p = before.get(n.id) ?? n, jump = Math.hypot(n.x - p.x, n.z - p.z) > 6, x = jump ? n.x : lerp(p.x, n.x, k), y = jump ? n.y : lerp(p.y, n.y, k), z = jump ? n.z : lerp(p.z, n.z, k), sp = dt > 0 && !jump ? Math.hypot(x - v.x, z - v.z) / dt : 0;
+      if (n.strikes !== v.snap.strikes) play(v.anim, wolf ? 'melee' : 'cast', 0.06, 0.32); v.snap = n; v.anim.speed = lerp(v.anim.speed, Math.min(sp, 10), Math.min(1, dt * 10)); v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n.yaw) * k) * Math.min(1, dt * 14);
+    }
+    for (const [id, v] of this.allies) {
+      if (!seen.has(id)) v.gone = true; v.here = Math.min(1, Math.max(0, v.here + dt * (v.gone ? -2.2 : 2))); if (v.gone && v.here <= 0) { v.rig.dispose(); this.allies.delete(id); continue; }
+      const wolf = v.snap.kind === 'wolf', float = wolf ? 0 : 0.16 + Math.sin(this.clock * 2.2 + id) * 0.07; v.rig.root.position.set(v.x, v.y + float - (1 - v.here) * 0.8, v.z); v.rig.root.rotation.y = v.yaw; v.rig.distance = Math.hypot(v.x - cam.x, v.z - cam.z);
+      // They are never quite all there
+      v.rig.material.uDissolve.value = 1 - v.here * (wolf ? 0.9 : 0.8); if (wolf) animateWolf(v.rig, v.anim, dt); else { const run = v.anim.speed; v.anim.speed = Math.min(0.15, run); animateHumanoid(v.rig, v.anim, dt); v.anim.speed = run; } v.rig.tick(dt);
+    }
+  }
   /** A pale double that stands where the player was. */
   private copyOf(v: PlayerView, n: PlayerSnap, dt: number) {
     if (!n.copy) { if (v.copy?.root.visible) v.copy.root.visible = false; return; }
@@ -99,11 +129,20 @@ export class EntityViews {
   /** Beast form, mist and circling torches. */
   private guise(v: PlayerView, n: PlayerSnap, dt: number) {
     const beast = n.form === 'beast' && !n.dead, gone = n.form === 'mist' ? 0.72 : n.form === 'veil' ? 0.6 : 0, u = v.rig.material.uDissolve; u.value += (gone - u.value) * Math.min(1, dt * 7); if (!gone && u.value < 0.01) u.value = 0;
-    v.rig.material.color.set(n.form === 'mist' ? '#ff6a7a' : n.form === 'veil' ? '#a9c0a0' : '#ffffff');
+    v.rig.material.color.set(n.form === 'mist' ? '#ff6a7a' : n.form === 'veil' ? (n.cls === 'nightblade' ? '#8f7ad8' : '#a9c0a0') : n.form === 'feral' ? '#ffd8b8' : '#ffffff');
     if (beast && !v.wolf) { v.wolf = buildWolf(); v.wolf.root.scale.setScalar(1.35); v.wolf.material.color.set('#c9d6ff'); v.rig.root.add(v.wolf.root); }
-    v.rig.body = !beast; if (v.wolf) { v.wolf.root.visible = beast; if (beast) { animateWolf(v.wolf, v.anim, dt); v.wolf.tick(dt); } } if (!beast) animateHumanoid(v.rig, v.anim, dt);
+    this.claws(v, n.form === 'feral' && !n.dead); v.rig.body = !beast; if (v.wolf) { v.wolf.root.visible = beast; if (beast) { animateWolf(v.wolf, v.anim, dt); v.wolf.tick(dt); } } if (!beast) animateHumanoid(v.rig, v.anim, dt);
     if (n.torches && !v.torches) { const b = new GeoBuilder(); for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3, x = Math.sin(a) * 1.25, z = Math.cos(a) * 1.25; b.cyl(0.05, 0.035, 0.6, '#5b3d28', [x, 0, z]); b.ball(0.13, '#ffb04a', [x, 0.42, z], [0.8, 1.7, 0.8], { glow: 1.8 }, 0); } v.torches = new THREE.Group(); v.torches.add(new THREE.Mesh(b.build(), worldMaterial)); v.torches.position.y = 1.35; v.rig.root.add(v.torches); }
     if (v.torches) { v.torches.visible = n.torches && !n.dead; v.torches.rotation.y += dt * 2.6; }
+  }
+  /** Halfway to the wolf: claws and a back full of bristles, over whatever the player is wearing. */
+  private claws(v: PlayerView, on: boolean) {
+    if (on && !v.claws) {
+      v.claws = []; const part = (bone: string, f: (b: GeoBuilder) => void) => { const b = new GeoBuilder(); f(b); const m = new THREE.Mesh(b.build(), worldMaterial); v.rig.bones[bone].add(m); v.claws!.push(m); };
+      for (const hand of ['shield', 'weapon']) part(hand, (b) => { for (let i = 0; i < 4; i++) b.cone(0.016, 0.2, '#efe6d2', [(i - 1.5) * 0.028, -0.1, 0.05], [2.5, 0, 0], undefined, 5); });
+      part('spine', (b) => { for (let r = 0; r < 4; r++) for (let i = 0; i < 7; i++) b.cone(0.045, 0.3, r % 2 ? '#4a4048' : '#6a5f66', [(i - 3) * 0.055, 0.28 - r * 0.09, -0.15 + Math.abs(i - 3) * 0.018], [-2.1 - r * 0.12, 0, (3 - i) * 0.14], undefined, 5); });
+    }
+    for (const m of v.claws ?? []) m.visible = on;
   }
   view(id: string | number): EnemyView | PlayerView | undefined { return typeof id === 'number' ? this.enemies.get(id) : this.players.get(id); }
   /** A point on an entity; `h` is a fraction of its height. */
@@ -112,9 +151,9 @@ export class EntityViews {
   /** Plays the animation that belongs to an event. */
   animate(ev: SimEvent) {
     if (ev.e === 'swing') { const v = this.view(ev.source); if (!v) return; const enemy = typeof ev.source === 'number' ? (v as EnemyView).snap : null, w = enemy ? ENEMIES[enemy.type].windup : 0; if (!enemy) { if (ev.kind === 'melee') play(v.anim, 'melee', 0.1, 0.32); else if (ev.kind === 'bow') play(v.anim, 'bow', 0.08, 0.3); return; } play(v.anim, ev.kind === 'cast' ? 'raise' : ev.kind, ev.kind === 'heavy' && !ENEMIES[enemy.type].boss ? 1.05 : ev.kind === 'slam' ? 1.5 : ev.kind === 'cast' ? 1.3 : w, ev.kind === 'slam' ? 0.5 : 0.35); }
-    else if (ev.e === 'ability') { const v = this.view(ev.source); if (!v) return; const a = ABILITIES[ev.id]; if (ev.id === 'holy_strike' || ev.id === 'cleave' || ev.id === 'rend') play(v.anim, 'melee', 0.06, 0.32); else if (ev.id === 'crimson_feast' || ev.id === 'red_reckoning' || ev.id === 'verdict') play(v.anim, 'heavy', 0.08, 0.36); else if (ev.id === 'swift_shot' || ev.id === 'forty_first_arrow' || ev.id === 'venom_arrow') play(v.anim, 'bow', 0.05, 0.3); else if (ev.id === 'shield_bash' || ev.id === 'answering_shield') play(v.anim, 'bash', 0.05, 0.3); else if (a.target === 'enemy') play(v.anim, 'cast', 0.05, 0.35); else play(v.anim, 'raise', 0.18, 0.4); }
-    else if (ev.e === 'power') { const v = this.view(ev.source); if (v) play(v.anim, ev.id === 'wolfs_leap' || ev.id === 'ground_breaker' ? 'heavy' : ev.id === 'grave_volley' ? 'bow' : ev.target === null ? 'raise' : 'cast', 0.1, 0.4); }
+    else if (ev.e === 'ability') { const v = this.view(ev.source); if (!v) return; const a = ABILITIES[ev.id]; if (MOVES[ev.id]) play(v.anim, ...MOVES[ev.id]!); else if (ev.id === 'holy_strike' || ev.id === 'cleave' || ev.id === 'rend') play(v.anim, 'melee', 0.06, 0.32); else if (ev.id === 'crimson_feast' || ev.id === 'red_reckoning' || ev.id === 'verdict') play(v.anim, 'heavy', 0.08, 0.36); else if (ev.id === 'swift_shot' || ev.id === 'forty_first_arrow' || ev.id === 'venom_arrow') play(v.anim, 'bow', 0.05, 0.3); else if (ev.id === 'shield_bash' || ev.id === 'answering_shield') play(v.anim, 'bash', 0.05, 0.3); else if (a.target === 'enemy') play(v.anim, 'cast', 0.05, 0.35); else play(v.anim, 'raise', 0.18, 0.4); }
+    else if (ev.e === 'power') { const v = this.view(ev.source); if (v) play(v.anim, ev.id === 'wolfs_leap' || ev.id === 'ground_breaker' ? 'heavy' : ev.id === 'grave_volley' ? 'bow' : ev.id === 'feral_transformation' || ev.id === 'infernal_surge' || ev.id === 'radiant_pulse' ? 'burst' : ev.target === null ? 'raise' : 'cast', 0.1, 0.4); }
     else if (ev.e === 'damage') { const v = this.view(ev.target); if (!v) return; v.rig.hit(ev.school === 'frost' ? '#6fc8ff' : ev.school === 'nature' ? '#8ee06a' : ev.school === 'blood' ? '#ff3a4a' : ev.school === 'physical' ? '#ffffff' : '#ff9a60'); if (!v.anim.action) play(v.anim, 'hurt', 0, 0.22); }
   }
-  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); for (const v of this.players.values()) v.copy?.dispose(); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); }
+  dispose() { for (const v of [...this.enemies.values(), ...this.players.values()]) v.rig.dispose(); for (const v of this.players.values()) v.copy?.dispose(); this.enemies.clear(); this.players.clear(); for (const b of this.bodies.values()) b.dispose(); this.bodies.clear(); for (const v of this.allies.values()) v.rig.dispose(); this.allies.clear(); this.wraith?.dispose(); this.moonWolf?.dispose(); }
 }

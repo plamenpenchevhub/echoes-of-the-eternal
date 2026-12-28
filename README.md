@@ -53,29 +53,30 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 | Left click | Select, talk, open, attack | Enter | Chat |
 | R | Autorun | Esc | Close windows, menu |
 | P | Your Path: runes, echoes, oaths, growth, curse, choices | Z, X, V, G | Powers from echoes, gods and curses |
-| T, H, N | Deep spells, once your teacher has taught them | | |
+| T, H, N | Deep spells, once your teacher has taught them | Y | Ultimate |
+| 8, 9 | The two abilities of your race | U, O | The Arcanist's Rift Step and Arcane Nova |
 
 ## What is in the game
 
 - **World.** Hollowmere with its square, smithy, inn and chapel; the Gloamwood; Ashfang bandit camp; the lake Mirrormere; the ruins of Vael; a graveyard; and the crypt. Further out: the Withered Farm, the Drowned Mire, Harrow Keep with a tower to climb, the Broken Choir, Greymaw's Boneyard, the Heartwood, the Weeping Falls, Starfall Hollow, the Fallen King and the Shut Gate. One seamless map with a day and night cycle, footpaths, signposts, deer, rabbits and crows, and air and light of its own for each place.
 - **Exploring.** Sixteen places to find, each worth some experience the first time. Fifteen memories, pale figures who relive a moment of the old world; the map keeps them, and every fifth uncovers a rune. Nine waystones that carry you between those you have woken, outside fights. Fifteen hidden chests. The map (M) shows question marks where you have not been.
-- **Races.** Human (more experience), Vargr (wolf-blooded, hits wounded enemies harder) and Upir (pale and undying, heals from the damage it deals). Each can be male or female and has its own model, hairstyles, colours and starting attributes.
-- **Classes.** Templar (sword and shield), Arcanist (spells), Ranger (bow, poison and roots) and Reaver (great axe, bleeding and self-healing). Any race can be any class.
-- **Progression.** Five abilities per class. You start with two, and a teacher in the village gives you the other three as you follow your class's story. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
-- **Deep spells (T, H, N).** Three more per class, taught by the class teacher after "The Forgotten Dead", once you know all five abilities. They are weak when pressed at random and strong when planned, and one used well is ready again 40% sooner. They come in three kinds:
-  - **Omens.** Set up three conditions on one enemy, then spend them all. The lamps on the button show which hold. Verdict, The Final Sentence, The Forty-First Arrow and The Red Reckoning.
+- **Races.** Human, Highborn Elf, Vampyre (Upir), Werekin (Vargr), Nephilim and Ashborn. Each has its own attributes, a passive, two abilities (keys 8 and 9), an heirloom, a first quest and its own look, and can be male or female.
+- **Classes.** Templar, Arcanist, Nightblade, Bloodweaver, Warden and Soulbinder, and the two elder callings, Ranger and Reaver. Each has its own passive and ultimate, and most have a resource of their own: Resolve, Mana, Focus, Blood Essence, Spirit or Soul Fragments. Any race can be any class.
+- **Progression.** Five abilities for the elder four classes and four for the newer ones. You start with two, and a teacher in the village gives you the others as you follow your class's story. Every class gets its ultimate (Y) from a quest at level 5. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
+- **Deep spells (T, H, N).** Three more for the Templar, Arcanist, Ranger and Reaver, taught by the class teacher after "The Forgotten Dead", once you know all five abilities. They are weak when pressed at random and strong when planned, and one used well is ready again 40% sooner. They come in three kinds:
+  - **Omens.** Set up three conditions on one enemy, then spend them all. The lamps on the button show which hold. Judgment, The Final Sentence, The Forty-First Arrow and The Red Reckoning.
   - **Answers.** Cast in the last 0.9 seconds before a marked attack lands, or an arrow. Answering Shield, Mirror Page, Fox-Step and Open Guard.
   - **Places.** Where and when you use them decides everything. Road of Light, Falling Star, Briar Line and Shared Debt.
 - **The Restless Deep.** A dungeon that is never the same twice, from level 3. A stone door stands west of the crypt road, marked on the map.
   - **Runs.** Rooms, enemies, goals and the order of four bosses are drawn anew each time, on four kinds of floor. Every door shows what waits behind it. After each boss you climb out with everything or go deeper. If you fall, you keep half, and all cinders.
   - **Bargains and blessings.** Twelve bargains trade a danger for a reward, such as enemies that burst when they die for twice the runes. Eighteen blessings make you stronger. Both last for one run. Cinders buy lasting help for later runs.
   - **Enemies that break habits.** The Barrow Warden has a shield you must get behind. The Grave Singer heals the others until you stop her. The Listener blocks a spell it has just heard and strikes back.
-- **Rare finds.** Twenty things that each change a rule instead of raising a number: three per class and eight for anyone. A staff whose fireballs wait until you set them off, a shield that makes the next spell free but stops your healing, boots that leave a copy of you behind.
+- **Rare finds.** Twenty things that each change a rule instead of raising a number: three for each of the elder four classes and eight for anyone. A staff whose fireballs wait until you set them off, a shield that makes the next spell free but stops your healing, boots that leave a copy of you behind.
   - **Homes.** Each one belongs to a certain boss, a rare visitor or a hidden place. Every try without luck raises the next chance. From floor 2 of the Restless Deep, any boss may carry any find that is not hidden.
   - **The book (P, Rare finds).** It shows what you have, what it does and what it asks for, and gives a hint for each one you have not found. Villagers and memories know more about some of them.
   - **Wearing and melting.** Two at once, never changed during a fight. They keep pace with your level. Hakon melts spare copies of any find to strengthen another, up to four strengths.
 - **Your Path (P).** Six systems that stack on top of the class, so two characters of one class can play nothing alike:
-  - **Runes.** Three for each ability, 60 in all. A rune changes what the ability does: Fireball becomes a wall of fire, three homing skulls or a buried trap. They come from quests, chests, bosses and rare kills, and Hakon carves one for gold.
+  - **Runes.** Three for each ability on keys 1 to 5. A rune changes what the ability does: Fireball becomes a wall of fire, three homing skulls or a buried trap. They come from quests, chests, bosses and rare kills, and Hakon carves one for gold.
   - **Echoes.** Kill something often enough and you learn what it knew. Nine enemies, each a power for Z or X, or a passive. Two powers and three passives at once.
   - **Oaths.** Hel, Skadi, Hecate, Ares, the Morrigan, Cernunnos, Perun and Veles listen at the Ring of Oaths, south of the village. Swear to one at level 3 and a second at level 6. Each has deeds that please it, gifts, and a miracle on V. Rivals resent sharing you, and some pairs give a gift of their own.
   - **Growth.** You get better at what you do: thirteen disciplines, from Fire to Evasion, each with a mastery at rank 5.
@@ -83,8 +84,9 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
   - **Choices.** What you do with five beaten enemies is permanent, changes your character and changes what people say to you.
 - **The king, called back.** After the story, the seal in the ruins of Vael summons a stronger Hollow King, again and again.
 - **Enemies.** Forest Wolf, Corrupted Bandit, Skeleton Warrior, Undead Archer, three named champions, and two bosses with phases. Attacks are telegraphed on the ground and can be dodged.
-- **Story.** One search in three chapters: who walked nine people out of the village at night, and what the king wants with them. "The Awakening of the Crypt" has eight quests, "The King at the Door" four, and "After the Door" one. After most chapter-one quests, Ilka at the north gate also pays a repeatable bounty.
-- **Callings.** Each class has its own five-part story with one teacher: Ysolde for the Templar, Maren for the Arcanist, Bram for the Ranger, Hakon for the Reaver. The first three parts each teach an ability, the fourth gives a skill point, and the fifth asks a question whose answer decides which rune you get. The parts open as the main story goes on.
+- **Story.** One search in three chapters: who walked nine people out of the village at night, and what the king wants with them. Beside it runs the Echo thread, four quests that lead from strange fish to the Sundering, and one short story for each race. After most chapter-one quests, Ilka at the north gate also pays a repeatable bounty.
+- **Lore.** Eight documents in `docs` hold the world, its history, races, classes, powers, regions, story and balance. Start with [WORLD_LORE.md](docs/WORLD_LORE.md). Each says what is in the game and what is only proposed.
+- **Callings.** Each class has its own story with one teacher. The Templar, Arcanist, Ranger and Reaver have five parts: the first three each teach an ability, the fourth gives a skill point, and the fifth asks a question whose answer decides which rune you get. The newer classes have three parts. The parts open as the main story goes on.
 - **Spellbook (C, Spells).** Every ability has a story in three pages, opened at ranks 1, 3 and 5. Rank 5 also gives its true name. The pages change no numbers.
 - **Items.** Ten equipment slots, four rarities, loot, chests, two shops, potions. Worn gear shows on your character.
 - **Online.** Shared enemies and world, chat, other players with their appearance and gear, accounts, and characters stored in SQLite.

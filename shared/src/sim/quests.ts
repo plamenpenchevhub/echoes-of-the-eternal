@@ -1,6 +1,6 @@
 import { ABILITIES, CLASS_ABILITIES, type AbilityId } from '../data/abilities';
 import { SPELLBOOK } from '../data/spellbook';
-import { SPOT_QUEST, QUESTS, QUEST_LIST, questXp, textOf, type Objective, type QuestId } from '../data/quests';
+import { SPOT_QUEST, taughtBy, QUESTS, QUEST_LIST, questXp, textOf, type Objective, type QuestId } from '../data/quests';
 import { addItem, freeSlots, removeItem } from './inventory';
 import { earnFavour, findRune, giveRune } from './path';
 import type { CharacterSave, Player } from './types';
@@ -8,12 +8,14 @@ import type { GameSim } from './GameSim';
 
 export function isAvailable(save: CharacterSave, id: QuestId) {
   const q = QUESTS[id];
-  return !save.quests[id] && (!q.cls || q.cls === save.cls) && (q.requires ?? []).every((r) => save.quests[r]?.status === 'done') && (!q.lends || CLASS_ABILITIES[save.cls].every((a) => save.spells.includes(a.id)));
+  return !save.quests[id] && (!q.cls || q.cls === save.cls) && (!q.race || q.race === save.race) && (q.requires ?? []).every((r) => save.quests[r]?.status === 'done') && (!q.lends || CLASS_ABILITIES[save.cls].every((a) => save.spells.includes(a.id)));
 }
 /** The next quest nobody has picked up yet, used for tracker hints. */
 export const nextQuest = (save: CharacterSave) => QUEST_LIST.find((q) => typeof q.chapter === 'number' && isAvailable(save, q.id)) ?? null;
 /** The next step of the class story, when it waits to be picked up. */
 export const nextLesson = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'calling' && isAvailable(save, q.id)) ?? null;
+/** The short story of the character's own people. */
+export const nextKin = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'kin' && isAvailable(save, q.id)) ?? null;
 /** The next lesson in deep spells. */
 export const nextDeep = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'deep' && isAvailable(save, q.id)) ?? null;
 /** What someone has to say about a quest in progress. */
@@ -81,7 +83,7 @@ export function turnIn(sim: GameSim, p: Player, id: QuestId, answer?: unknown) {
   for (const g of [...p.save.path.oaths]) earnFavour(sim, p, g, 10);
   p.save.skillPoints += q.rewards.points ?? 0;
   if (/^q[2-8]$/.test(id)) findRune(sim, p);
-  if (q.teaches) learn(sim, p, q.teaches);
+  const spell = taughtBy(q, p.save.cls); if (spell) learn(sim, p, spell);
   if (q.choice) {
     const o = q.choice.options[choice!];
     if (o.rune && !giveRune(sim, p, o.rune)) findRune(sim, p);

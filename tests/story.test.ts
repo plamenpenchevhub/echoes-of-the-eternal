@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CALLINGS, CLASS_ABILITIES, CLASS_IDS, createCharacter, GameSim, heightAt, isAvailable, knows, NPC_BY_ID, pagesOpen, questLine, questMarkers, QUEST_LIST, QUESTS, reaction, RUNES, sanitizeSave, SPELLBOOK, SPOT_IDS, SPOT_QUEST, SPOTS, textOf, type CharacterSave, type ClassId, type Command, type QuestId, type SimEvent, type SpotId } from '../shared/src/index';
+import { ARTS, ULTIMATES, CALLING_LETTER, CALLINGS, taughtBy, CLASS_ABILITIES, CLASS_IDS, createCharacter, GameSim, heightAt, isAvailable, knows, NPC_BY_ID, pagesOpen, questLine, questMarkers, QUEST_LIST, QUESTS, reaction, RUNES, sanitizeSave, SPELLBOOK, SPOT_IDS, SPOT_QUEST, SPOTS, textOf, type CharacterSave, type ClassId, type Command, type QuestId, type SimEvent, type SpotId } from '../shared/src/index';
 
-const LETTER: Record<ClassId, string> = { templar: 't', arcanist: 'a', ranger: 'r', reaver: 'v' };
+const LETTER = CALLING_LETTER, last = (cls: ClassId) => `${LETTER[cls]}${`${LETTER[cls]}5` in QUESTS ? 5 : 3}` as QuestId;
 const fresh = (cls: ClassId) => createCharacter('me', 'Tester', cls, { skin: 0, hair: 0, hairStyle: 0 });
 const finish = (s: CharacterSave, ...ids: QuestId[]) => { for (const id of ids) s.quests[id] = { status: 'done', progress: QUESTS[id].objectives.map((o) => o.count) }; };
 class Stage {
@@ -18,9 +18,10 @@ test('every quest can be reached, and every text and spot has a home', () => {
   for (const cls of CLASS_IDS) {
     const s = fresh(cls); finish(s, 'q1'); let n = 0;
     for (;;) { const q = QUEST_LIST.find((v) => v.chapter !== 'bounty' && isAvailable(s, v.id)); if (!q) break; n++; for (const t of [q.offer, q.progress, q.complete]) assert.ok(textOf(t, s).length > 20); finish(s, q.id); }
-    assert.equal(n, 17, 'twelve more main quests and five of the class'); assert.equal(CLASS_ABILITIES[cls].filter((a) => a.unlock <= 1 || QUEST_LIST.some((q) => q.teaches === a.id && s.quests[q.id])).length, 5);
+    const steps = Number(last(cls)[1]); assert.equal(n, 17 + steps, 'twelve more main quests, four about the Sundering, one of the people, and those of the class'); assert.ok(CLASS_ABILITIES[cls].every((a) => a.unlock <= 1 || QUEST_LIST.some((q) => q.teaches === a.id && s.quests[q.id])));
+    for (const a of [ULTIMATES[cls], ...ARTS[cls]]) { assert.ok(QUEST_LIST.some((q) => taughtBy(q, cls) === a.id && s.quests[q.id]), `${a.id} is taught`); assert.equal(new Set(SPELLBOOK[a.id].pages).size, 3); }
     for (const a of CLASS_ABILITIES[cls]) assert.equal(new Set(SPELLBOOK[a.id].pages).size, 3);
-    const last = QUESTS[`${LETTER[cls]}5` as QuestId]; for (const o of last.choice!.options) assert.ok(CLASS_ABILITIES[cls].some((a) => a.id === RUNES[o.rune!].ability));
+    for (const o of QUESTS[last(cls)].choice!.options) assert.ok(CLASS_ABILITIES[cls].some((a) => a.id === RUNES[o.rune!].ability));
   }
   for (const id of SPOT_IDS) assert.ok(SPOT_QUEST[id], `${id} belongs to a quest`); assert.equal(pagesOpen(1), 1); assert.equal(pagesOpen(3), 2); assert.equal(pagesOpen(5), 3);
 });
@@ -40,7 +41,7 @@ test('spells come from the story, not from levels', () => {
 
 test('questions are asked when a quest ends, and the answer stays', () => {
   for (const cls of CLASS_IDS) for (const choice of [0, 1] as const) {
-    const id = `${LETTER[cls]}5` as QuestId, s = fresh(cls); finish(s, 'q1'); s.quests[id] = { status: 'ready', progress: QUESTS[id].objectives.map((o) => o.count) }; const g = new Stage(s), rune = QUESTS[id].choice!.options[choice].rune!;
+    const id = last(cls), s = fresh(cls); finish(s, 'q1'); s.quests[id] = { status: 'ready', progress: QUESTS[id].objectives.map((o) => o.count) }; const g = new Stage(s), rune = QUESTS[id].choice!.options[choice].rune!;
     g.npc(CALLINGS[cls].teacher); g.do({ c: 'turnin', quest: id }); g.do({ c: 'turnin', quest: id, choice: 7 as 0 }); assert.equal(s.quests[id]!.status, 'ready', 'it needs an answer');
     g.do({ c: 'turnin', quest: id, choice }); g.do({ c: 'turnin', quest: id, choice: choice ? 0 : 1 }); assert.equal(s.quests[id]!.choice, choice); assert.deepEqual(s.path.runes, [rune]); assert.ok(reaction(CALLINGS[cls].teacher, s));
     assert.equal(sanitizeSave(JSON.parse(JSON.stringify(s)))!.quests[id]!.choice, choice);
@@ -57,5 +58,6 @@ test('characters from version 11 keep their spells and their place in the story'
   // Learning a spell that is already known costs nothing and breaks nothing.
   all.quests.t1 = { status: 'ready', progress: [3] }; const g = new Stage(all); g.npc('ysolde'); g.do({ c: 'turnin', quest: 't1' }); assert.equal(all.spells.length, 5); assert.ok(g.events.some((e) => e.e === 'story'));
   // Rubbish in a save is dropped.
-  const bad = JSON.parse(JSON.stringify(all)); bad.spells = ['whirlwind', 5, '__proto__']; bad.found = ['nope', 'm1_order']; bad.quests.t1.choice = 9; const clean = sanitizeSave(bad)!; assert.deepEqual(clean.spells, ['holy_strike', 'shield_bash']); assert.deepEqual(clean.found, ['m1_order'] as SpotId[]); assert.equal(clean.quests.t1!.choice, undefined);
+  // What a finished quest taught comes back; the rest does not.
+  const bad = JSON.parse(JSON.stringify(all)); bad.spells = ['whirlwind', 5, '__proto__']; bad.found = ['nope', 'm1_order']; bad.quests.t1.choice = 9; const clean = sanitizeSave(bad)!; assert.deepEqual(clean.spells, ['holy_strike', 'shield_bash', 'healing_light']); assert.deepEqual(clean.found, ['m1_order'] as SpotId[]); assert.equal(clean.quests.t1!.choice, undefined);
 });
