@@ -53,6 +53,7 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 | Left click | Select, talk, open, attack | Enter | Chat |
 | R | Autorun | Esc | Close windows, menu |
 | P | Your Path: runes, echoes, oaths, growth, curse, choices | Z, X, V, G | Powers from echoes, gods and curses |
+| T, H, N | Deep spells, once your teacher has taught them | | |
 
 ## What is in the game
 
@@ -61,6 +62,10 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 - **Races.** Human (more experience), Vargr (wolf-blooded, hits wounded enemies harder) and Upir (pale and undying, heals from the damage it deals). Each can be male or female and has its own model, hairstyles, colours and starting attributes.
 - **Classes.** Templar (sword and shield), Arcanist (spells), Ranger (bow, poison and roots) and Reaver (great axe, bleeding and self-healing). Any race can be any class.
 - **Progression.** Five abilities per class. You start with two, and a teacher in the village gives you the other three as you follow your class's story. Skill points raise abilities to rank 5. A choice of two talents at levels 3, 5, 7 and 9, which you can change outside combat. Level cap 10.
+- **Deep spells (T, H, N).** Three more per class, taught by the class teacher after "The Forgotten Dead", once you know all five abilities. They are weak when pressed at random and strong when planned, and one used well is ready again 40% sooner. They come in three kinds:
+  - **Omens.** Set up three conditions on one enemy, then spend them all. The lamps on the button show which hold. Verdict, The Final Sentence, The Forty-First Arrow and The Red Reckoning.
+  - **Answers.** Cast in the last 0.9 seconds before a marked attack lands, or an arrow. Answering Shield, Mirror Page, Fox-Step and Open Guard.
+  - **Places.** Where and when you use them decides everything. Road of Light, Falling Star, Briar Line and Shared Debt.
 - **Your Path (P).** Six systems that stack on top of the class, so two characters of one class can play nothing alike:
   - **Runes.** Three for each ability, 60 in all. A rune changes what the ability does: Fireball becomes a wall of fire, three homing skulls or a buried trap. They come from quests, chests, bosses and rare kills, and Hakon carves one for gold.
   - **Echoes.** Kill something often enough and you learn what it knew. Nine enemies, each a power for Z or X, or a passive. Two powers and three passives at once.
@@ -111,6 +116,8 @@ All seven planned phases are in place.
 - `npm test` also covers the story: every step can be reached, every spot stands on open ground, choices give the right rune, and older saves keep their abilities and their place in the story. In Chromium: learning, finding, a choice, the spellbook, the journal and an older character, on Low, from prepared saves.
 - `npm test` also covers the Path: all 60 runes, every echo, god, curse and choice, growth, old saves, and requests for things a player has not earned, both in the simulation and over a real server.
 - The Path in Chromium: all 60 runes and every power used with all four classes on Lowest to High, swearing an oath, both curses offered, a choice made, carving, curing, calling the king back, and choices kept after saving and reloading. Scenes were set up by a script. No console errors.
+
+- `npm test` also covers the deep spells: every one used well and used badly, and their lessons. In Chromium: every deep spell cast with its key, one lesson accepted from its teacher, and the action bar, tooltip and spellbook in a small window. Scenes were set up by a script. No console errors.
 
 - `npm test` also walks from the village to every place, chest, memory and waystone, and checks discoveries, waystone travel and the climb in Harrow Keep. In Chromium: every place in still pictures at High, some at night and on Low and Lowest, plus one discovery, one memory, and waking and travelling by a waystone. Scenes were set up by a script. No console errors.
 

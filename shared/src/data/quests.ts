@@ -2,11 +2,12 @@ import { xpToNext, type ClassId } from './progression';
 import { CHAMPIONS, SEAL, WARDS, type ChampionId, type EnemyType } from './enemies';
 import { NPC_BY_ID } from './npcs';
 import type { PlaceId } from './places';
-import type { AbilityId } from './abilities';
+import type { AbilityId, DeepId } from './abilities';
 import type { RuneId } from './runes';
 import type { CharacterSave } from '../sim/types';
 import { SPOTS, type SpotId } from './spots';
 import { CALLING_QUESTS, type CallingId } from './callings';
+import { LESSON_QUESTS, type LessonId } from './lessons';
 
 /** Words that may depend on what the character has done so far. */
 export type Text = string | ((s: CharacterSave) => string);
@@ -22,22 +23,24 @@ export type Objective = { at?: Marker } & (
   | { type: 'crate'; label: string; count: number }
   | { type: 'talk'; npc: string; label: string; count: number; /** What they have to say about it. */ line?: Text }
   | { type: 'find'; spots: SpotId[]; label: string; count: number }
+  /** Using a deep spell the way it is meant to be used. */
+  | { type: 'well'; ability: DeepId; label: string; count: number }
   | { type: 'cast'; ability: AbilityId; label: string; count: number });
 export interface Marker { x: number; z: number; r: number }
-export type QuestId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'b1' | 'b2' | 'b3' | 'b4' | CallingId;
+export type QuestId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'b1' | 'b2' | 'b3' | 'b4' | CallingId | LessonId;
 /** A question asked when the quest is handed in. The answer is remembered, and can leave a rune. */
 export interface QuestChoice { ask: string; options: [QuestOption, QuestOption] }
 export interface QuestOption { label: string; after: string; rune?: RuneId }
 export interface QuestDef {
-  id: QuestId; order: number; /** Bounties can be taken again after each turn-in. */ chapter: 1 | 2 | 3 | 'calling' | 'bounty'; /** Only this class can take it. */ cls?: ClassId; name: string; giver: string; turnIn: string; level: number; /** All of these must be done. */ requires?: QuestId[];
-  offer: Text; progress: Text; complete: Text; summary: string; choice?: QuestChoice; /** Spell learned when it is handed in. */ teaches?: AbilityId;
+  id: QuestId; order: number; /** Bounties can be taken again after each turn-in. */ chapter: 1 | 2 | 3 | 'calling' | 'deep' | 'bounty'; /** Only this class can take it. */ cls?: ClassId; name: string; giver: string; turnIn: string; level: number; /** All of these must be done. */ requires?: QuestId[];
+  offer: Text; progress: Text; complete: Text; summary: string; choice?: QuestChoice; /** Spell learned when it is handed in. */ teaches?: AbilityId; /** Spell learned at the start, so that it can be practised. The five ordinary ones come first. */ lends?: DeepId;
   objectives: Objective[];
   rewards: { xp: number; gold: number; /** Skill points. */ points?: number; items: Record<ClassId, [string, number][]> };
   /** Where the map marker points while the quest is active. */
   marker: Marker;
 }
 const both = (l: [string, number][]): Record<ClassId, [string, number][]> => ({ templar: l, arcanist: l, ranger: l, reaver: l });
-export const CHAPTERS: Record<QuestDef['chapter'], string> = { 1: 'The Awakening of the Crypt', 2: 'The King at the Door', 3: 'After the Door', calling: 'Your Calling', bounty: 'Bounties' };
+export const CHAPTERS: Record<QuestDef['chapter'], string> = { 1: 'The Awakening of the Crypt', 2: 'The King at the Door', 3: 'After the Door', calling: 'Your Calling', deep: 'Deep Spells', bounty: 'Bounties' };
 const bounty = (id: 'b1' | 'b2' | 'b3' | 'b4', order: number, requires: QuestId, level: number, enemy: EnemyType, count: number, gold: number, marker: Marker, name: string, label: string, offer: string): QuestDef => ({
   id, order, chapter: 'bounty', name, giver: 'guard2', turnIn: 'guard2', level, requires: [requires], offer, summary: `${label}: ${count}. Ilka at the north gate pays for this as often as you like.`,
   progress: 'Coin when the work is done. Those are the rules, and I did not write them.', complete: 'Clean work. Here is your pay. Come back when you want more; there is always more.',
@@ -184,6 +187,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     rewards: { xp: 500, gold: 120, items: both([['health_potion', 3], ['mana_potion', 3]]) }, marker: { x: 0, z: 50, r: 20 },
   },
   ...CALLING_QUESTS,
+  ...LESSON_QUESTS,
   b1: bounty('b1', 11, 'q2', 2, 'wolf', 6, 18, { x: 62, z: 24, r: 24 }, 'Bounty: Pelts', 'Forest Wolves slain', 'Six wolves, any size, any temper. The traders will not use the east road until it is quieter.'),
   b2: bounty('b2', 12, 'q3', 3, 'bandit', 5, 26, { x: -100, z: 0, r: 22 }, 'Bounty: Black Veins', 'Corrupted Bandits defeated', 'For every Ashfang we drop, another walks in out of the trees with black veins. Five of them. Quick, if you can manage it.'),
   b3: bounty('b3', 13, 'q4', 4, 'skeleton', 6, 34, { x: 0, z: -80, r: 27 }, 'Bounty: Restless Bones', 'Skeleton Warriors laid to rest', 'Ysolde pays for this one out of her own purse, and pretends she does not. Six skeletons, back where they belong.'),
@@ -203,7 +207,7 @@ export function questMarkers(q: QuestDef, st: { status: string; progress: number
     return o.at ? [o.at] : [];
   });
   // A spell can be practised anywhere.
-  return own.length || q.objectives.every((o, i) => o.type === 'cast' || st.progress[i] >= o.count) ? own : [q.marker];
+  return own.length || q.objectives.every((o, i) => o.type === 'cast' || o.type === 'well' || st.progress[i] >= o.count) ? own : [q.marker];
 }
 export const QUEST_LIST = Object.values(QUESTS).sort((a, b) => a.order - b.order);
 

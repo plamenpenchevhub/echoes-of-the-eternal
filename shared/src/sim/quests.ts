@@ -1,4 +1,4 @@
-import { ABILITIES } from '../data/abilities';
+import { ABILITIES, CLASS_ABILITIES, type AbilityId } from '../data/abilities';
 import { SPELLBOOK } from '../data/spellbook';
 import { SPOT_QUEST, QUESTS, QUEST_LIST, questXp, textOf, type Objective, type QuestId } from '../data/quests';
 import { addItem, freeSlots, removeItem } from './inventory';
@@ -8,12 +8,14 @@ import type { GameSim } from './GameSim';
 
 export function isAvailable(save: CharacterSave, id: QuestId) {
   const q = QUESTS[id];
-  return !save.quests[id] && (!q.cls || q.cls === save.cls) && (q.requires ?? []).every((r) => save.quests[r]?.status === 'done');
+  return !save.quests[id] && (!q.cls || q.cls === save.cls) && (q.requires ?? []).every((r) => save.quests[r]?.status === 'done') && (!q.lends || CLASS_ABILITIES[save.cls].every((a) => save.spells.includes(a.id)));
 }
 /** The next quest nobody has picked up yet, used for tracker hints. */
 export const nextQuest = (save: CharacterSave) => QUEST_LIST.find((q) => typeof q.chapter === 'number' && isAvailable(save, q.id)) ?? null;
 /** The next step of the class story, when it waits to be picked up. */
 export const nextLesson = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'calling' && isAvailable(save, q.id)) ?? null;
+/** The next lesson in deep spells. */
+export const nextDeep = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'deep' && isAvailable(save, q.id)) ?? null;
 /** What someone has to say about a quest in progress. */
 export function questLine(save: CharacterSave, npc: string): string | null {
   for (const q of QUEST_LIST) if (['active', 'ready'].includes(save.quests[q.id]?.status ?? '')) for (const o of q.objectives) if (o.type === 'talk' && o.npc === npc && o.line) return textOf(o.line, save);
@@ -40,6 +42,12 @@ export function advance(sim: GameSim, p: Player, match: (o: Objective) => boolea
   }
 }
 
+/** Learns a spell and reads its first page. A deep spell also says what it asks for. */
+function learn(sim: GameSim, p: Player, id: AbilityId) {
+  if (!p.save.spells.includes(id)) { p.save.spells.push(id); sim.emit({ e: 'gain', kind: 'spell', id, rank: 1 }, p.save.id); }
+  const a = ABILITIES[id]; sim.emit({ e: 'story', title: a.name, text: [SPELLBOOK[id].pages[0], ...(a.deep ? [a.description, `Before you press the key: ${a.deep.ask}`] : [])].join('\n\n') }, p.save.id);
+}
+
 export function accept(sim: GameSim, p: Player, id: QuestId) {
   const q = QUESTS[id];
   if (!q || !Object.hasOwn(QUESTS, id) || !isAvailable(p.save, id) || !sim.nearNpc(p, q.giver)) return;
@@ -49,6 +57,7 @@ export function accept(sim: GameSim, p: Player, id: QuestId) {
   p.save.found = p.save.found.filter((s) => SPOT_QUEST[s] !== id);
   p.dirty = true;
   sim.emit({ e: 'quest', kind: 'accepted', id, text: q.name }, p.save.id);
+  if (q.lends) learn(sim, p, q.lends);
   // Places found earlier count.
   for (const o of q.objectives) if (o.type === 'visit' && p.save.places.includes(o.place)) advance(sim, p, (v) => v === o);
 }
@@ -72,11 +81,7 @@ export function turnIn(sim: GameSim, p: Player, id: QuestId, answer?: unknown) {
   for (const g of [...p.save.path.oaths]) earnFavour(sim, p, g, 10);
   p.save.skillPoints += q.rewards.points ?? 0;
   if (/^q[2-8]$/.test(id)) findRune(sim, p);
-  if (q.teaches && !p.save.spells.includes(q.teaches)) {
-    p.save.spells.push(q.teaches);
-    sim.emit({ e: 'gain', kind: 'spell', id: q.teaches, rank: 1 }, p.save.id);
-  }
-  if (q.teaches) sim.emit({ e: 'story', title: ABILITIES[q.teaches].name, text: SPELLBOOK[q.teaches].pages[0] }, p.save.id);
+  if (q.teaches) learn(sim, p, q.teaches);
   if (q.choice) {
     const o = q.choice.options[choice!];
     if (o.rune && !giveRune(sim, p, o.rune)) findRune(sim, p);

@@ -1,4 +1,4 @@
-import type { AbilityDef, AbilityId } from './abilities';
+import type { AbilityDef, AbilityId, DeepId } from './abilities';
 import type { ClassId } from './progression';
 
 /** Something extra that happens to every enemy the ability strikes. */
@@ -33,7 +33,7 @@ export type RuneId = string;
 export interface RuneDef { id: RuneId; ability: AbilityId; name: string; text: string; /** Values that replace the ability's own. */ set?: Partial<AbilityDef>; /** Multiplies damage, healing and absorption. */ k?: number; hit?: HitExtra; form?: Form }
 
 type R = Omit<RuneDef, 'ability'>;
-const defs: Record<AbilityId, [R, R, R]> = {
+const defs: Record<Exclude<AbilityId, DeepId>, [R, R, R]> = {
   holy_strike: [
     { id: 'thrown_dawn', name: 'Thrown Dawn', text: 'You hurl the light as a hammer. It reaches 18 metres.', set: { range: 18, speed: 26 }, k: 0.9, form: { f: 'throw' } },
     { id: 'burning_brand', name: 'Burning Brand', text: 'Marks the target with fire that burns for another 70% of the hit over 6 seconds.', set: { school: 'fire' }, hit: { burn: { k: 0.7, s: 6 } } },
@@ -136,7 +136,8 @@ const defs: Record<AbilityId, [R, R, R]> = {
   ],
 };
 export const RUNES: Record<RuneId, RuneDef> = Object.fromEntries((Object.entries(defs) as [AbilityId, R[]][]).flatMap(([ability, l]) => l.map((r) => [r.id, { ...r, ability }])));
-export const runesFor = (ability: AbilityId) => defs[ability].map((r) => RUNES[r.id]);
+/** Deep spells take no runes. */
+export const runesFor = (ability: AbilityId): RuneDef[] => (Object.hasOwn(defs, ability) ? defs[ability as Exclude<AbilityId, DeepId>] : []).map((r) => RUNES[r.id]);
 export const classRunes = (cls: ClassId, abilities: Record<ClassId, AbilityDef[]>) => abilities[cls].flatMap((a) => runesFor(a.id));
 export const TRAPS_MAX = 3;
 /** What Hakon asks to carve a rune you do not have yet. */

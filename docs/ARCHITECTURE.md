@@ -27,6 +27,7 @@ transport it has, so solo and online play share all of their code.
 | Character controller, camera, rigs, animation | `client/src/game/characters`, `client/src/game/physics` (Rapier) |
 | Combat rules / effects and targeting | `shared/src/sim/combat.ts` / `client/src/game/combat` |
 | 3D models / adding or changing one | `client/src/game/render/models.ts`, `GeoBuilder.model()` / `scripts/bake-models.mjs` (world, wolf), `scripts/bake-heroes.mjs` (people, clothes, weapons) |
+| Deep spells: omens, answers, places / their lessons | `shared/src/sim/deep.ts` / `shared/src/data/lessons.ts` |
 | Your Path: hooks into combat / abilities and runes / powers / saved part | `shared/src/sim/path.ts` / `casting.ts` / `powers.ts` / `pathSave.ts` |
 | Your Path on screen: window / ground effects / stones | `client/src/components/Path.tsx` / `client/src/game/combat/Zones.ts` / `client/src/game/world/Sacred.ts` |
 | Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |
@@ -47,6 +48,7 @@ transport it has, so solo and online play share all of their code.
 - **Quest:** add it to `shared/src/data/quests.ts`. The journal, tracker, markers and dialogue read from there.
 - **Something to find:** a spot in `shared/src/data/spots.ts`, then a `find` objective that names it. It is only there while its quest runs. `npm test` fails if it stands inside a wall.
 - **Calling (class story):** the quests are in `shared/src/data/callings.ts`, the teacher and the pages of each spell in `spellbook.ts`. A quest with `teaches` gives that ability when it is handed in. `CharacterSave.spells` holds what a character knows, and `sanitizeSave` fills it by level for saves from before callings.
+- **Deep spell:** the definition with its `deep` rules is in `DEEP_SPELLS` in `shared/src/data/abilities.ts`, and what it does is in `shared/src/sim/deep.ts`. Omens are checked in `OMENS_OF`; answers are asked for in `damagePlayer`, only for attacks marked `heavy`. The lesson in `lessons.ts` uses `lends`, which gives the spell when the quest is accepted, and an objective of type `well`, which counts only good uses. The sim sends a `deep` event with the outcome, and `omens` in the player snapshot lights the lamps.
 - **Place, waystone or memory:** `shared/src/data/places.ts` for names, texts and positions; the map, signs and saves read from there. Its ground is shaped in `terrain.ts` (`FLATS`, `TRAILS`), its buildings stand in `shared/src/world/landmarks.ts` and are drawn in `client/src/game/world/Landmarks.ts`. Colours of the ground are in `Terrain.ts`, its air in `Sky.ts` (`AIR`) and `Ambience.ts` (`DRIFT`). A quest can ask for a `visit`. `tests/world.test.ts` walks to every one.
 - **Moving scenery and animals:** `Wilds.ts` (mill, falls, memories, waystones, signs) and `Wildlife.ts`. They live only on the screen; the simulation does not know them.
 - **Enemy placement:** `SPAWNS` in `shared/src/data/enemies.ts`. `npm test` fails if a spawn is inside a wall.

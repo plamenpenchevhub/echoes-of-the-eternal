@@ -4,6 +4,7 @@ import { angleDiff, dist2 } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, hasTalent, targetProblem } from './combat';
+import { castDeep, inscribe } from './deep';
 import { begin, healOver, on, shield, socketed } from './path';
 import { devotion, fate, knows, teacherOf, tune, type Tuned } from './pathSave';
 import type { Blast, Bolt, BoltKind, Enemy, Ground, Player } from './types';
@@ -15,7 +16,8 @@ export const EARLY = 0.06;
 export const GCD = 0.5;
 /** True when a rune changes the look of an ability's ground so much that its own effect no longer fits. */
 export function reshaped(id: AbilityId, rune: RuneId | null) { const r = rune ? RUNES[rune] : null; return !!r && (!!r.form && !['throw', 'leap', 'hook', 'ride'].includes(r.form.f) || (!!r.set?.school && r.set.school !== ABILITIES[id].school)); }
-const costOf = (p: Player, a: Tuned) => (devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : a.mana);
+/** The second press of a spell that is pressed twice was paid for with the first. */
+const costOf = (p: Player, a: Tuned) => (p.deep.post?.id === a.id ? 0 : devotion(p.save, 'hecate') && p.casts % 3 === 2 ? 0 : a.mana);
 
 /** Player asks to use an ability. Checks everything, then casts or starts the cast bar. */
 export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: number | null) {
@@ -41,8 +43,8 @@ export function useAbility(sim: GameSim, p: Player, id: AbilityId, target: numbe
 }
 
 /* ---------- Building blocks ---------- */
-const luck = (sim: GameSim) => 0.92 + sim.rng() * 0.16;
-const force = (p: Player, a: Tuned) => a.base + p.stats.power * a.coef + p.stats.weapon * a.weapon;
+export const luck = (sim: GameSim) => 0.92 + sim.rng() * 0.16;
+export const force = (p: Player, a: Tuned) => a.base + p.stats.power * a.coef + p.stats.weapon * a.weapon;
 export const stun = (sim: GameSim, p: Player, e: Enemy, s: number) => sim.ai.stun(e, s * (fate(p.save, 'choirmaster', 'power') ? 1.35 : 1));
 export const root = (sim: GameSim, p: Player, e: Enemy, s: number) => sim.ai.root(e, s * (fate(p.save, 'choirmaster', 'power') ? 1.35 : 1));
 
@@ -58,10 +60,10 @@ function extras(sim: GameSim, p: Player, e: Enemy, key: string, h: HitExtra, amo
 function strike(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1, raw = force(p, a) * luck(sim)) {
   const h = a.rune?.hit; let amount = raw * k; if (h?.execute && e.hp < e.maxHp * 0.35) amount *= 1 + h.execute;
   const dealt = damageEnemy(sim, p, e, amount, 'roll', a.school, 'ability');
-  if (h) extras(sim, p, e, a.id, h, amount, dealt, a.school); if (a.dot) wound(sim, p, e, a, k);
+  if (h) extras(sim, p, e, a.id, h, amount, dealt, a.school); if (a.dot) wound(sim, p, e, a, k); inscribe(sim, p, e, a.id);
   return { amount, dealt };
 }
-function wound(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1) {
+export function wound(sim: GameSim, p: Player, e: Enemy, a: Tuned, k = 1) {
   sim.afflict(p, e, a.id, a.school, (a.dot!.base + p.stats.power * a.dot!.coef) * k, a.duration, { leech: socketed(p, 'red_harvest') ? 0.4 : 0, spread: a.id === 'venom_arrow' && socketed(p, 'spreading_rot') ? 'all' : undefined });
 }
 /** Jumps from enemy to enemy, each at most once. */
@@ -79,6 +81,7 @@ export function dash(sim: GameSim, p: Player, e: Enemy) {
   p.x = r.x; p.z = r.z; p.y = heightAt(r.x, r.z); p.yaw = a + Math.PI; p.allowance = 9; sim.emit({ e: 'dash', source: p.save.id, x: p.x, y: p.y, z: p.z, fx, fz });
 }
 let nextZone = 1;
+export const newZone = () => nextZone++;
 /** Makes a stretch of ground dangerous. `show` draws it, unless the ability already has its own effect. */
 export function layGround(sim: GameSim, p: Player, g: Omit<Ground, 'zone' | 'nextTick' | 'until' | 'y'> & { seconds: number; y?: number }, show: 'field' | 'cloud' | null) {
   const { seconds, ...rest } = g, zone = nextZone++, y = g.y ?? heightAt(g.x, g.z);
@@ -116,6 +119,7 @@ export function release(sim: GameSim, p: Player, id: AbilityId, target: number |
   if (a.target === 'enemy') { const problem = targetProblem(sim, p, e, a.range + 4); if (problem) return sim.notice(p, problem); }
   const cost = costOf(p, a);
   if (p.save.mp < cost) return;
+  if (a.deep) { castDeep(sim, p, a, e, cost); return; }
   p.save.mp -= cost; p.casts++;
   const lucky = a.cooldown > 2 && devotion(p.save, 'hecate') >= 3 && sim.rng() < 0.2;
   if (lucky) sim.notice(p, 'Threefold. It is ready again.', true); else p.cooldowns[id] = { t0: t, t1: t + a.cooldown };

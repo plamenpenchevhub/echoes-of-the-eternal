@@ -267,7 +267,7 @@ export class EnemyAI {
         if (p.dead || Math.abs(p.y - src.y) > 3.2 || !insideShape(h, p.x, p.z)) continue;
         if (lineBlocked(src.x, src.y, src.z, p.x, p.y, p.z)) continue;
         any = true;
-        damagePlayer(sim, p, src, h.damage, h.school);
+        damagePlayer(sim, p, src, h.damage, h.school, h.visible);
       }
       if (h.visible) { sim.emit({ e: 'telegraphEnd', id: h.id, hit: any }); if (h.shape === 'circle') sim.emit({ e: 'impact', x: h.x, z: h.z, r: h.r, school: h.school }); }
     }
@@ -281,7 +281,7 @@ export class EnemyAI {
       for (const p of sim.players.values()) {
         const len2 = (nx - a.x) ** 2 + (nz - a.z) ** 2 || 1, u = clamp(((p.x - a.x) * (nx - a.x) + (p.z - a.z) * (nz - a.z)) / len2, 0, 1);
         if (p.dead || Math.abs(p.y - a.y) > 1.9 || dist2(p.x, p.z, a.x + (nx - a.x) * u, a.z + (nz - a.z) * u) > 0.75) continue;
-        damagePlayer(sim, p, src, a.damage, 'physical');
+        damagePlayer(sim, p, src, a.damage, 'physical', true);
         return false;
       }
       a.x = nx; a.z = nz;

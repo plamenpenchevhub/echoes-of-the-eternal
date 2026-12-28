@@ -43,6 +43,9 @@ export class Effects {
   /** Resolves a living entity to a point on its body. */
   locate: (id: string | number, height?: number) => THREE.Vector3 | null = () => null;
 
+  /** Whether an enemy is still standing. */
+  alive: (id: number) => boolean = () => true;
+
   constructor(scene: THREE.Scene) { this.group.add(this.particles.points, this.flashLight); scene.add(this.group); }
 
   add(life: number, update: Timed['update'], end: () => void = () => {}): Timed { const t = { t: 0, life, update, end }; this.active.push(t); return t; }
