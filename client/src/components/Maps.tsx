@@ -10,7 +10,7 @@ import { tip } from './Tooltip';
 function drawMap(c: HTMLCanvasElement, span: number, follow: boolean) {
   const g = c.getContext('2d')!, N = c.width, { x, z, yaw, cam, enemies, players } = bridge.view, src = bridge.minimap, cx = follow ? x : 0, cz = follow ? z : 0, k = N / span, at = (px: number, pz: number): [number, number] => [N / 2 + (px - cx) * k, N / 2 + (pz - cz) * k], self = useGame.getState().self;
   g.fillStyle = '#17121f'; g.fillRect(0, 0, N, N); if (src) { const s = src.width / (WORLD_HALF * 2); g.drawImage(src, (cx - span / 2 + WORLD_HALF) * s, (cz - span / 2 + WORLD_HALF) * s, span * s, span * s, 0, 0, N, N); }
-  const targets = self ? QUEST_LIST.flatMap((q) => { const st = self.save.quests[q.id]; return st ? questMarkers(q, st, self.save.wards) : []; }) : [];
+  const targets = self ? QUEST_LIST.flatMap((q) => { const st = self.save.quests[q.id]; return st ? questMarkers(q, st, self.save) : []; }) : [];
   for (const m of targets) if (m.r) { const [mx, my] = at(m.x, m.z); g.beginPath(); g.arc(mx, my, m.r * k, 0, 7); g.fillStyle = 'rgba(255,207,90,.2)'; g.strokeStyle = 'rgba(255,214,110,.9)'; g.lineWidth = N / 160; g.fill(); g.stroke(); }
   const dot = (px: number, pz: number, r: number, col: string) => { const [a, b] = at(px, pz); g.beginPath(); g.arc(a, b, r * (N / 200), 0, 7); g.fillStyle = col; g.fill(); g.strokeStyle = '#120c18'; g.lineWidth = N / 260; g.stroke(); };
   if (follow) for (const e of enemies) if (e.state !== 'dead' && e.type !== 'dummy') dot(e.x, e.z, ENEMIES[e.type].boss ? 5 : e.champion ? 4.4 : 3, e.champion ? CHAMPIONS[e.champion].tint : '#ff5442');

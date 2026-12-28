@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALTAR, SEAL, WARDS, CHESTS, CRATES, CRYPT_FLOOR, dist2, heightAt, NPCS, isAvailable, QUEST_LIST, type NpcDef, type SelfState } from '@echoes/shared';
+import { ALTAR, SEAL, WARDS, CHESTS, CRATES, CRYPT_FLOOR, dist2, heightAt, NPCS, isAvailable, QUEST_LIST, SPOT_IDS, SPOT_QUEST, SPOTS, type NpcDef, type SelfState, type SpotId, type SpotLook } from '@echoes/shared';
 import { buildHumanoid, npcLook } from '../characters/humanoid';
 import { animateHumanoid, newAnim, type AnimState } from '../characters/animate';
 import type { Rig } from '../characters/Rig';
@@ -13,18 +13,28 @@ export function chestGeometry() {
   base.box(1, 0.08, 0.7, '#ffcf55', [0, 0.32, 0], undefined, { glow: 0.9 }); return { base: base.build(), lid: lid.build() };
 }
 interface NpcView { def: NpcDef; rig: Rig; anim: AnimState; mark: THREE.Mesh; y: number }
+/** Small things to find, each about knee high. */
+const SPOT_SHAPES: Record<SpotLook, () => THREE.BufferGeometry> = {
+  candle: () => { const b = new GeoBuilder(); b.cyl(0.42, 0.5, 0.18, '#7d7894', [0, 0.06, 0], undefined, undefined, 8); b.cyl(0.13, 0.15, 0.5, '#f2e6c8', [0, 0.38, 0], undefined, undefined, 8); b.cyl(0.08, 0.09, 0.3, '#e8d9b4', [0.24, 0.28, 0.1], undefined, undefined, 7); b.cyl(0.07, 0.09, 0.2, '#e8d9b4', [-0.2, 0.24, 0.16], undefined, undefined, 7); return b.build(); },
+  stone: () => { const b = new GeoBuilder().model('grave.stone', { stone: '#8f8aa2' }, [0, -0.05, 0], [-0.06, 0, 0], 1.1); for (const [x, y, r] of [[-0.12, 0.62, 0.4], [0.1, 0.62, -0.4], [0, 0.42, 0]] as const) b.box(0.05, 0.24, 0.05, '#8fd8ff', [x, y, 0.16], [0, 0, r], { glow: 1.3 }); return b.build(); },
+  satchel: () => { const b = new GeoBuilder(); b.box(0.62, 0.42, 0.3, '#8a5a34', [0, 0.23, 0], [-0.15, 0, 0]); b.box(0.66, 0.2, 0.34, '#6d4426', [0, 0.38, 0.02], [-0.15, 0, 0]); b.box(0.1, 0.12, 0.06, '#ffcf5a', [0, 0.27, 0.19], undefined, { glow: 0.5 }); b.ring(0.3, 0.035, '#5b3d28', [0.1, 0.46, -0.05], [0.5, 0.3, 0]); return b.build(); },
+  lantern: () => { const b = new GeoBuilder(); b.cyl(0.2, 0.24, 0.08, '#3b3340', [0, 0.05, 0], undefined, undefined, 8); b.cyl(0.14, 0.14, 0.34, '#ffb84a', [0, 0.26, 0], undefined, { glow: 1.2 }, 8); for (const [x, z] of [[-0.17, 0], [0.17, 0], [0, -0.17], [0, 0.17]]) b.box(0.035, 0.38, 0.035, '#3b3340', [x, 0.27, z]); b.cyl(0.06, 0.24, 0.14, '#3b3340', [0, 0.52, 0], undefined, undefined, 8); b.ring(0.1, 0.02, '#3b3340', [0, 0.66, 0]); return b.build(); },
+  blade: () => { const b = new GeoBuilder(); b.cyl(0.45, 0.6, 0.16, '#6a5f55', [0, 0.03, 0], undefined, undefined, 7); b.box(0.12, 0.9, 0.035, '#c9d2de', [0, 0.5, 0], [0.12, 0, 0.16]); b.box(0.42, 0.07, 0.09, '#b98a3e', [-0.15, 0.95, 0.11], [0.12, 0, 0.16]); b.box(0.07, 0.28, 0.07, '#5b3d28', [-0.18, 1.12, 0.13], [0.12, 0, 0.16]); return b.build(); },
+  ribbon: () => { const b = new GeoBuilder(); b.cyl(0.05, 0.08, 1.15, '#5b4436', [0, 0.55, 0], [0, 0, 0.08], undefined, 6); b.cyl(0.03, 0.05, 0.5, '#5b4436', [0.15, 0.95, 0], [0, 0, -0.9], undefined, 5); b.ball(0.08, '#d8323c', [-0.03, 0.88, 0.05], undefined, { glow: 0.3 }, 1); b.box(0.09, 0.42, 0.02, '#d8323c', [-0.12, 0.68, 0.07], [0, 0, -0.3], { glow: 0.3 }); b.box(0.09, 0.36, 0.02, '#b8242e', [0.05, 0.7, 0.07], [0, 0, 0.35], { glow: 0.3 }); return b.build(); },
+  page: () => { const b = new GeoBuilder(); b.cyl(0.05, 0.07, 1, '#5b3d28', [0, 0.48, 0], undefined, undefined, 6); b.box(0.6, 0.05, 0.46, '#6d4426', [0, 0.98, 0], [0.5, 0, 0]); b.box(0.46, 0.02, 0.36, '#fff1cf', [0, 1.02, 0.01], [0.5, 0, 0], { glow: 0.45 }); return b.build(); },
+};
 export type Marker = 'offer' | 'ready' | 'active' | null;
 
 export function npcMarker(id: string, self: SelfState | null): Marker {
   if (!self) return null; let best: Marker = null;
-  for (const q of QUEST_LIST) { const st = self.save.quests[q.id]?.status; if (q.turnIn === id && st === 'ready') return 'ready'; if (q.giver === id && isAvailable(self.save, q.id)) best = 'offer'; else if (!best && q.turnIn === id && st === 'active') best = 'active'; }
+  for (const q of QUEST_LIST) { const st = self.save.quests[q.id]?.status; if (q.turnIn === id && st === 'ready') return 'ready'; if (q.giver === id && isAvailable(self.save, q.id)) best = 'offer'; else if (!best && q.turnIn === id && st === 'active') best = 'active'; if (st === 'active' && q.objectives.some((o, i) => o.type === 'talk' && !!o.line && o.npc === id && self.save.quests[q.id]!.progress[i] < o.count)) return 'ready'; }
   return best;
 }
 
 /** NPCs, chests, crates and the relic. */
 export class Props {
   readonly group = new THREE.Group(); readonly npcs: NpcView[] = [];
-  private chests: { id: string; lid: THREE.Mesh; open: number; x: number; y: number; z: number }[] = []; private crates: { i: number; mesh: THREE.Mesh }[] = []; private heart: THREE.Mesh; private flames: THREE.Mesh[]; private seal: THREE.Mesh; private marks: Record<'offer' | 'ready' | 'active', THREE.BufferGeometry>; private time = 0;
+  private spots: { id: SpotId; mesh: THREE.Mesh }[] = []; private chests: { id: string; lid: THREE.Mesh; open: number; x: number; y: number; z: number }[] = []; private crates: { i: number; mesh: THREE.Mesh }[] = []; private heart: THREE.Mesh; private flames: THREE.Mesh[]; private seal: THREE.Mesh; private marks: Record<'offer' | 'ready' | 'active', THREE.BufferGeometry>; private time = 0;
 
   constructor() {
     const mark = (q: boolean, c: string) => { const b = new GeoBuilder(), o = { glow: 1.3 }; if (q) { b.add(new THREE.TorusGeometry(0.15, 0.055, 5, 10, Math.PI * 1.35).rotateZ(-Math.PI * 0.42), c, [0, 0.36, 0], undefined, o); b.box(0.1, 0.2, 0.1, c, [0.02, 0.13, 0], undefined, o); } else b.taper(0.1, 0.1, 0.19, 0.12, 0.44, c, [0, 0.3, 0], undefined, o); b.ball(0.075, c, [0, -0.06, 0], undefined, o, 0); return b.build(); };
@@ -34,6 +44,7 @@ export class Props {
     for (const c of CHESTS) { const y = heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(...LID); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, lid, open: 0, x: c.x, y, z: c.z }); }
     const cb = new GeoBuilder(); cb.box(0.9, 0.8, 0.9, '#a5733f', [0, 0.42, 0]); for (const y of [0.08, 0.76]) cb.box(0.98, 0.12, 0.98, '#5b3d28', [0, y, 0]); for (const x of [-0.43, 0.43]) for (const z of [-0.43, 0.43]) cb.box(0.13, 0.8, 0.13, '#5b3d28', [x, 0.42, z]); cb.box(0.4, 0.4, 0.04, '#3f7fa8', [0, 0.42, 0.46], [0, 0, 0.785]); cb.box(0.2, 0.2, 0.05, '#ffcf5a', [0, 0.42, 0.47], [0, 0, 0.785], { glow: 0.6 });
     const cg = cb.build(); CRATES.forEach((c, i) => { const mesh = new THREE.Mesh(cg, worldMaterial); mesh.castShadow = true; mesh.position.set(c.x, heightAt(c.x, c.z), c.z); mesh.rotation.y = i * 1.3; this.group.add(mesh); this.crates.push({ i, mesh }); });
+    const shapes = new Map<SpotLook, THREE.BufferGeometry>(); for (const id of SPOT_IDS) { const s = SPOTS[id]; if (!shapes.has(s.look)) shapes.set(s.look, SPOT_SHAPES[s.look]()); const mesh = new THREE.Mesh(shapes.get(s.look)!, worldMaterial); mesh.castShadow = true; mesh.position.set(s.x, heightAt(s.x, s.z), s.z); mesh.rotation.y = (s.x * 7 + s.z) % 6; mesh.visible = false; this.group.add(mesh); this.spots.push({ id, mesh }); }
     const hb = new GeoBuilder(); hb.add(new THREE.OctahedronGeometry(0.34).scale(0.85, 1.25, 0.6), '#58ffd0', [0, 0, 0], undefined, { glow: 1.8 }); hb.ring(0.48, 0.04, '#ffcf5a', [0, 0, 0], [0.4, 0, 0], { glow: 0.7 }); hb.ring(0.56, 0.03, '#ffcf5a', [0, 0, 0], [-0.6, 0, 0.9], { glow: 0.7 });
     this.heart = new THREE.Mesh(hb.build(), worldMaterial); this.group.add(this.heart);
     const fg = new GeoBuilder(); fg.add(new THREE.OctahedronGeometry(0.3).scale(0.7, 1.6, 0.7), '#ffc85a', [0, 0, 0], undefined, { glow: 1.8 }); const flame = fg.build(); this.flames = WARDS.map((w) => { const m = new THREE.Mesh(flame, worldMaterial); m.position.set(w.x, heightAt(w.x, w.z) + 4.4, w.z); this.group.add(m); return m; });
@@ -41,6 +52,8 @@ export class Props {
     this.seal = new THREE.Mesh(sg.build(), worldMaterial); this.seal.position.set(SEAL.x, heightAt(SEAL.x, SEAL.z), SEAL.z); this.group.add(this.seal);
   }
   heartVisible(self: SelfState | null) { const q = self?.save.quests.q5; return !q || (q.status === 'active' && q.progress[2] < 1); }
+  /** There while its quest runs, and until it is handed in. */
+  spotVisible(id: SpotId, self: SelfState | null) { const st = self?.save.quests[SPOT_QUEST[id]]?.status; return st === 'active' || st === 'ready'; }
   crateVisible(i: number, self: SelfState | null) { const st = self?.save.quests.q3?.status; return st !== 'ready' && st !== 'done' && !self?.save.crates.includes(i); }
 
   update(dt: number, focus: THREE.Vector3, cam: THREE.Vector3, self: SelfState | null, fx: Particles) {
@@ -54,6 +67,7 @@ export class Props {
     }
     for (const c of this.chests) { const left = self?.save.chests[c.id], opened = !!left; c.open += ((opened ? 1 : 0) - c.open) * Math.min(1, dt * 5); c.lid.rotation.x = -c.open * 1.7; if ((!opened || left!.length) && Math.random() < dt * 5 && dist2(focus.x, focus.z, c.x, c.z) < 45) fx.emit(c.x + (Math.random() - 0.5), c.y + 0.7, c.z + (Math.random() - 0.5), 0, 0.7, 0, 1, 0.8, 0.35, 0.22, 1.3); }
     for (const c of this.crates) { c.mesh.visible = this.crateVisible(c.i, self); if (c.mesh.visible && self?.save.quests.q3?.status === 'active' && Math.random() < dt * 4) fx.emit(c.mesh.position.x + (Math.random() - 0.5), c.mesh.position.y + 1, c.mesh.position.z + (Math.random() - 0.5), 0, 0.8, 0, 1, 0.8, 0.35, 0.24, 1.2); }
+    for (const { id, mesh } of this.spots) { mesh.visible = this.spotVisible(id, self); if (!mesh.visible || dist2(focus.x, focus.z, mesh.position.x, mesh.position.z) > 60) continue; const found = self!.save.found.includes(id), candle = SPOTS[id].look === 'candle', p = mesh.position; if (candle && found) { if (Math.random() < dt * 16) fx.emit(p.x, p.y + 0.72, p.z, 0, 0.5, 0, 1, 0.75, 0.3, 0.3, 0.7); } else if (!found && Math.random() < dt * 7) fx.emit(p.x + (Math.random() - 0.5) * 0.9, p.y + 0.6, p.z + (Math.random() - 0.5) * 0.9, 0, 0.9, 0, 1, 0.82, 0.4, 0.26, 1.4); }
     this.heart.visible = this.heartVisible(self); if (this.heart.visible) { const beat = 1 + Math.max(0, Math.sin(this.time * 3)) ** 8 * 0.18; this.heart.position.set(ALTAR.x, CRYPT_FLOOR + 2.1 + Math.sin(this.time) * 0.1, ALTAR.z); this.heart.rotation.y = this.time * 0.7; this.heart.scale.setScalar(beat); if (dist2(focus.x, focus.z, ALTAR.x, ALTAR.z) < 40 && Math.random() < dt * 12) fx.emit(ALTAR.x + (Math.random() - 0.5) * 1.2, CRYPT_FLOOR + 1.4, ALTAR.z + (Math.random() - 0.5) * 0.8, 0, 0.9, 0, 0.3, 1, 0.8, 0.26, 1.5); }
   }
   /** Wardstone flames for everyone who has lit them, and the seal while its quest is running. */

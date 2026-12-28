@@ -1,4 +1,4 @@
-import { ABILITIES, CLASS_ABILITIES, ECHO_POWER, echoRankOf, ENEMIES, ITEMS, openTalentTiers, POWER_KEYS, powerSlots, tune, type AbilityId, type PowerId } from '@echoes/shared';
+import { ABILITIES, CLASS_ABILITIES, ECHO_POWER, echoRankOf, ENEMIES, ITEMS, knows, openTalentTiers, POWER_KEYS, powerSlots, tune, type AbilityId, type PowerId } from '@echoes/shared';
 import { useRef, type ReactNode, type RefObject } from 'react';
 import { audio } from '../game/audio/Audio';
 import { bridge, useGame, type WindowId } from '../stores/game';
@@ -35,7 +35,7 @@ function useReach(bar: RefObject<HTMLElement | null>) {
 }
 
 const MENU: { id: WindowId; key: string; name: string; text: string }[] = [
-  { id: 'character', key: 'C', name: 'Character', text: 'Equipment, statistics, skills and talents.' }, { id: 'path', key: 'P', name: 'Path', text: 'Runes, echoes, oaths and choices.' }, { id: 'inventory', key: 'I', name: 'Bag', text: 'Everything you carry.' },
+  { id: 'character', key: 'C', name: 'Character', text: 'Equipment, statistics, spells and talents.' }, { id: 'path', key: 'P', name: 'Path', text: 'Runes, echoes, oaths and choices.' }, { id: 'inventory', key: 'I', name: 'Bag', text: 'Everything you carry.' },
   { id: 'journal', key: 'J', name: 'Journal', text: 'Your quests and their rewards.' }, { id: 'map', key: 'M', name: 'Map', text: 'The whole region.' }, { id: 'settings', key: 'Esc', name: 'Menu', text: 'Settings, controls, and leaving the game.' },
 ];
 export function MenuBar() {
@@ -59,7 +59,7 @@ export function ActionBar() {
   const slot = (key: string, name: string, state: string, press: () => void, hint: ReactNode, inside: ReactNode, k: string | number, range?: number) => <button key={key} className={`slot ability ${state}`} data-range={range} onClick={press} aria-label={name} {...tip(hint)}>{inside}<kbd>{k}</kbd></button>;
   return <div className="actions"><div className="slots" ref={bar}>
     {slot('dodge', 'Dodge', 'dodge', () => bridge.dodge(), <><h4>Dodge</h4><p className="dim">Free</p><p>Roll in the direction you are moving. Nothing can hit you for a moment.</p></>, <><DodgeIcon /><Cooldown id="dodge" /></>, 'Q')}<span className="gap" />
-    {abilities.map((a, i) => { const locked = save.level < a.unlock; return slot(a.id, a.name, `${locked || on.beast ? 'locked' : dry[0][i] ? 'nomana' : ''} ${a.slot === 1 && on.auto ? 'auto' : ''}`, () => bridge.useAbility(a.slot), <AbilityTip id={a.id} />, <><AbilityIcon id={a.id} />{locked ? <span className="lock">Lv {a.unlock}</span> : <Cooldown id={a.id} pause />}{!locked && a.mana ? <small>{on.free ? 0 : a.mana}</small> : null}</>, a.slot, !locked && a.target === 'enemy' ? a.range : undefined); })}
+    {abilities.map((a, i) => { const locked = !knows(save, a.id); return slot(a.id, a.name, `${locked || on.beast ? 'locked' : dry[0][i] ? 'nomana' : ''} ${a.slot === 1 && on.auto ? 'auto' : ''}`, () => bridge.useAbility(a.slot), <AbilityTip id={a.id} />, <><AbilityIcon id={a.id} />{locked ? <span className="lock" aria-hidden>?</span> : <Cooldown id={a.id} pause />}{!locked && a.mana ? <small>{on.free ? 0 : a.mana}</small> : null}</>, a.slot, !locked && a.target === 'enemy' ? a.range : undefined); })}
     {powers.some(Boolean) ? <span className="gap" /> : null}{powers.map((p, i) => { if (!p) return null; const e = i < 2 ? save.path.powers[i] : null; return slot(p.id, p.name, `power ${dry[1][i] ? 'nomana' : ''} ${i === 3 && on.beast ? 'auto' : ''}`, () => bridge.usePower(i), <PowerTip id={p.id} k={e ? ECHO_POWER[echoRankOf(save, e)] : 1} />, <><PowerIcon id={p.id} /><Cooldown id={p.id} pause />{p.mana ? <small>{p.mana}</small> : null}</>, POWER_KEYS[i], p.target === 'enemy' ? p.range : undefined); })}
     <span className="gap" />{POTIONS.map(([k, id, name], i) => slot(k, name, count[i] ? '' : 'locked', () => bridge.usePotion(k), <ItemTip id={id} />, <><ItemIcon id={id} /><Cooldown id="potion" /><small>{count[i]}</small></>, 6 + i))}</div><Experience /></div>;
 }

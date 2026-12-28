@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, SEAL, WARDS, type SelfState } from '@echoes/shared';
+import { ALTAR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, SEAL, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
 import type { Hint } from '../../stores/game';
 import type { EntityViews } from '../enemies/EntityViews';
 import type { Props } from '../world/Props';
@@ -21,6 +21,7 @@ function* candidates(views: EntityViews, props: Props, self: SelfState | null): 
   const q5 = self?.save.quests.q5; if (q5?.status === 'active' && q5.progress[2] < 1) yield { pick: { kind: 'artifact', id: '0', label: 'Take the Heart of the Eternal' }, x: ALTAR.x, y: CRYPT_FLOOR + 1, z: ALTAR.z, h: 1.6, r: 1 };
   if (self?.save.quests.q7?.status === 'active') for (let i = 0; i < WARDS.length; i++) if (!self.save.wards.includes(i)) yield { pick: { kind: 'ward', id: String(i), label: `Rekindle the ${WARDS[i].name}` }, x: WARDS[i].x, y: 0, z: WARDS[i].z, h: 3, r: 1.1 };
   const q8 = self?.save.quests.q8, again = q8?.status === 'done'; if ((again || (q8?.status === 'active' && q8.progress[1] < 1)) && ![...views.enemies.values()].some((v) => v.snap.type === 'king')) yield { pick: { kind: 'seal', id: '0', label: again ? 'Call the Hollow King back' : 'Break the seal' }, x: SEAL.x, y: 0, z: SEAL.z, h: 1.6, r: 1.4 };
+  if (self) for (const id of SPOT_IDS) if (props.spotVisible(id, self) && !self.save.found.includes(id)) yield { pick: { kind: 'spot', id, label: SPOTS[id].act }, x: SPOTS[id].x, y: heightAt(SPOTS[id].x, SPOTS[id].z), z: SPOTS[id].z, h: 1.3, r: 0.9 };
   for (const o of OATH_STONES) yield { pick: { kind: 'oath', id: o.god, label: `Stone of ${GODS[o.god].name}` }, x: o.x, y: 0, z: o.z, h: 3, r: 0.8 };
   if (!self?.save.path.curse) for (const c of Object.values(CURSES)) yield { pick: { kind: 'curse', id: c.id, label: c.label }, x: c.x, y: heightAt(c.x, c.z), z: c.z, h: 1.8, r: 0.9 };
 }

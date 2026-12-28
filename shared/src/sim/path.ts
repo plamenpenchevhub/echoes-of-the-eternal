@@ -4,7 +4,7 @@ import { ECHOES, PASSIVE_SLOT_LEVELS, POWER_SLOT_LEVELS, type EchoSource } from 
 import { FATES } from '../data/fates';
 import { FAVOUR_MAX, favourRank, GODS, OATH_STONES, RING, type GodId } from '../data/gods';
 import { GROWTH_CAP, growthNeed, growthRank, type Discipline } from '../data/growth';
-import { carveCost, RUNES } from '../data/runes';
+import { carveCost, RUNES, type RuneId } from '../data/runes';
 import { dist2, isNight } from '../math';
 import { insideCrypt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } from './combat';
@@ -46,7 +46,11 @@ export function earnFavour(sim: GameSim, p: Player, god: GodId, n: number) {
 }
 /** Gives a rune the character does not have. Returns false when there are none left. */
 export function findRune(sim: GameSim, p: Player): boolean {
-  const left = missingRunes(p.save.cls, p.save.level, p.save.path.runes); if (!left.length) return false; const r = left[Math.floor(sim.rng() * left.length)];
+  const left = missingRunes(p.save); return left.length > 0 && giveRune(sim, p, left[Math.floor(sim.rng() * left.length)].id);
+}
+/** Gives this rune. Returns false when the character already has it. */
+export function giveRune(sim: GameSim, p: Player, id: RuneId): boolean {
+  if (p.save.path.runes.includes(id)) return false; const r = RUNES[id];
   p.save.path.runes.push(r.id); p.dirty = true; sim.emit({ e: 'gain', kind: 'rune', id: r.id, rank: 1 }, p.save.id); return true;
 }
 
@@ -206,7 +210,7 @@ export function pathCommand(sim: GameSim, p: Player, cmd: Command): boolean {
     }
     case 'cure': if (!path.curse || !sim.nearNpc(p, 'ysolde')) return true; if (s.gold < CURE_COST) return sim.notice(p, 'You do not have enough gold.'), true; if (!calm('do that')) return true; s.gold -= CURE_COST; path.curse = null; delete p.until.beast; delete p.until.mist; sim.notice(p, 'It leaves you all at once, and the room feels larger.', true); return done();
     case 'carve': {
-      if (!sim.nearNpc(p, 'hakon')) return true; const cost = carveCost(path.runes.length); if (!missingRunes(s.cls, s.level, path.runes).length) return sim.notice(p, 'You already have every rune your class can use.'), true;
+      if (!sim.nearNpc(p, 'hakon')) return true; const cost = carveCost(path.runes.length); if (!missingRunes(s).length) return sim.notice(p, 'You already have every rune your class can use.'), true;
       if (s.gold < cost) return sim.notice(p, 'You do not have enough gold.'), true; s.gold -= cost; findRune(sim, p); return true;
     }
     case 'fate': if (!Object.hasOwn(FATES, cmd.id) || path.fates[cmd.id] !== 'pending' || (cmd.verdict !== 'mercy' && cmd.verdict !== 'power')) return true; path.fates[cmd.id] = cmd.verdict; return done();

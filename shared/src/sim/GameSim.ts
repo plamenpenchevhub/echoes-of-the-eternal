@@ -10,13 +10,16 @@ import { heightAt, insideCrypt, WORLD_BOUND } from '../world/terrain';
 import { computeStats } from './character';
 import { hasTalent, noteStrike, spreadDots, stepCombat } from './combat';
 import { useAbility, EARLY } from './casting';
+import { PAGE_RANKS } from '../data/spellbook';
+import { SPOTS, type SpotId } from '../data/spots';
 import { boons, clearTimers, dark, dodgeCooldown, dodgeStarted, felled, earnFavour, findRune, on, pathCommand, practise, shield, speedOf } from './path';
-import { devotion, fate, mastered, rankOf } from './pathSave';
+import { devotion, fate, knows, mastered, rankOf } from './pathSave';
 import { usePower } from './powers';
 import { CURSE_LEVEL, CURSES, type CurseId } from '../data/curses';
 import { OATH_STONES } from '../data/gods';
 import { EnemyAI } from './EnemyAI';
 import * as inv from './inventory';
+import { SPOT_QUEST } from '../data/quests';
 import { accept, advance, turnIn } from './quests';
 import type { Arrow, Blast, Bolt, Dot, CharacterSave, Command, Enemy, Hazard, LootBag, Outgoing, Player, SelfState, SimEvent, Snapshot } from './types';
 
@@ -228,12 +231,13 @@ export class GameSim {
         useAbility(this, p, cmd.id, typeof cmd.target === 'number' ? cmd.target : null);
         const used = p.cooldowns[cmd.id]?.t0 !== before || (p.casting && p.casting !== casting);
         if (used && cmd.target !== null && this.enemies.get(cmd.target)?.type === 'dummy') noteStrike(this, p);
+        if (used) advance(this, p, (o) => o.type === 'cast' && o.ability === cmd.id);
         return;
       }
       case 'interact': return this.interact(p, cmd.kind, String(cmd.id));
       case 'loot': return this.takeLoot(p, cmd.source, cmd.index);
       case 'accept': return accept(this, p, cmd.quest);
-      case 'turnin': return turnIn(this, p, cmd.quest);
+      case 'turnin': return turnIn(this, p, cmd.quest, cmd.choice);
       case 'equip': return inv.equip(this, p, cmd.index);
       case 'unequip': return inv.unequip(this, p, cmd.slot);
       case 'moveItem': return inv.moveItem(p, cmd.from, cmd.to);
@@ -252,8 +256,9 @@ export class GameSim {
       }
       case 'rank': {
         const a = Object.hasOwn(ABILITIES, cmd.ability) ? ABILITIES[cmd.ability] : null, r = p.save.ranks[cmd.ability] ?? 1;
-        if (!a || a.cls !== p.save.cls || p.save.level < a.unlock || r >= MAX_RANK || p.save.skillPoints < 1) return;
+        if (!a || a.cls !== p.save.cls || !knows(p.save, a.id) || r >= MAX_RANK || p.save.skillPoints < 1) return;
         p.save.ranks[cmd.ability] = r + 1; p.save.skillPoints--; p.dirty = true;
+        const page = (PAGE_RANKS as readonly number[]).indexOf(r + 1); if (page > 0) this.emit({ e: 'gain', kind: 'page', id: a.id, rank: page + 1 }, p.save.id);
         return this.notice(p, `${a.name} is now rank ${r + 1}.`, true);
       }
       case 'respawn': return this.respawn(p);
@@ -325,6 +330,11 @@ export class GameSim {
       const depth = again ? p.save.path.depth + 1 : 0, king = this.summon('king', SEAL.x, SEAL.z - 6, 9 + depth, p.save.id, 'king');
       // Called back, he returns stronger each time.
       if (depth) { king.depth = depth; king.hp = king.maxHp = Math.round(king.maxHp * (1.2 + depth * 0.3)); king.damage *= 1.1 + depth * 0.12; }
+    } else if (kind === 'spot') {
+      const s = Object.hasOwn(SPOTS, id) ? SPOTS[id as SpotId] : null; if (!s || p.save.quests[SPOT_QUEST[id as SpotId]]?.status !== 'active' || p.save.found.includes(id as SpotId) || !close(s.x, s.z)) return;
+      p.save.found.push(id as SpotId); p.dirty = true;
+      this.emit({ e: 'story', title: s.name, text: s.text }, p.save.id);
+      advance(this, p, (o) => o.type === 'find' && o.spots.includes(id as SpotId));
     } else if (kind === 'oath') {
       const o = OATH_STONES.find((v) => v.god === id); if (o && close(o.x, o.z)) this.emit({ e: 'oath', god: o.god }, p.save.id);
     } else if (kind === 'curse') {

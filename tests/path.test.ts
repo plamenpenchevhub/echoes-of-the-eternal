@@ -10,7 +10,7 @@ const NOON = 0, NIGHT = 480; // The clock starts in the afternoon.
 class Field {
   sim = new GameSim(7); events: SimEvent[] = [];
   constructor(public cls: ClassId = 'reaver', level = 10, time = NOON) {
-    const save = createCharacter('me', 'Tester', cls, { skin: 0, hair: 0, hairStyle: 0 }); save.level = level; save.gold = 5000;
+    const save = createCharacter('me', 'Tester', cls, { skin: 0, hair: 0, hairStyle: 0 }); save.level = level; save.gold = 5000; save.spells = CLASS_ABILITIES[cls].map((a) => a.id);
     for (const a of CLASS_ABILITIES[cls]) save.ranks[a.id] = 1;
     this.sim.addPlayer(save); this.sim.time = time; this.sim.enemies.clear(); this.at(0, 0); this.p.save.hp = this.p.stats.maxHp; this.p.save.mp = this.p.stats.maxMp;
   }
