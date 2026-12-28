@@ -10,6 +10,7 @@ import { insideCrypt } from '../world/terrain';
 import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } from './combat';
 import { refreshStats } from './inventory';
 import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf } from './pathSave';
+import { deepBoons, newDeep } from './deep';
 import type { Boon, Command, Enemy, HitTag, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -24,7 +25,7 @@ const stack = (sim: GameSim, p: Player, key: string, max: number, seconds: numbe
 export const healOver = (sim: GameSim, p: Player, key: string, total: number, seconds: number) => { p.stacks[`hot:${key}`] = { n: total / seconds, until: sim.time + seconds }; p.dirty = true; };
 /** Timers that outlast death, so dying does not refresh them. */
 const LASTING = ['hel', 'oldOath'];
-export function clearTimers(p: Player) { p.until = Object.fromEntries(LASTING.filter((k) => p.until[k]).map((k) => [k, p.until[k]])); p.stacks = {}; }
+export function clearTimers(p: Player) { p.deep = newDeep(); p.until = Object.fromEntries(LASTING.filter((k) => p.until[k]).map((k) => [k, p.until[k]])); p.stacks = {}; }
 export const socketed = (p: Player, rune: string) => p.save.path.sockets[RUNES[rune].ability] === rune;
 export const dark = (sim: GameSim, p: Player) => isNight(sim.time) || insideCrypt(p.x, p.y, p.z);
 /** Nothing can hurt or see the player. */
@@ -177,6 +178,7 @@ export function boons(sim: GameSim, p: Player): Boon[] {
   if (n('crown')) l.push({ id: 'crown', name: 'Hollow Crown', text: `${n('crown') * passive(s, 'hollow_crown')}% more damage.`, color: '#c08bff', n: n('crown') });
   timed('snake', 'Snake in the Grass', 'Your next hit deals 80% more damage.', GODS.veles.color); timed('counter', 'Counterstep', 'Your next hit deals 40% more damage.', '#cfe0ff'); timed('skin', 'Shed Skin', 'Your next hit deals 150% more damage.', GODS.veles.color);
   timed('warcry', 'War Cry', '25% more damage, and you heal for 15% of it.', GODS.ares.color); timed('torches', 'Three Torches', 'Torches strike the nearest enemies.', GODS.hecate.color); timed('veil', 'Unseen', 'Nothing can hurt you.', GODS.veles.color); timed('mist', 'Red Mist', 'Nothing can hurt you.', CURSES.blood.color); timed('beast', 'Beast Form', 'You are the wolf. Press G to turn back.', CURSES.moon.color); timed('wood', 'Living Wood', 'You heal, and thorns surround you.', GODS.cernunnos.color); timed('gate', 'The Open Gate', 'You take half of what it drains.', GODS.hel.color);
+  l.push(...deepBoons(sim, p));
   if (devotion(s, 'hecate') && p.casts % 3 === 2) l.push({ id: 'road', name: 'Third Road', text: 'Your next ability costs no mana.', color: GODS.hecate.color });
   if (s.path.curse?.id === 'blood') { const day = !dark(sim, p), i = cursed(s, 'blood') - 1; l.push({ id: day ? 'day' : 'dark', name: day ? 'Daylight' : 'Darkness', text: day ? `You deal ${Math.round(BLOOD.day[i] * 100)}% less damage, and your wounds do not close by themselves.` : `You deal ${Math.round(BLOOD.dark[i] * 100)}% more damage.`, color: day ? '#ffcf5a' : CURSES.blood.color }); }
   return l;

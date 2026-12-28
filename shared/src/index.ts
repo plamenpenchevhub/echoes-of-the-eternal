@@ -12,6 +12,7 @@ export * from './data/enemies';
 export * from './data/npcs';
 export * from './data/quests';
 export * from './data/spots';
+export { OMENS_OF } from './sim/deep';
 export * from './data/spellbook';
 export * from './sim/types';
 export * from './sim/character';

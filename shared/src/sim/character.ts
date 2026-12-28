@@ -1,4 +1,4 @@
-import { ABILITIES, CLASS_ABILITIES, type AbilityId } from '../data/abilities';
+import { ABILITIES, CLASS_ABILITIES, DEEP_SPELLS, type AbilityId } from '../data/abilities';
 import { BAG_SIZE, ITEMS, SLOTS } from '../data/items';
 import { CLASSES, LEVEL_CAP, RACES, xpToNext, type ClassId, type RaceId } from '../data/progression';
 import { QUESTS, type QuestId } from '../data/quests';
@@ -69,6 +69,9 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   for (const id of Object.keys(ABILITIES) as AbilityId[]) if (r.ranks?.[id]) ranks[id] = num(r.ranks[id], 1, 5, 1) | 0;
   // Before spells were taught by the story, they came with levels. Nobody loses one.
   const spells = CLASS_ABILITIES[r.cls].filter((a) => (Array.isArray(r.spells) ? a.unlock <= 1 || r.spells.includes(a.id) : a.unlock <= level)).map((a) => a.id);
+  if (Array.isArray(r.spells)) for (const a of DEEP_SPELLS[r.cls]) if (r.spells.includes(a.id)) spells.push(a.id);
+  // A lesson that has begun always comes with its spell.
+  for (const id of Object.keys(quests) as QuestId[]) { const a = QUESTS[id].lends; if (a && QUESTS[id].cls === r.cls && !spells.includes(a)) spells.push(a); }
   const chests: CharacterSave['chests'] = {};
   for (const [k, v] of Object.entries(r.chests ?? {})) if (Array.isArray(v)) chests[k] = v.filter((s) => s && ITEMS[s.id]).map((s) => ({ id: s.id, qty: num(s.qty, 1, 20, 1) | 0 }));
   const talents: CharacterSave['talents'] = {};

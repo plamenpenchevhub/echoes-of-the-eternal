@@ -4,6 +4,7 @@ import type { TalentId } from '../data/talents';
 import { dist2 } from '../math';
 import { lineBlocked } from '../world/collision';
 import { landBolt, release, stepGrounds } from './casting';
+import { answered, answering, repay, shareDebt } from './deep';
 import { afterHit, afterHurt, bonus, cheatDeath, critChance, dark, guard, immune, on, slipped, socketed, stepPath } from './path';
 import { cursed, fate, mastered, tune } from './pathSave';
 import { advance } from './quests';
@@ -61,6 +62,7 @@ const autoDamage = (sim: GameSim, p: Player) => (3 + p.stats.power * 0.28 + p.st
 export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit: boolean | 'roll', school: School, tag: HitTag): number {
   if (e.state === 'dead') return 0;
   if (e.state === 'return') { sim.emit({ e: 'evade', target: e.id }, p.save.id); return 0; }
+  const given = raw;
   if (crit === 'roll') crit = sim.rng() < critChance(sim, p, e, school);
   if (crit) raw *= CRIT;
   if (sim.time < p.howlUntil) raw *= 1 + tune(p.save, 'blood_howl').power;
@@ -69,14 +71,15 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   if (hasTalent(p, 'deadeye') && dist2(p.x, p.z, e.x, e.z) > 12) raw *= 1.2;
   raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag));
   const armor = school === 'physical' ? sim.def(e).armor * (mastered(p.save, 'physical') ? 0.5 : 1) : sim.def(e).armor * 0.4;
-  const amount = Math.max(1, Math.round(raw * (1 - armor / (armor + 80))));
+  const amount = Math.max(1, Math.round(tag === 'debt' ? given : raw * (1 - armor / (armor + 80))));
   e.hp -= amount;
   if (p.save.race === 'upir' && !p.dead) sim.mend(p, amount * UPIR_LEECH);
   e.tagged.add(p.save.id);
   if (e.type !== 'dummy') p.combatUntil = sim.time + 5;
   sim.emit({ e: 'damage', target: e.id, source: p.save.id, amount, crit, school, absorbed: 0 });
-  if (e.type === 'dummy') { if (e.hp <= 0) e.hp = e.maxHp; afterHit(sim, p, e, amount, crit, school, tag); return amount; }
+  if (e.type === 'dummy') { if (e.hp <= 0) e.hp = e.maxHp; shareDebt(sim, p, e, amount, tag); afterHit(sim, p, e, amount, crit, school, tag); return amount; }
   e.threat.set(p.save.id, (e.threat.get(p.save.id) ?? 0) + amount * CLASSES[p.save.cls].threat);
+  shareDebt(sim, p, e, amount, tag);
   sim.ai.provoke(e, p.save.id);
   afterHit(sim, p, e, amount, crit, school, tag);
   // What the hit set off may have finished the enemy already.
@@ -84,10 +87,11 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   return amount;
 }
 
-export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number, school: School) {
+export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number, school: School, heavy = false) {
   if (p.dead) return;
   if (immune(sim, p)) return sim.emit({ e: 'evade', target: p.save.id });
   if (sim.time < p.dodgeUntil) { slipped(sim, p); return sim.emit({ e: 'evade', target: p.save.id }); }
+  const caught = answering(sim, p, heavy); if (caught === 'stopped') return answered(sim, p, source, raw, heavy); if (caught === 'halved') raw *= 0.5;
   let amount = raw * (0.9 + sim.rng() * 0.2) * (1 - p.stats.armor / (p.stats.armor + 90 + source.level * 10)) * guard(sim, p, source);
   if (sim.time < p.divineUntil) { const stopped = amount * tune(p.save, 'divine_shield').power; amount -= stopped; if (socketed(p, 'mirror_ward')) damageEnemy(sim, p, source, stopped, false, 'holy', 'proc'); }
   if (sim.time < p.graceUntil) amount *= 1 - ABILITIES.winds_grace.power;
@@ -106,6 +110,7 @@ export function damagePlayer(sim: GameSim, p: Player, source: Enemy, raw: number
   sim.emit({ e: 'damage', target: p.save.id, source: source.id, amount, crit: false, school, absorbed: Math.round(absorbed) });
   if (p.save.hp <= 0) return sim.killPlayer(p);
   afterHurt(sim, p, source, amount, raw);
+  if (caught === 'halved') repay(sim, p, source, raw * 2);
 }
 
 export function stepCombat(sim: GameSim, dt: number) {

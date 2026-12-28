@@ -81,8 +81,19 @@ export class AudioEngine {
       case 'blood_howl': this.tone(o, 'sawtooth', 190, 330, { a: 0.18, d: 0.9, v: 0.18 }); this.tone(o, 'sawtooth', 194, 322, { a: 0.2, d: 0.9, v: 0.14 }); this.hiss(o, 'bandpass', 700, 1100, 2, { a: 0.2, d: 0.7, v: 0.2 }); break;
       case 'crimson_feast': this.tone(o, 'sine', 90, 45, { d: 0.35, v: 0.5 }); this.hiss(o, 'lowpass', 1500, 200, 1, { d: 0.3, v: 0.5 }); [262, 311, 392].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.05, d: 0.6, v: 0.09 }, 0.08 + i * 0.05)); break;
       case 'whirlwind': for (let i = 0; i < 6; i++) this.hiss(o, 'bandpass', 420, 1700, 1.3, { a: 0.1, d: 0.3, v: 0.4 }, i * 0.45); break;
+      case 'forty_first_arrow': this.bow(at); this.tone(o, 'triangle', 1320, 440, { d: 0.5, v: 0.14 }); this.hiss(o, 'bandpass', 4200, 900, 3, { d: 0.45, v: 0.4 }); break;
+      case 'verdict': [262, 392, 523].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.02, d: 1.4, v: 0.16 }, i * 0.09)); break;
+      case 'final_sentence': [440, 554, 659, 880].forEach((f, i) => this.tone(o, 'sawtooth', f, f * 0.5, { a: 0.02, d: 0.4, v: 0.06 }, i * 0.06)); this.hiss(o, 'bandpass', 600, 3000, 2, { a: 0.1, d: 0.4, v: 0.3 }); break;
+      case 'red_reckoning': this.tone(o, 'sawtooth', 110, 46, { d: 0.5, v: 0.3 }); this.hiss(o, 'bandpass', 2400, 500, 1.5, { d: 0.35, v: 0.6 }); break;
+      case 'answering_shield': case 'mirror_page': case 'fox_step': case 'open_guard': this.tone(o, 'sine', 740, 740, { a: 0.03, d: 0.8, v: 0.12 }); this.hiss(o, 'bandpass', 1800, 700, 3, { a: 0.02, d: 0.25, v: 0.25 }); break;
+      case 'falling_star': this.tone(o, 'sine', 1400, 180, { a: 0.4, d: 2.2, v: 0.12 }); this.hiss(o, 'bandpass', 3000, 300, 1, { a: 1.2, d: 1.4, v: 0.4 }); break;
+      case 'road_of_light': [294, 440, 587, 880].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.02, d: 0.9, v: 0.13 }, i * 0.05)); break;
+      case 'briar_line': for (let i = 0; i < 5; i++) this.hiss(o, 'bandpass', 420 + i * 160, 240, 5, { d: 0.1, v: 0.45 }, i * 0.05); break;
+      case 'shared_debt': this.tone(o, 'sawtooth', 147, 98, { a: 0.05, d: 0.8, v: 0.2 }); for (let i = 0; i < 4; i++) this.tone(o, 'square', 1200 + i * 90, 900, { d: 0.06, v: 0.05 }, i * 0.09); break;
     }
   }
+  /** A deep spell went well, or did not. */
+  outcome(well: boolean) { const o = this.out(undefined, well ? 0.6 : 0.1); if (!o) return; if (well) [523, 784, 1175].forEach((f, i) => this.tone(o, 'triangle', f, f, { a: 0.01, d: 0.7, v: 0.13 }, i * 0.05)); else this.tone(o, 'sine', 196, 147, { d: 0.25, v: 0.14 }); }
   ui(kind: 'open' | 'close' | 'click' | 'coin' | 'item' | 'equip' | 'potion' | 'error' | 'accept' | 'progress' | 'complete' | 'level' | 'death') {
     const o = this.out(undefined, kind === 'complete' || kind === 'level' || kind === 'death' ? 0.5 : 0); if (!o) return; const seq = (n: number[], gap: number, d: number, v: number, type: OscillatorType = 'triangle') => n.forEach((f, i) => this.tone(o, type, f, f, { a: 0.01, d, v }, i * gap));
     switch (kind) {

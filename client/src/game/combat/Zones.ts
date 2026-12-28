@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, TAU, type SimEvent } from '@echoes/shared';
+import { heightAt, TAU, type AbilityDef, type SimEvent } from '@echoes/shared';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
 import { groundGeometry, type Effects, type Timed } from './Effects';
@@ -24,6 +24,7 @@ export class Zones {
   start(e: Ev<'zone'>) {
     const { fx } = this, color = SCHOOL_COLOR[e.school], c = new THREE.Color(color), feet = e.follow ? fx.locate(e.source, 0) : null, y = feet?.y ?? heightAt(e.x, e.z); let x = e.x, z = e.z;
     if (e.look === 'mark') { fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 0); return; }
+    if (e.look === 'lantern' || e.look === 'stake') { this.post(e, y); return; }
     const wall = e.shape === 'wall', ax = Math.sin(e.yaw + Math.PI / 2), az = Math.cos(e.yaw + Math.PI / 2);
     const decal = wall ? fx.decal('line', x - ax * e.r, z - az * e.r, e.r * 2, e.yaw + Math.PI / 2, 1.2, y, color, e.time, 0) : fx.decal('circle', x, z, e.r, 0, 0, y, color, e.time, 1);
     const end = decal.end; decal.end = () => { end(); this.live.delete(e.id); }; this.live.set(e.id, decal); if (wall && e.school === 'nature') this.hedge(x, z, ax, az, e.r, e.time); if (wall && e.school === 'fire') this.flames(x, z, ax, az, e.r, e.time);
@@ -68,6 +69,53 @@ export class Zones {
     this.fx.add(life, (k, dt) => { t += dt; const p = this.fx.locate(id, 0.7); im.visible = !!p; if (!p) return; for (let i = 0; i < 14; i++) { const a = t * (2.4 + (i % 4) * 0.5) + i * 1.7, r = 0.8 + (i % 5) * 0.35 + (k < 0.08 ? (0.08 - k) * 60 : 0); o.position.set(p.x + Math.sin(a) * r, p.y + 0.3 + Math.sin(t * 3 + i) * 0.6, p.z + Math.cos(a) * r); o.rotation.set(Math.sin(t * 5 + i) * 0.4, a + Math.PI / 2, Math.sin(t * 16 + i) * 0.7); o.scale.setScalar(Math.min(1, (1 - k) * 12)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); } im.instanceMatrix.needsUpdate = true; }, () => { this.fx.group.remove(im); g.dispose(); (im.material as THREE.Material).dispose(); im.dispose(); });
   }
   dash(e: Ev<'dash'>) { const n = 26, y0 = heightAt(e.fx, e.fz); for (let i = 0; i < n; i++) { const u = i / n; this.fx.particles.emit(e.fx + (e.x - e.fx) * u, y0 + (e.y - y0) * u + 0.5 + hash(), e.fz + (e.z - e.fz) * u, 0, 0.5, 0, 0.9, 0.85, 0.75, 0.55, 0.3 + u * 0.35); } this.fx.shockwave(e.x, e.y, e.z, 2.4, '#ffe9c0', 0.35); }
+  /** A lantern or a stake, waiting for the second half of the spell. */
+  private post(e: Ev<'zone'>, y: number) {
+    const lamp = e.look === 'lantern', color = SCHOOL_COLOR[e.school], c = new THREE.Color(color), b = new GeoBuilder();
+    if (lamp) { b.cyl(0.05, 0.07, 1.5, '#4a3a2a', [0, 0.75, 0]); b.box(0.36, 0.06, 0.36, '#3a2c20', [0, 1.45, 0]); b.ball(0.19, '#ffe08a', [0, 1.68, 0], [1, 1.25, 1], { glow: 2 }, 0); b.cone(0.27, 0.2, '#3a2c20', [0, 2, 0]); }
+    else { b.cyl(0.05, 0.09, 1.3, '#6b4a30', [0, 0.6, 0], [0.12, 0, 0.08]); for (let i = 0; i < 6; i++) b.cone(0.05, 0.3, '#5c7c3a', [Math.sin(i * 2) * 0.12, 0.3 + i * 0.16, Math.cos(i * 2) * 0.12], [Math.cos(i * 2) * 1.2, 0, -Math.sin(i * 2) * 1.2]); b.ball(0.1, '#ff6a7a', [0, 1.3, 0], [1, 1, 1], { glow: 0.8 }, 0); }
+    const g = b.build(), m = new THREE.Mesh(g, worldMaterial); m.position.set(e.x, y, e.z); this.fx.group.add(m); this.fx.shockwave(e.x, y, e.z, 1.6, color, 0.4);
+    const t = this.fx.add(e.time, (k, dt) => { m.scale.setScalar(Math.min(1, (k * e.time) / 0.2)); if (lamp && hash() < 24 * dt * this.fx.particles.density) this.fx.particles.emit(e.x + (hash() - 0.5) * 0.5, y + 1.7, e.z + (hash() - 0.5) * 0.5, 0, 0.9, 0, c.r, c.g, c.b, 0.2, 0.9); }, () => { this.fx.group.remove(m); g.dispose(); this.live.delete(e.id); }); this.live.set(e.id, t);
+  }
+  /** What a deep spell looks like as it is cast. How it went is shown by its outcome. */
+  deepCast(e: Ev<'ability'>, a: AbilityDef) {
+    const { fx } = this, color = SCHOOL_COLOR[a.school], p = fx.locate(e.source, 0), t = e.target === null ? null : fx.locate(e.target, 0.5); if (!p) return;
+    if (a.deep!.kind === 'answer') { this.guard(e.source, color); return; }
+    if (e.id === 'verdict' && t) { fx.column(e.target!, '#ffd76a', '#ffffff', 0.7); this.scales(t); }
+    else if (e.id === 'final_sentence' && t) { fx.column(e.target!, '#c08bff', '#8fe3ff', 0.6); fx.decal('circle', t.x, t.z, 2.4, 0, 0, fx.locate(e.target!, 0)?.y ?? t.y, color, 0.8, 1); }
+    else if (e.id === 'red_reckoning' && t) { for (const [s, tilt] of [[1.7, 0.9], [1.7, -0.9]]) fx.slash(t, Math.atan2(t.x - p.x, t.z - p.z), '#ff3a4a', s, tilt); fx.particles.burst({ x: t.x, y: t.y, z: t.z, n: 30, color: '#ff3a4a', color2: '#7a1020', speed: 6, size: 0.26, life: 0.55, gravity: 10 }); }
+    else if (e.id === 'falling_star') fx.column(e.source, '#ff7a2e', '#ffe0a0', 0.5);
+  }
+  /** Two bright bars that tilt and settle over a judged enemy. */
+  private scales(t: THREE.Vector3) {
+    const m = this.fx.mesh(new THREE.BoxGeometry(2.6, 0.07, 0.07), this.fx.glow('#ffe9a0'), 5), l = [-1.3, 1.3].map(() => this.fx.mesh(new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), this.fx.glow('#ffd76a'), 5));
+    this.fx.add(0.9, (k) => { const tilt = Math.sin(k * 14) * 0.45 * (1 - k); m.position.set(t.x, t.y + 2, t.z); m.rotation.z = tilt; l.forEach((o, i) => { const s = i ? 1.3 : -1.3; o.position.set(t.x + Math.cos(tilt) * s, t.y + 1.6 + Math.sin(tilt) * s, t.z); }); for (const o of [m, ...l]) (o.material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, k * 1.1) * Math.PI); }, () => { for (const o of [m, ...l]) this.fx.drop(o); });
+  }
+  /** A ring that closes on the player while they wait for a blow. When it has closed, the moment is over. */
+  private guard(id: string, color: string) {
+    const ring = this.fx.mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), this.fx.glow(color), 4), g = new THREE.SphereGeometry(1.15, 20, 14), shell = this.fx.mesh(g, this.fx.glow(color, 0.2), 4);
+    this.fx.add(0.9, (k) => { const p = this.fx.locate(id, 0); if (!p) return; const s = 3.2 - 2.4 * k; ring.position.set(p.x, p.y + 0.15, p.z); ring.scale.set(s, 1, s); shell.position.set(p.x, p.y + 1, p.z); (shell.material as THREE.MeshBasicMaterial).opacity = 0.24 * (1 - k * 0.6); (ring.material as THREE.MeshBasicMaterial).opacity = 0.95; }, () => { this.fx.drop(ring); this.fx.drop(shell); });
+  }
+  /** A star on its way down. The mark shows where, and fills up as it comes. */
+  star(e: Ev<'star'>) {
+    const y = heightAt(e.x, e.z), ball = this.fx.mesh(new THREE.IcosahedronGeometry(0.9, 1), this.fx.glow('#ffd9a0'), 4), halo = this.fx.mesh(new THREE.IcosahedronGeometry(1.6, 1), this.fx.glow('#ff6a20', 0.4), 4); this.fx.decal('circle', e.x, e.z, e.r, 0, 0, y, '#ff8a35', e.time, 0); this.fx.decal('circle', e.x, e.z, 1.5, 0, 0, y, '#fff0c0', e.time, 1);
+    this.fx.add(e.time, (k, dt) => { const u = (1 - k) ** 0.8, x = e.x + 26 * u, h = y + 70 * u, z = e.z - 18 * u; for (const o of [ball, halo]) { o.position.set(x, h, z); o.rotation.y += dt * 5; } for (let i = 0; i < 150 * dt * this.fx.particles.density; i++) this.fx.particles.emit(x + (hash() - 0.5) * 1.4, h + (hash() - 0.5) * 1.4, z + (hash() - 0.5) * 1.4, 5, 8, -4, 1, 0.45 + hash() * 0.3, 0.12, 0.75, 0.6); }, () => { this.fx.drop(ball); this.fx.drop(halo); this.fx.flash(e.x, y + 2, e.z, '#ffb060', 260, 0.5); this.fx.particles.burst({ x: e.x, y: y + 0.6, z: e.z, n: 120, color: '#ff7a2e', color2: '#ffe0a0', speed: 11, up: 5, size: 0.5, life: 0.9, gravity: 9 }); });
+  }
+  road(e: Ev<'road'>) {
+    const len = Math.hypot(e.tx - e.x, e.tz - e.z), yaw = Math.atan2(e.tx - e.x, e.tz - e.z); if (len < 0.5) return; this.fx.decal('line', e.x, e.z, len, yaw, 1.5, heightAt(e.x, e.z), '#ffd76a', 0.9, 1);
+    const g = new THREE.PlaneGeometry(len, 3).translate(len / 2, 1.5, 0).rotateY(yaw - Math.PI / 2), n = g.attributes.position.count, shade = new Float32Array(n * 3); for (let i = 0; i < n; i++) shade.fill(g.attributes.position.getY(i) > 1 ? 0 : 1, i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+    const glow = this.fx.glow('#ffe28a'); glow.vertexColors = true; const m = this.fx.mesh(g, glow, 4); m.position.set(e.x, Math.min(heightAt(e.x, e.z), heightAt(e.tx, e.tz)), e.z); this.fx.add(0.8, (k) => { glow.opacity = (1 - k) * 0.9; }, () => this.fx.drop(m));
+    for (let i = 0; i < len * 7 * this.fx.particles.density; i++) { const u = hash(), s = (hash() - 0.5) * 2.6, x = e.x + (e.tx - e.x) * u + Math.cos(yaw) * s, z = e.z + (e.tz - e.z) * u - Math.sin(yaw) * s; this.fx.particles.emit(x, heightAt(x, z) + 0.2, z, 0, 2.5 + hash() * 3, 0, 1, 0.85, 0.42, 0.32, 0.5 + hash() * 0.5); }
+  }
+  /** Red threads between bound enemies, for as long as at least two of them live. */
+  bond(e: Ev<'bond'>) {
+    const n = e.targets.length, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 18), 3)); const m = this.fx.mesh(g, this.fx.glow('#ff4a5a', 0.8), 4);
+    this.fx.add(e.time, (k) => {
+      const at = e.targets.map((id) => (this.fx.alive(id) ? this.fx.locate(id, 0.55) : null)).filter((p): p is THREE.Vector3 => !!p), pos = g.attributes.position as THREE.BufferAttribute; pos.array.fill(0);
+      if (at.length > 1) at.forEach((p, i) => { if (at.length === 2 && i) return; const q = at[(i + 1) % at.length], w = 0.045; [[p, -w], [q, -w], [p, w], [p, w], [q, -w], [q, w]].forEach(([v, o], j) => { const c = v as THREE.Vector3; pos.setXYZ(i * 6 + j, c.x, c.y + (o as number), c.z); }); });
+      pos.needsUpdate = true; (m.material as THREE.MeshBasicMaterial).opacity = 0.6 + Math.sin(k * 60) * 0.25;
+    }, () => this.fx.drop(m));
+  }
   /** One arrow the size of a tree. */
   greatArrow(x: number, z: number, after: number) {
     const b = new GeoBuilder(); b.cone(0.75, 2, '#ffe9c4', [0, 1, 0], [Math.PI, 0, 0], { glow: 0.9 }); b.cyl(0.2, 0.2, 7, '#8a6a48', [0, 5, 0]); for (const r of [0, Math.PI / 2]) b.box(1.8, 1.8, 0.08, '#c2483f', [0, 8, 0], [0, r, 0]);

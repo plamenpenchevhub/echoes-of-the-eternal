@@ -99,4 +99,56 @@ export const SPELLBOOK: Record<AbilityId, SpellStory> = {
     'One heel mark in a clean circle, and forty broken men around it. Put your heel there. Turn.',
     'You found out today that it only works with your eyes open. You have to see each one of them. That is the price, and it is a fair price.',
     'She did it so that two fools could get clear. Turning like that, you cannot run and you cannot look back, and you never learn whether it worked. It worked. One of them mends pots in Hollowmere.'] },
+
+  verdict: { trueName: 'Think Again', pages: [
+    'The oldest prayer in the book, and the only one that begins with a question. Three, in fact. It waits politely while you answer them.',
+    'You tried to hurry it today. It gave you a small, sad flicker, like a candle being tactful. Then you did it properly, and the chapel bell rang, a mile away.',
+    'The first Templar never meant it for enemies. He said it to himself, every evening, before he judged anyone. Held? Blessed? Guarded? And if the answer was no: think again.'] },
+  answering_shield: { trueName: 'I Heard You', pages: [
+    'Everything that wants to hurt you has to tell you so first. It is a sort of manners. The shield has been listening all along.',
+    'Your hands have stopped shaking in the moment before it lands. You have begun to hear what is in the blow: mostly fear, and in the big ones, mostly loneliness.',
+    'Ser Aldric stood on the north road, and sixty people ran, and he gave back every single thing the dead had to say to him. Not in anger. It was just that somebody ought to answer. I heard you.'] },
+  road_of_light: { trueName: 'This Way Home', pages: [
+    'A lantern, a walk, and a look over your shoulder. What was dark between here and there is not dark any more.',
+    'You noticed that the light runs from the lantern to you, and not the other way. It is not you who lights the road. Somebody at the far end is holding up a lamp, to see who is coming.',
+    'It was never a weapon. On the night of the sixty, Ysolde ran down this road in the pitch black, and there was a light behind her all the way, though the man who held it had fallen an hour before. This way. This way home.'] },
+
+  final_sentence: { trueName: 'Therefore', pages: [
+    'One word is a noise. Two words are an opinion. Three words, in the right order, and even the dead have to sit down and listen.',
+    'You have started to hear the sentence before you write it. That is not talent, says Maren. It is what other people call thinking, and she is delighted that you have taken it up.',
+    'The last line of the contract was never signed. It says THEREFORE, and then there is a space. For four hundred years every reader has been too frightened to fill it in. You do it several times a day now, on wolves.'] },
+  mirror_page: { trueName: 'Your Own Words', pages: [
+    'A blank page is the strongest thing a reader owns. It has not agreed to anything yet.',
+    'You have a little pile of them now, covered in other people\'s violence. The handwriting is dreadful. They all say more or less the same thing, and they all dot it with the same hard stop.',
+    'The tenth reader held one up to the King himself, once, at Vael. It is why he had to leave. The King read what was on it, and it was only what he had just said. He has not been able to look into a mirror since.'] },
+  falling_star: { trueName: 'Look Up', pages: [
+    'There are several thousand of them, and nobody was using this one. It is on its way. You might like to move.',
+    'It does not fall because you are strong. It falls because you asked, and it has been so very bored. It would come down for a child. Please do not tell any children.',
+    'South of the village there is a hollow where one came down before anyone was born. The oldest word in the language is scratched on a stone there. It is not a spell, and it is not a prayer. It is just what one person shouted to another, in time. LOOK UP.'] },
+
+  forty_first_arrow: { trueName: 'The One You Keep', pages: [
+    'You carry forty. You have used forty. Put your hand back all the same, slowly, and do not look.',
+    'It has never come when you were in a hurry. You tried to trick it, by being in a hurry quietly. It knew.',
+    'It is always the same arrow. There is a nick in the shaft, where a boy with a twisted ankle once dropped it, and she told him that it did not matter. She has kept it for you ever since. She keeps it for anybody who takes the time.'] },
+  fox_step: { trueName: 'Some Leaves', pages: [
+    'The fox does not run away. The fox is simply no longer part of the conversation.',
+    'Today you watched one do it, on purpose, twice, looking at you the whole time. You are nearly sure that it was a lesson. You are quite sure that it was laughing.',
+    'Greymaw never caught her. In the end he used to bring her things, and leave them where she had been: a bone, a glove, half a fish. He is still doing it. That is what some of those leaves are for.'] },
+  briar_line: { trueName: 'Mind The Step', pages: [
+    'From here to there. The briars do the rest. They like to be given a job with a beginning and an end.',
+    'You have started to see the lines that are there already: where deer go, where water goes, where frightened people go. You hardly need to tie anything. You only have to agree with one.',
+    'Sorrel tied one across the wood on her last evening, from the big oak to the falls, and then she stood in front of it instead of behind. The black did get past her. It never got past the line. Somebody has been mending it. The knots are very small, and very neat, and there is fox hair in them.'] },
+
+  red_reckoning: { trueName: 'Do The Sum', pages: [
+    'It takes from you first. Hakon says that is how you can tell an honest weapon.',
+    'You know the feeling now, just before it is worth it: a sort of click, like a purse closing. You have also learned what it feels like when it was not worth it. That one is quieter.',
+    'On the last page Runa did a sum. On one side it says: me. On the other side it says: Hakon, Varrik. She has underlined it twice, and next to it, in very small writing, there is one word. Cheap.'] },
+  open_guard: { trueName: 'Go On, Then', pages: [
+    'Put your arms down. No, all the way down. Now smile. It is astonishing what people will do when you smile at them.',
+    'Half of it is yours. You no longer mind that. It is the half that tells you that you were there.',
+    'Varrik did it for the last time on the north road, with a broken man over his shoulder, in front of forty of the dead, and he was crying so hard that he could not see them. He was still grinning. They hesitated. It was long enough.'] },
+  shared_debt: { trueName: 'All Of Us', pages: [
+    'There is a red thread between any people who stand close together. All that you have done is pull it tight.',
+    'When you cut one, the rest look down at themselves, surprised. You remember that look. You have worn it.',
+    'There were three of them, and they swore it over bad ale: what is done to one is done to all of us. Then one died, and the other two have been dying of it for thirty years. It is the truest spell in the book. Do be careful whom you are standing next to.'] },
 };

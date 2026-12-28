@@ -1,4 +1,4 @@
-import type { AbilityId, School } from '../data/abilities';
+import type { AbilityId, DeepId, School } from '../data/abilities';
 import type { ChampionId, EnemyType } from '../data/enemies';
 import type { TalentId, TalentTier } from '../data/talents';
 import type { ItemStack, SlotId } from '../data/items';
@@ -92,6 +92,8 @@ export interface PlayerSnap {
   dead: boolean; shield: ShieldKind; spinning: boolean; cast: { id: AbilityId; t0: number; t1: number } | null;
   /** Shape and look given by curses and gods. */
   form: 'beast' | 'mist' | 'veil' | null; torches: boolean;
+  /** Which omens of the class's deep spell hold for the current target. */
+  omens: [boolean, boolean, boolean] | null;
 }
 export type EnemyState = 'idle' | 'patrol' | 'chase' | 'windup' | 'return' | 'stunned' | 'dead';
 export interface EnemySnap {
@@ -126,10 +128,16 @@ export type SimEvent =
   | { e: 'mana'; target: string; amount: number }
   | { e: 'swing'; source: string | number; kind: 'melee' | 'cast' | 'bow' | 'slam' | 'heavy' }
   | { e: 'ability'; source: string; id: AbilityId; rune: RuneId | null; target: number | null; x: number; z: number }
+  /** How a deep spell turned out. `well` when the player had thought it through. */
+  | { e: 'deep'; source: string; id: DeepId; result: string; well: boolean; target: number | null; x: number; z: number }
+  | { e: 'star'; x: number; z: number; r: number; time: number }
+  | { e: 'road'; x: number; z: number; tx: number; tz: number }
+  /** Two or more enemies bound together. */
+  | { e: 'bond'; targets: number[]; time: number }
   | { e: 'power'; source: string; id: PowerId; target: number | null; x: number; z: number }
   | { e: 'projectile'; kind: BoltKind | 'arrow'; source: string | number; target: number | null; from: [number, number, number]; to: [number, number, number]; time: number; school?: School }
   /** Ground that a player has made dangerous. `follow` keeps it on its owner. */
-  | { e: 'zone'; id: number; source: string; follow: boolean; shape: 'circle' | 'wall'; x: number; z: number; r: number; yaw: number; time: number; school: School; look: 'field' | 'cloud' | 'trap' | 'mark' }
+  | { e: 'zone'; id: number; source: string; follow: boolean; shape: 'circle' | 'wall'; x: number; z: number; r: number; yaw: number; time: number; school: School; look: 'field' | 'cloud' | 'trap' | 'mark' | 'lantern' | 'stake' }
   | { e: 'zoneEnd'; id: number }
   /** Lightning, chains and ricochets between two points. */
   | { e: 'arc'; from: [number, number, number]; to: [number, number, number]; school: School }
@@ -187,6 +195,7 @@ export interface Player {
   searched: Set<number>;
   /** A wardstone being defended, and the enemies it called. */
   ward: { index: number; foes: number[] } | null;
+  deep: DeepState;
   loot: Map<string, LootBag>;
   chatTimes: number[];
 }
@@ -210,10 +219,24 @@ export interface Enemy {
   phase: number; summoned: number; rootUntil: number; dots: Dot[]; champion?: ChampionId; group?: string; depth?: number;
   /** Takes and deals changed damage until these times. */
   hexUntil: number; hexBy: string; weakUntil: number;
+  /** Signs that Arcanists have written on it, and until when. */
+  signs: { by: string; sign: 0 | 1 | 2; until: number }[];
+}
+/** What a player's deep spells have left in the world. */
+export interface DeepState {
+  /** The first half of a spell that is pressed twice. */
+  post: { id: DeepId; zone: number; x: number; y: number; z: number; until: number } | null;
+  /** Waiting for a heavy attack. */
+  answer: { id: DeepId; until: number } | null;
+  /** The rest of an attack that was just answered passes by. */
+  clearUntil: number;
+  stars: { x: number; y: number; z: number; at: number }[];
+  lines: { zone: number; x: number; y: number; z: number; tx: number; tz: number; until: number; caught: Set<number>; /** Enemies that stood on it when it was tied. */ under: Set<number> }[];
+  bond: { ids: number[]; until: number } | null;
 }
 /** An attack that is winding up. It lands on whoever stands in the shape when the time runs out. */
 export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; at: number; damage: number; school: School; visible: boolean }
 export interface Arrow { x: number; y: number; z: number; dx: number; dz: number; until: number; damage: number; source: number }
 export interface Bolt { kind: BoltKind; owner: string; target: number; at: number; /** The ability it carries, at `k` of its strength. */ ability?: AbilityId; k: number; /** Set when a power threw it. */ raw?: { amount: number; school: School } }
 /** What a hit came from. Only abilities and basic attacks set off other effects. */
-export type HitTag = 'ability' | 'basic' | 'dot' | 'proc';
+export type HitTag = 'ability' | 'basic' | 'dot' | 'proc' | /** Passed on from another enemy, with every bonus already counted. */ 'debt';
