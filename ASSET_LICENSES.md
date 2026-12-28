@@ -19,6 +19,10 @@ No assets were bought, ripped, or taken from another game.
 | KayKit Dungeon Pack | https://kaylousberg.itch.io/kaykit-dungeon-pack | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Chests, barrels, crates, banners, kegs |
 | KayKit Halloween Bits 1.0 | https://github.com/KayKit-Game-Assets/KayKit-Halloween-Bits-1.0 | Kay Lousberg (www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Graves, crypt buildings, arches, pillars, lamps, coffins, candles, bones, and the skulls and ribs of the undead |
 | Wolf | https://poly.pizza/u/Quaternius | Quaternius (https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Forest Wolves, their moves, and the tails of the Vargr |
+| Kenney sounds (RPG Audio, Impact, Foley, Sci-Fi, Casino) | https://kenney.nl/assets/category:Audio | Kenney (https://kenney.nl) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Blows, steps, doors, coins, menus and layers of spells |
+| Sounds from OpenGameArt | https://opengameart.org | Several authors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | Creatures, weapons, spells and surroundings |
+| Sounds from Freesound (FSD50K) | https://freesound.org | Several authors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | None. Credit is given here as thanks. | A few effects |
+| MuseScore_General SoundFont | https://musescore.org/en/handbook/3/soundfonts-and-sfz-files | S. Christian Collins, Michael Cowgill, Frank Wen and others | MIT, parts CC0 or public domain | Keep the notice in `client/src/assets/music/LICENSE.txt` | The instruments heard in the music and fanfares. The font itself is not included. |
 | Grenze Gotisch (600) | https://github.com/Omnibus-Type/Grenze-Gotisch, npm `@fontsource/grenze-gotisch` | The Grenze Gotisch Project Authors (Omnibus-Type) | SIL Open Font License 1.1 | Keep the copyright notice and licence with the font files. Do not sell the font by itself. | Titles, names, headings |
 | Alegreya (400 italic) | https://github.com/huertatipografica/Alegreya, npm `@fontsource/alegreya` | The Alegreya Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 | Same as above | Quest and dialogue text |
 | Alegreya Sans (400, 700) | https://github.com/huertatipografica/Alegreya-Sans, npm `@fontsource/alegreya-sans` | The Alegreya Sans Project Authors (Huerta Tipográfica) | SIL Open Font License 1.1 | Same as above | Interface text |
@@ -33,6 +37,9 @@ The three packs of people, clothes and weapons were downloaded from https://gith
 
 `scripts/paint-people.py` then paints over a copy of that picture, `heroes-painted.webp`, with deeper shading on skin. Only the Vargr wear the copy. The changes are original work on CC0 files.
 No other textures from these packs are included.
+
+The sounds came from the npm packages `game-sound-effects` 0.2.6 and `@nice2dev/assets-audio`, whose notices record CC0 1.0 for all of them.
+`scripts/make-sounds.py` cuts, filters and layers them into `client/src/assets/sounds.mp3` and `ambience.mp3`.
 
 The full font licence texts are installed at `node_modules/@fontsource/<font>/LICENSE`.
 
@@ -52,7 +59,7 @@ Source is this repository, and no attribution is needed. The code is under the M
 | Terrain, water, sky, ground textures | `client/src/game/world`, `client/src/game/render` | The world |
 | Spell, weapon and warning effects | `client/src/game/combat` | Combat feedback |
 | Item and ability icons (SVG), title painting (SVG) | `client/src/components/Icons.tsx`, `Menus.tsx` | Interface |
-| Music and sound effects, synthesised live with Web Audio | `client/src/game/audio/Audio.ts` | Sound |
+| Seven pieces of music and the short fanfares, original compositions | `scripts/compose-music.py` writes `client/src/assets/music`, `scripts/make-sounds.py` the fanfares | Sound |
 | Names, dialogue, quests, item texts | `shared/src/data` | Story |
 
 ## Libraries

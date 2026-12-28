@@ -41,7 +41,8 @@ transport it has, so solo and online play share all of their code.
 | Enemy AI / enemy models on screen | `shared/src/sim/EnemyAI.ts` / `client/src/game/enemies` |
 | Quests, inventory, character stats | `shared/src/sim`, numbers and texts in `shared/src/data` |
 | Interface | `client/src/components`, `client/src/stores`, `client/src/styles`. `Hud.tsx` lays out five stacks, `ActionBar.tsx` and `Maps.tsx` hold their parts, `hooks.ts` has the shared frame loop |
-| Sound | `client/src/game/audio` |
+| Sound: playing it / which piece plays when / music that loops and cross-fades | `client/src/game/audio/Audio.ts` / `score.ts` / `music.ts` |
+| Changing a piece or an effect | `scripts/compose-music.py` (needs fluidsynth, ffmpeg and the MuseScore_General sound font; keep `LOOPS` in `music.ts` in step) / `scripts/make-sounds.py` |
 | Local saves / database | `client/src/game/persistence` / `server/src/database` |
 
 ## Adding content
