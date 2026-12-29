@@ -2,6 +2,7 @@ import { everyClass, perClass, type ClassId } from './progression';
 import type { SlotId } from './items';
 import { PLACES, FAR_CHESTS } from './places';
 import { WOLF_DENS } from '../world/layout';
+import { LOCALS, type LocalId } from './homes';
 
 export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy' | /* Only in the Restless Deep */ 'warden' | 'singer' | 'listener' | 'bellkeeper' | 'teeth' | 'mason' | 'captain';
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
@@ -69,7 +70,7 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
 };
 /** What the strongest enemy of a hard room is called. */
 const PRIME_NAMES: Partial<Record<EnemyType, string>> = { wolf: 'Wolf That Came Back', bandit: 'Bandit Nobody Buried', skeleton: 'First of the Sleepers', archer: 'Archer of the Last Volley', warden: 'Warden of the Inner Door', singer: 'First Voice', listener: 'The One Who Heard' };
-export const enemyName = (e: { type: EnemyType; champion?: ChampionId; depth?: number; prime?: boolean }) => (e.prime && PRIME_NAMES[e.type] ? PRIME_NAMES[e.type]! : e.champion ? CHAMPIONS[e.champion].name : `${ENEMIES[e.type].name}${e.depth ? `, ${e.depth === 1 ? 'called back' : `called back ${e.depth} times`}` : ''}`);
+export const enemyName = (e: { type: EnemyType; champion?: ChampionId; depth?: number; prime?: boolean; local?: LocalId }) => (e.local ? LOCALS[e.local].name : e.prime && PRIME_NAMES[e.type] ? PRIME_NAMES[e.type]! : e.champion ? CHAMPIONS[e.champion].name : `${ENEMIES[e.type].name}${e.depth ? `, ${e.depth === 1 ? 'called back' : `called back ${e.depth} times`}` : ''}`);
 
 export interface EnemySpawn { type: EnemyType; x: number; z: number; level: number; patrol: number; champion?: ChampionId }
 export const SPAWNS: EnemySpawn[] = [

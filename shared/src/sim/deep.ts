@@ -2,7 +2,7 @@ import { ANSWER_WINDOW, DEEP_SPELLS, keyOf, OMEN_POWER, SIGN_SECONDS, WELL_COOLD
 import type { ClassId } from '../data/progression';
 import { angleDiff, clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
-import { heightAt, inDelve, WORLD_BOUND } from '../world/terrain';
+import { heightAt, offMap } from '../world/terrain';
 import { alliesOf, dismissAlly, summonAlly } from './allies';
 import { force, luck, newZone, pay, root, stun, wound } from './casting';
 import { damageEnemy, enemiesWithin, launchRaw } from './combat';
@@ -214,7 +214,7 @@ export function repay(sim: GameSim, p: Player, src: Enemy, raw: number) {
 /** Puts the player at an enemy's back, if there is room. */
 function stepBehind(sim: GameSim, p: Player, src: Enemy) {
   const back = sim.def(src).radius + 1.5, fx = p.x, fz = p.z, r = resolveCircle(src.x - Math.sin(src.yaw) * back, src.y, src.z - Math.cos(src.yaw) * back, 0.45), y = heightAt(r.x, r.z);
-  if ((!inDelve(r.x) && Math.abs(r.x) > WORLD_BOUND) || Math.abs(r.z) > WORLD_BOUND || Math.abs(y - src.y) > 1.6 || lineBlocked(src.x, src.y, src.z, r.x, y, r.z, 0.45)) return;
+  if (offMap(r.x, r.z) || Math.abs(y - src.y) > 1.6 || lineBlocked(src.x, src.y, src.z, r.x, y, r.z, 0.45)) return;
   Object.assign(p, { x: r.x, y, z: r.z, yaw: Math.atan2(src.x - r.x, src.z - r.z), allowance: 9 }); sim.emit({ e: 'dash', source: p.save.id, x: p.x, y: p.y, z: p.z, fx, fz });
 }
 /** The blow goes into the cup. The spell waits until the cup is empty again. */
@@ -233,7 +233,7 @@ function leapFrom(sim: GameSim, p: Player, src: Enemy) {
     let last: Point | null = null;
     for (let d = 1; d <= FOX_LEAP; d++) {
       const x = fx + Math.sin(away + turn) * d, z = fz + Math.cos(away + turn) * d, y = heightAt(x, z), from: Point = last ?? p;
-      if ((!inDelve(x) && Math.abs(x) > WORLD_BOUND) || Math.abs(z) > WORLD_BOUND || Math.abs(y - from.y) > 1.2 || lineBlocked(from.x, from.y, from.z, x, y, z, 0.45) || resolveCircle(x, y, z, 0.45).hit) break;
+      if (offMap(x, z) || Math.abs(y - from.y) > 1.2 || lineBlocked(from.x, from.y, from.z, x, y, z, 0.45) || resolveCircle(x, y, z, 0.45).hit) break;
       last = { x, y, z };
     }
     const d = last ? dist2(last.x, last.z, src.x, src.z) : 0; if (last && d > far + 0.5) { best = last; far = d; }

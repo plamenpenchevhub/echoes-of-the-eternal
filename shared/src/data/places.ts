@@ -52,6 +52,8 @@ export function placeAt(x: number, z: number): PlaceDef | null {
 }
 
 /** Old travellers' stones. Once touched, they carry you to any other stone you have touched. */
+/** Every people also has a stone at home. It answers only to its own. */
+export type StoneId = PlaceId | 'home';
 export interface WaystoneDef { id: PlaceId; x: number; z: number }
 export const WAYSTONES: WaystoneDef[] = [
   { id: 'village', x: -5, z: 22 }, { id: 'graveyard', x: -6, z: -52 }, { id: 'ruins', x: 92, z: -43 }, { id: 'lake', x: 61, z: 71 },

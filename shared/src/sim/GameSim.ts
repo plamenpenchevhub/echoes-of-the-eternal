@@ -3,10 +3,13 @@ import { BOSS_CLASS_LOOT, CHAMPIONS, CHESTS, CRATES, delveScale, ENEMIES, enemyN
 import { NPC_BY_ID } from '../data/npcs';
 import { HUMAN_XP, LEVEL_CAP, NEPHILIM_HEAL, xpToNext } from '../data/progression';
 import { TALENTS } from '../data/talents';
+import { homeStone, LOCALS, type HomeSpawn } from '../data/homes';
+import { homeOf } from '../world/homeland';
+import { carries, caught, Homes } from './homes';
 import { clamp, dist2, isNight, makeRng, type Rng } from '../math';
 import { lineBlocked } from '../world/collision';
 import { ALTAR } from '../world/layout';
-import { heightAt, inDelve, insideCrypt, WORLD_BOUND } from '../world/terrain';
+import { heightAt, inDelve, insideCrypt, offMap } from '../world/terrain';
 import { computeStats } from './character';
 import { hasTalent, noteStrike, spared, spreadDots, stepCombat } from './combat';
 import { useAbility, EARLY } from './casting';
@@ -58,6 +61,7 @@ export class GameSim {
   nextAlly = 1;
   readonly ai: EnemyAI;
   private visitors = new Visitors(this);
+  private homes = new Homes(this);
   readonly rng: Rng;
   private outbox: Outgoing[] = [];
   private nextEnemy = 1;
@@ -82,7 +86,7 @@ export class GameSim {
     }
     stepCombat(this, dt); for (const p of this.players.values()) if (!p.dead) stepDeep(this, p);
     this.ai.step(dt); for (const p of this.players.values()) if (p.run) stepRun(this, p);
-    this.visitors.step();
+    this.visitors.step(); this.homes.step();
   }
 
   /* ---------- Enemies ---------- */
@@ -102,6 +106,11 @@ export class GameSim {
     this.emit({ e: 'impact', x, z, r: 2, school: 'shadow' });
     if (target) this.ai.provoke(e, target);
     return e;
+  }
+  /** One of those who live in a homeland. */
+  settle(s: HomeSpawn) {
+    const e = this.spawn(s.type, s.x, s.z, s.level, s.patrol), d = s.local && LOCALS[s.local]; if (!d) return e;
+    e.local = s.local; e.hp = e.maxHp = Math.round(e.maxHp * d.hp); e.damage *= d.damage; return e;
   }
   /** A rare visitor. It leaves for good when it falls or loses interest. */
   visit(type: EnemyType, x: number, z: number, level: number, who: ChampionId) { return this.spawn(type, x, z, level, 6, who, `visit:${who}`); }
@@ -137,13 +146,13 @@ export class GameSim {
       const p = this.players.get(id);
       if (!p || dist2(p.x, p.z, e.x, e.z) > 70) continue;
       const gap = p.save.level - e.level;
-      this.grantXp(p, Math.round(def.xp * (champ?.xp ?? 1) * (1 + (e.level - 1) * 0.18) * clamp(1 - (gap - 2) * 0.18, 0.15, 1) * (e.prime ? 3 : 1) * (sworn(p, 'crowded') ? 1.75 : 1)));
+      this.grantXp(p, Math.round(def.xp * (e.local ? LOCALS[e.local].xp : champ?.xp ?? 1) * (1 + (e.level - 1) * 0.18) * clamp(1 - (gap - 2) * 0.18, 0.15, 1) * (e.prime ? 3 : 1) * (sworn(p, 'crowded') ? 1.75 : 1)));
       const loot: LootBag = { source: `corpse:${e.id}`, title, gold: Math.round((gold[0] + this.rng() * (gold[1] - gold[0])) * (devotion(p.save, 'veles') ? 1.5 : 1) * (fate(p.save, 'varrik', 'mercy') ? 1.25 : 1)), items: [] };
-      for (const l of [...(champ?.loot ?? []), ...def.loot]) if (this.rng() < l.chance) loot.items.push({ id: l.id, qty: (l.min ?? 1) + Math.floor(this.rng() * ((l.max ?? 1) - (l.min ?? 1) + 1)) });
+      for (const l of [...(champ?.loot ?? []), ...def.loot]) if (this.rng() < l.chance && carries(e, l.id)) loot.items.push({ id: l.id, qty: (l.min ?? 1) + Math.floor(this.rng() * ((l.max ?? 1) - (l.min ?? 1) + 1)) });
       for (const l of BOSS_CLASS_LOOT[e.type]?.[p.save.cls] ?? []) if (this.rng() < l.chance) loot.items.unshift({ id: l.id, qty: 1 });
       // What the Deep gives goes into the haul instead.
       if (!runner && (loot.gold || loot.items.length)) p.loot.set(loot.source, loot);
-      advance(this, p, (o) => o.type === 'kill' && o.enemy === e.type);
+      advance(this, p, (o) => o.type === 'kill' && (o.local || e.local ? o.local === e.local : o.enemy === e.type));
       if (e.champion) advance(this, p, (o) => o.type === 'champion' && o.champion === e.champion);
       if (hasTalent(p, 'battle_hunger') && !p.dead) { this.heal(p, p.stats.maxHp * 0.1); p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * 0.1); }
       felled(this, p, e, critBy === id);
@@ -209,6 +218,7 @@ export class GameSim {
     this.emit({ e: 'death', target: p.save.id, name: p.save.name });
   }
   private nearestShrine(p: Player) {
+    const home = homeOf(p.x); if (home) { const s = homeStone(home); return { x: s.x - 2.2, z: s.z + 1.6, name: 'the waystone of your people' }; }
     return insideCrypt(p.x, p.y, p.z) ? RESPAWNS[1] : [...RESPAWNS].sort((a, b) => dist2(p.x, p.z, a.x, a.z) - dist2(p.x, p.z, b.x, b.z))[0];
   }
   private respawn(p: Player) {
@@ -314,10 +324,11 @@ export class GameSim {
   private move(p: Player, m: Extract<Command, { c: 'move' }>) {
     if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite)) return;
     const d = dist2(m.x, m.z, p.x, p.z), ground = heightAt(m.x, m.z);
-    const bad = d > p.allowance + 0.5 || (inDelve(m.x) ? !mayStand(p, m.x, m.z) : Math.abs(m.x) > WORLD_BOUND + 1) || Math.abs(m.z) > WORLD_BOUND + 1 || m.y < ground - 2 || m.y > ground + 34 || (d > 0.05 && lineBlocked(p.x, p.y, p.z, m.x, m.y, m.z, 0.35));
+    const bad = d > p.allowance + 0.5 || (inDelve(m.x) && !mayStand(p, m.x, m.z)) || offMap(m.x, m.z) || m.y < ground - 2 || m.y > ground + 34 || (d > 0.05 && lineBlocked(p.x, p.y, p.z, m.x, m.y, m.z, 0.35));
     if (bad) return this.emit({ e: 'teleport', x: p.x, y: p.y, z: p.z }, p.save.id);
     p.allowance -= d;
     p.x = m.x; p.y = m.y; p.z = m.z; p.yaw = m.yaw; p.g = !!m.g;
+    if (caught(this, p)) return;
     if (d > 0) { moved(this, p, d); advance(this, p, (o) => o.type === 'move', d); practise(this, p, 'swiftness', d); }
     if (insideCrypt(p.x, p.y, p.z) && p.z < -116) advance(this, p, (o) => o.type === 'enter');
     if (d > 0) discover(this, p);
@@ -436,7 +447,7 @@ export class GameSim {
         shield: this.time < p.divineUntil ? 'divine' : this.time < p.absorbUntil && p.absorb > 0 ? (on(this, p, 'ward') ? 'spirit' : 'arcane') : this.time < p.graceUntil ? 'wind' : this.time < p.howlUntil ? 'rage' : 'none', spinning: p.grounds.some((g) => g.id === 'whirlwind' && g.follow), form: on(this, p, 'beast') ? 'beast' : on(this, p, 'mist') ? 'mist' : on(this, p, 'veil') ? 'veil' : on(this, p, 'feral') ? 'feral' : null, torches: on(this, p, 'torches'), omens: omens(this, p), copy: p.finds.copy && { x: p.finds.copy.x, y: p.finds.copy.y, z: p.finds.copy.z, yaw: p.finds.copy.yaw }, cast: p.casting ? { id: p.casting.id, t0: p.casting.t0, t1: p.casting.t1 } : null,
       })),
       allies: this.allies.map((a) => ({ id: a.id, kind: a.kind, owner: a.owner, x: a.x, y: a.y, z: a.z, yaw: a.yaw, strikes: a.strikes, size: a.size })),
-      enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, depth: e.depth, target: e.target, enraged: e.phase === 3, ...(e.group?.startsWith('delve:') ? { prime: e.prime, marked: e.marked, guard: shielded(this, e) || undefined, heard: e.heard?.id, song: e.song?.target } : null), ...stuck.get(e.id) })),
+      enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, local: e.local, depth: e.depth, target: e.target, enraged: e.phase === 3, ...(e.group?.startsWith('delve:') ? { prime: e.prime, marked: e.marked, guard: shielded(this, e) || undefined, heard: e.heard?.id, song: e.song?.target } : null), ...stuck.get(e.id) })),
     };
   }
   self(id: string): SelfState | null {

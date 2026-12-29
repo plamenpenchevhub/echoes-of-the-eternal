@@ -1,4 +1,5 @@
 import { WARD_FOE_LEVEL } from '../data/enemies';
+import { LOCALS } from '../data/homes';
 import { angleDiff, clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
@@ -25,6 +26,7 @@ export class EnemyAI {
     e.target = playerId; e.state = 'chase'; e.losLostAt = 0;
     e.nextAttack = Math.max(e.nextAttack, this.sim.time + 0.4);
     this.sim.emit({ e: 'aggro', enemy: e.id });
+    const says = e.local && LOCALS[e.local].says; if (says && e.phase === 0) { e.phase = 1; this.sim.emit({ e: 'boss', name: LOCALS[e.local!].name, text: says, x: e.x, z: e.z }); }
     if (this.sim.def(e).boss && e.phase === 0) { e.phase = 1; this.say(e, greeting(e) ?? (e.type === 'king' ? 'THAT IS MINE. GIVE IT BACK.' : 'WHO WAKES THE WATCH?')); }
   }
   say(e: Enemy, text: string) { this.sim.emit({ e: 'boss', name: this.sim.def(e).name, text, x: e.x, z: e.z }); }
@@ -192,7 +194,7 @@ export class EnemyAI {
     else if (e.type === 'king') return this.kingAttack(e, p, yaw);
     else if (duelAttack(this, sim, e, p, yaw)) return;
     else if (e.prime ? e.attackCount % 3 !== 0 && delveAttack(this, sim, e, p, yaw) : delveAttack(this, sim, e, p, yaw)) return;
-    else if ((e.champion || e.prime) && e.attackCount % 3 === 0) {
+    else if ((e.champion || e.prime || (e.local && LOCALS[e.local].says)) && e.attackCount % 3 === 0) {
       // Champions break the ground under their target.
       wind = 1.25; kind = 'slam'; this.hazard(e, { shape: 'circle', x: p.x, z: p.z, r: 4, yaw: 0, arc: 0, damage: e.damage * 1.9, school: 'shadow', visible: true }, wind);
     }

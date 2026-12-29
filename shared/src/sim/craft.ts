@@ -7,7 +7,7 @@ import { biteWith, echoLance, hold, stake, staked, takeRoot } from './finds';
 import { tune, type Tuned } from './pathSave';
 import { dist2 } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
-import { heightAt, inDelve, WORLD_BOUND } from '../world/terrain';
+import { heightAt, offMap } from '../world/terrain';
 import type { BoltKind, Enemy, Player } from './types';
 import type { GameSim } from './GameSim';
 
@@ -25,7 +25,7 @@ function slide(sim: GameSim, p: Player, yaw: number, far: number) {
   const fx = p.x, fz = p.z; let at = { x: p.x, y: p.y, z: p.z };
   for (let d = 0.5; d <= far; d += 0.5) {
     const x = fx + Math.sin(yaw) * d, z = fz + Math.cos(yaw) * d, y = heightAt(x, z);
-    if ((!inDelve(x) && Math.abs(x) > WORLD_BOUND) || Math.abs(z) > WORLD_BOUND || Math.abs(y - at.y) > 0.9 || lineBlocked(at.x, at.y, at.z, x, y, z, 0.45) || resolveCircle(x, y, z, 0.45).hit) break; at = { x, y, z };
+    if (offMap(x, z) || Math.abs(y - at.y) > 0.9 || lineBlocked(at.x, at.y, at.z, x, y, z, 0.45) || resolveCircle(x, y, z, 0.45).hit) break; at = { x, y, z };
   }
   Object.assign(p, at); p.allowance = 9; sim.emit({ e: 'dash', source: p.save.id, ...at, fx, fz });
 }

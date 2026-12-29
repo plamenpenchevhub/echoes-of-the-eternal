@@ -99,7 +99,7 @@ const SOLID: Partial<Record<BuildingKind, 'box' | 'cyl'>> = {
 
 const local = (s: Structure, lx: number, lz: number) => ({ x: s.x + Math.cos(s.rot) * lx + Math.sin(s.rot) * lz, z: s.z - Math.sin(s.rot) * lx + Math.cos(s.rot) * lz });
 
-function structureColliders(list: Structure[]): Collider[] {
+export function structureColliders(list: Structure[]): Collider[] {
   const out: Collider[] = [];
   const part = (s: Structure, lx: number, lz: number, hx: number, hz: number, h: number, y0 = s.y - 1) => {
     const p = local(s, lx, lz);

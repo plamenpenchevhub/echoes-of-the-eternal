@@ -12,6 +12,8 @@ export function isAvailable(save: CharacterSave, id: QuestId) {
 }
 /** The next quest nobody has picked up yet, used for tracker hints. */
 export const nextQuest = (save: CharacterSave) => QUEST_LIST.find((q) => typeof q.chapter === 'number' && isAvailable(save, q.id)) ?? null;
+/** The next step of the story at home. Only worth a word while the character is there. */
+export const nextHome = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'home' && isAvailable(save, q.id)) ?? null;
 /** The next step of the class story, when it waits to be picked up. */
 export const nextLesson = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'calling' && isAvailable(save, q.id)) ?? null;
 /** The short story of the character's own people. */

@@ -1,5 +1,7 @@
 import { clamp, dist2, fbm, lerp, smoothstep } from '../math';
 import { placeAt, PLACES } from '../data/places';
+import { homeZone } from '../data/homes';
+import { homeHeight, inHome, inHomeBounds } from './homeland';
 
 /** Eldoria is a 400 x 400 metre square. +x is east, -z is north. */
 export const WORLD_HALF = 200;
@@ -12,6 +14,9 @@ export const WATER_LEVEL = 0.1;
 export const DELVE_X = 1000, DELVE_SLOT = 160, DELVE_FLOOR = -3;
 /** Whether a place belongs to the Restless Deep rather than the world. */
 export const inDelve = (x: number) => x > 600;
+
+/** Beyond where anybody may walk. */
+export const offMap = (x: number, z: number) => (inHome(x) ? !inHomeBounds(x, z) : (!inDelve(x) && Math.abs(x) > WORLD_BOUND + 1) || Math.abs(z) > WORLD_BOUND + 1);
 
 export interface Vec2 { x: number; z: number }
 interface Flat { x: number; z: number; r: number; falloff: number; y: number }
@@ -143,6 +148,7 @@ export function heightGrid(): Float32Array {
 /** Walkable ground height. Interpolates the same triangles the mesh uses. */
 export function heightAt(x: number, z: number): number {
   if (inDelve(x)) return DELVE_FLOOR;
+  if (inHome(x)) return homeHeight(x, z);
   const g = heightGrid();
   const fx = clamp((x + WORLD_HALF) / CELL, 0, GRID - 1.001);
   const fz = clamp((z + WORLD_HALF) / CELL, 0, GRID - 1.001);
@@ -160,12 +166,13 @@ export function slopeAt(x: number, z: number): number {
 /** Under the ground: in the crypt or in the Restless Deep. */
 export function insideCrypt(x: number, y: number, z: number): boolean {
   if (inDelve(x)) return true;
-  if (y > 11 || z > -108) return false;
+  if (y > 11 || z > -108 || inHome(x)) return false;
   return Object.values(CRYPT_ROOMS).some((r) => x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1);
 }
 
 export function zoneAt(x: number, y: number, z: number): string {
   if (inDelve(x)) return 'The Restless Deep';
+  if (inHome(x)) return homeZone(x, z);
   if (insideCrypt(x, y, z)) return z < -152 ? "Guardian's Sanctum" : 'Crypt of the Forgotten';
   const place = placeAt(x, z);
   if (place) return place.id === 'village' && dist2(x, z, place.x, place.z) < 15 ? 'Hollowmere Square' : place.name;

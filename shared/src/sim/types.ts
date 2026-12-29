@@ -4,6 +4,7 @@ import type { TalentId, TalentTier } from '../data/talents';
 import type { ItemStack, SlotId } from '../data/items';
 import type { ClassId, RaceId } from '../data/progression';
 import type { QuestId } from '../data/quests';
+import type { LocalId } from '../data/homes';
 import type { SpotId } from '../data/spots';
 import type { FateId, Verdict } from '../data/fates';
 import type { GodId } from '../data/gods';
@@ -14,7 +15,7 @@ import type { HitExtra, RuneId } from '../data/runes';
 import type { PathSave } from './pathSave';
 import type { FindSave } from './findSave';
 import type { FindId } from '../data/finds';
-import type { PlaceId } from '../data/places';
+import type { PlaceId, StoneId } from '../data/places';
 import type { DelveSave, MarkId, RewardId, RoomKind, RunEnd, RunView, ThemeId } from '../data/delve';
 import type { Run } from './delve';
 
@@ -68,7 +69,7 @@ export type Command =
   | { c: 'find'; do: 'wear' | 'melt'; id: FindId } | { c: 'find'; do: 'ask'; npc: string }
   /** The Restless Deep: go in, take one of the things on offer or none of them, buy lasting help, or give up. */
   | { c: 'delve'; do: 'enter' | 'leave' } | { c: 'delve'; do: 'choose'; pick: number | null } | { c: 'delve'; do: 'mark'; id: MarkId }
-  | { c: 'travel'; to: PlaceId }
+  | { c: 'travel'; to: StoneId }
   | { c: 'loot'; source: string; index: number | 'all' }
   | { c: 'accept'; quest: QuestId }
   | { c: 'turnin'; quest: QuestId; choice?: 0 | 1 }
@@ -116,6 +117,7 @@ export interface EnemySnap {
   /** The strongest of a hard room, and the one whose fall ends a fight. */ prime?: true; marked?: true;
   /** A shield is up in front. */ guard?: true;
   /** The ability a Listener is waiting to hear again. */ heard?: AbilityId;
+  /** An enemy of one homeland, with its own name and looks. */ local?: LocalId;
   /** Whom a Grave Singer is healing. */ song?: number;
   /** Embers and arrows that are waiting in it. */ embers?: number; arrows?: number;
 }
@@ -174,7 +176,7 @@ export type SimEvent =
   | { e: 'oath'; god: GodId }
   | { e: 'temptation'; curse: CurseId }
   | { e: 'place'; id: PlaceId }
-  | { e: 'stone'; id: PlaceId; first: boolean }
+  | { e: 'stone'; id: StoneId; first: boolean }
   | { e: 'memory'; id: string }
   | { e: 'telegraph'; id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; arc: number; time: number; /** Hollow middle of a ring. */ inner?: number }
   | { e: 'telegraphEnd'; id: number; hit: boolean }
@@ -259,7 +261,7 @@ export interface Enemy {
   state: EnemyState; target: string | null; threat: Map<string, number>; tagged: Set<string>;
   nextAttack: number; stateUntil: number; stunUntil: number; slowUntil: number; slow: number;
   wx: number; wz: number; attackCount: number; pending: number | null; diedAt: number; losLostAt: number; stuck: number; side: number;
-  phase: number; summoned: number; rootUntil: number; dots: Dot[]; champion?: ChampionId; group?: string; depth?: number;
+  phase: number; summoned: number; rootUntil: number; dots: Dot[]; champion?: ChampionId; group?: string; depth?: number; local?: LocalId;
   /** Takes and deals changed damage until these times. */
   hexUntil: number; hexBy: string; weakUntil: number;
   /** Signs that Arcanists have written on it, and until when. */
