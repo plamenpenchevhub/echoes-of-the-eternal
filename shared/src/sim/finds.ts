@@ -75,7 +75,8 @@ export function sicken(sim: GameSim, p: Player, e: Enemy) {
 /** Swallows an enemy that is nearly finished. Returns what the bite took, or null when it has to be an ordinary one. */
 export function swallow(sim: GameSim, p: Player, e: Enemy): number | null {
   const n = findPower(p.save, 'last_course'); if (!n || e.type === 'dummy' || e.hp >= (e.maxHp * n) / 100 || sim.def(e).boss) return null;
-  sim.emit({ e: 'impact', x: e.x, z: e.z, r: 1.8, school: 'blood' }); return damageEnemy(sim, p, e, e.hp, false, 'blood', 'debt');
+  // Nothing is left that could rise.
+  e.foe.fell = true; sim.emit({ e: 'impact', x: e.x, z: e.z, r: 1.8, school: 'blood' }); return damageEnemy(sim, p, e, e.hp, false, 'blood', 'debt');
 }
 export const feastK = (sim: GameSim, p: Player, e: Enemy) => { const n = findPower(p.save, 'last_course'); return n && sim.def(e).boss && e.hp < (e.maxHp * n) / 100 ? FEAST_BOSS : 1; };
 export function biteBack(sim: GameSim, p: Player) { if (!has(p, 'last_course')) return; const n = Math.round(Math.min(p.save.hp - 1, p.stats.maxHp * BITE)); if (n < 1) return; p.save.hp -= n; sim.emit({ e: 'damage', target: p.save.id, source: p.save.id, amount: n, crit: false, school: 'blood', absorbed: 0 }); }

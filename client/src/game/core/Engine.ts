@@ -40,7 +40,14 @@ import { Wilds } from '../world/Wilds';
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** What is over as soon as it has been seen or heard. */
-const PASSING = new Set<SimEvent['e']>(['damage', 'heal', 'mana', 'evade', 'swing', 'ability', 'power', 'deep', 'arc', 'projectile', 'impact', 'block', 'heard', 'song', 'mended', 'aggro']);
+const PASSING = new Set<SimEvent['e']>(['damage', 'heal', 'mana', 'evade', 'swing', 'ability', 'power', 'deep', 'arc', 'projectile', 'impact', 'block', 'heard', 'song', 'mended', 'aggro', 'trick']);
+/** Said once for each, the first time an enemy does it nearby. */
+const TRICK_TIPS: Partial<Record<Extract<SimEvent, { e: 'trick' }>['what'], string>> = {
+  open: 'A marked blow that hits nobody leaves its owner off balance. Every hit counts for 40% more until it recovers.',
+  guard: 'A raised guard stops almost everything from the front, and answers any spell with a blow of its own. Wait it out, get behind it, or stun.',
+  howl: 'A wounded wolf is calling its pack. Hit it hard or stun it before the howl ends.',
+  fall: 'Skeletons get up again after four seconds. Break the bones first, or finish them with one heavy blow.',
+};
 /** Ties input, movement, the simulation link and rendering together. One instance per play session. */
 export class Engine {
   private input!: Input; private physics!: Physics; private renderer!: Renderer; private sky!: Sky; private player!: PlayerController; private cam!: CameraRig; private views!: EntityViews; private fx!: Effects; private zones!: Zones; private sacred!: Sacred; private props!: Props; private veg!: Vegetation; private water!: ReturnType<typeof buildWater>; private wilds!: Wilds; private ambience!: Ambience; private overlay!: Overlay; private crypt!: ReturnType<typeof buildCrypt>; private delve = new Delve(); private lite: LiteWorld | null = null; private plain = false; private reach = 1; private terrain!: THREE.Object3D; private buildings!: Structures;
@@ -174,7 +181,7 @@ export class Engine {
     if (!this.spawned) { this.spawned = true; this.player.teleport(me.x, me.y, me.z); this.player.yaw = me.yaw; this.cam.snap(me.yaw); const s = f.self?.save; if (s && (pendingFates(s).length || (s.path.runes.length && !Object.keys(s.path.sockets).length))) this.ui.log('Your deeds have opened new choices. Press P to see your path.', 'quest'); }
     if (me.dead && !this.wasDead) { this.setTarget(null); } this.wasDead = me.dead;
     const target = this.targetId === null ? null : f.snap.enemies.find((e) => e.id === this.targetId) ?? null, boss = f.snap.enemies.find((e) => ENEMIES[e.type].boss && (e.state === 'chase' || e.state === 'windup' || e.state === 'stunned')) ?? null, ui = this.ui, patch: Partial<typeof ui> = {};
-    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.hexed === b?.hexed && a?.ailment === b?.ailment && a?.guard === b?.guard && a?.heard === b?.heard && a?.song === b?.song;
+    const same = (a: EnemySnap | null, b: EnemySnap | null) => a?.id === b?.id && a?.hp === b?.hp && a?.state === b?.state && a?.slowed === b?.slowed && a?.rooted === b?.rooted && a?.hexed === b?.hexed && a?.ailment === b?.ailment && a?.guard === b?.guard && a?.heard === b?.heard && a?.song === b?.song && a?.mood === b?.mood;
     if (!same(target, ui.target)) patch.target = target; const near = boss && dist2(boss.x, boss.z, me.x, me.z) < 45 ? boss : null; if (!same(near, ui.boss)) patch.boss = near; if (f.self) patch.self = f.self; if (f.snap.players.length !== ui.online) patch.online = f.snap.players.length;
     // The simulation decides whether a potion was really drunk, so the sound follows it.
     if (f.self && ui.self && (f.self.cooldowns.potion?.t0 ?? 0) > (ui.self.cooldowns.potion?.t0 ?? 0)) audio.ui('potion');
@@ -272,6 +279,7 @@ export class Engine {
       case 'notice': audio.ui(ev.good ? 'accept' : 'error'); ui.warn(ev.text, ev.good); return;
       case 'block': { const p = at(ev.target, 0.7); if (!p) return; this.overlay.float(at(ev.target, 1.12), ev.heard ? 'Expected!' : 'Blocked', 'evade'); audio.clang(p, ev.heard); this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n: 9, color: ev.heard ? '#c79aff' : '#d8e6ff', speed: 5, size: 0.16, life: 0.3 }); return; }
       case 'heard': { const p = at(ev.enemy, 1.1); if (!p) return; this.overlay.float(p, ABILITIES[ev.id].name, 'heard'); audio.whisper(p); this.fx.column(ev.enemy, '#a77bff', '#e2d0ff', 0.4); return; }
+      case 'trick': this.trick(ev); return;
       case 'song': { const p = at(ev.source); this.fx.song(ev.source, ev.target, ev.time, () => this.views.enemies.get(ev.source)?.snap.song === ev.target); if (p) audio.song(p); return; }
       case 'mended': { this.overlay.float(at(ev.target, 1.05), `+${ev.amount}`, 'mended'); this.fx.column(ev.target, '#8fd8ff', '#ffffff', 0.7); return; }
       case 'stair': audio.ui('open'); useGame.setState({ scene: { kind: 'stair' } }); return;
@@ -279,6 +287,22 @@ export class Engine {
       case 'teleport': { const far = dist2(ev.x, ev.z, this.player.pos.x, this.player.pos.z) > 12; this.player.teleport(ev.x, ev.y, ev.z); this.lastSent = { ...this.lastSent, x: ev.x, y: ev.y, z: ev.z }; if (far) this.cam.snap(this.cam.yaw); return; }
       case 'chat': ui.log(ev.text, ev.system ? 'system' : 'say', ev.system ? undefined : ev.from); return;
     }
+  }
+
+  /** Ordinary enemies: what they are about to do, and how it was answered. The first time, the log says what helps. */
+  private told = new Set<string>();
+  private trick(ev: Extract<SimEvent, { e: 'trick' }>) {
+    const v = this.views.enemies.get(ev.enemy), p = this.views.locate(ev.enemy, 0.6); if (!v || !p) return;
+    if (TRICK_TIPS[ev.what] && !this.told.has(ev.what) && dist2(p.x, p.z, this.player.pos.x, this.player.pos.z) < 25) { this.told.add(ev.what); this.ui.log(TRICK_TIPS[ev.what]!, 'quest'); }
+    const ring = (r: number, color: string) => this.fx.shockwave(v.x, v.y, v.z, r, color, 0.5), dust = (color: string, n: number) => this.fx.particles.burst({ x: p.x, y: p.y, z: p.z, n, color, speed: 4, size: 0.24, life: 0.5, gravity: 7 }), above = (t: string, look: string) => this.overlay.float(this.views.locate(ev.enemy, 1.15), t, look);
+    if (ev.what === 'open') { above('Off balance!', 'mended'); ring(1.6, '#b9f0a0'); }
+    else if (ev.what === 'guard') audio.clang(p);
+    else if (ev.what === 'riposte') { above('Riposte!', 'aggro'); audio.clang(p); ring(1.8, '#ffd0a0'); }
+    else if (ev.what === 'howl') { audio.growl(p); ring(3, '#ffb040'); }
+    else if (ev.what === 'howled') { audio.growl(p); audio.growl(p); ring(14, '#ff6a4a'); this.cam.shake(0.12); }
+    else if (ev.what === 'stopped') { above('Silenced!', 'mended'); dust('#fff0c8', 20); }
+    else if (ev.what === 'fall') { audio.fall(p, 'bones', undefined); dust('#e8e0c8', 26); }
+    else { audio.rattle(p); this.fx.column(ev.enemy, '#7dffd8', '#e8e0c8', 0.6); dust('#7dffd8', 18); }
   }
 
   /** What happens on a run through the Restless Deep. */

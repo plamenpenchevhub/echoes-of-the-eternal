@@ -12,6 +12,7 @@ import { borrow, findBonus, findGuard, findSlipped, forgiven, planted, putOff, s
 import { findPower } from './findSave';
 import { delveBonus, delveCrit, delveGuard, secondCandle } from './delve';
 import { letThrough } from './delveFoes';
+import { collapse, foeTakes } from './foes';
 import { advance } from './quests';
 import { stepAllies } from './allies';
 import type { BoltKind, Enemy, HitTag, Player } from './types';
@@ -75,7 +76,7 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   if (p.save.race === 'vargr' && e.hp < e.maxHp * VARGR_EXECUTE.below) raw *= 1 + VARGR_EXECUTE.bonus;
   if (e.state === 'stunned' && hasTalent(p, 'judgement')) raw *= 1.25;
   if (hasTalent(p, 'deadeye') && dist2(p.x, p.z, e.x, e.z) > 12) raw *= 1.2;
-  raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag) + delveBonus(sim, p, e, tag, via) + findBonus(sim, p, e, tag, via)) * letThrough(sim, p, e, tag, via);
+  raw *= Math.max(0.2, 1 + bonus(sim, p, e, school, tag) + delveBonus(sim, p, e, tag, via) + findBonus(sim, p, e, tag, via)) * letThrough(sim, p, e, tag, via) * foeTakes(sim, p, e, tag, via);
   const armor = school === 'physical' ? sim.def(e).armor * (mastered(p.save, 'physical') ? 0.5 : 1) : sim.def(e).armor * 0.4;
   const amount = Math.max(1, Math.round(tag === 'debt' ? given : raw * (1 - armor / (armor + 80))));
   e.hp -= amount;
@@ -89,7 +90,7 @@ export function damageEnemy(sim: GameSim, p: Player, e: Enemy, raw: number, crit
   sim.ai.provoke(e, p.save.id);
   afterHit(sim, p, e, amount, crit, school, tag); findStruck(sim, p, e, amount, tag, via);
   // What the hit set off may have finished the enemy already.
-  if (e.hp <= 0 && (e.state as Enemy['state']) !== 'dead') sim.killEnemy(e, crit ? p.save.id : null);
+  if (e.hp <= 0 && (e.state as Enemy['state']) !== 'dead' && !collapse(sim, e, amount)) sim.killEnemy(e, crit ? p.save.id : null);
   return amount;
 }
 
