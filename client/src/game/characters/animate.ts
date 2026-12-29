@@ -8,7 +8,7 @@ export interface AnimState {
   /** Horizontal speed in m/s and heading relative to where the body faces. */
   speed: number; heading: number; airborne: boolean; vy: number;
   action: { kind: ActionKind; t: number; wind: number; hit: number; /** Which variation of the move to show. */ n: number } | null;
-  casting: boolean; stunned: boolean; combat: boolean; dead: number; dodge: number; /** Seconds spent in a whirlwind, or 0. */ spin: number; phase: number; time: number; idleStyle?: 'npc' | 'smith'; /** Someone is close enough to talk to. */ near?: boolean;
+  casting: boolean; stunned: boolean; /** Head thrown back, calling the others. */ howl?: boolean; combat: boolean; dead: number; dodge: number; /** Seconds spent in a whirlwind, or 0. */ spin: number; phase: number; time: number; idleStyle?: 'npc' | 'smith'; /** Someone is close enough to talk to. */ near?: boolean;
   /** Counts the moves played, so that blows do not all look the same. */
   count: number; /** What the animation remembers from one frame to the next. */ body?: Memory;
 }
@@ -157,7 +157,7 @@ export function animateWolf(rig: Rig, a: AnimState, dt: number, scale = 1) {
   else if (a.airborne) { m.air += dt; read(WOLF.leap, 0.25 + m.air * 0.6, wpose); key = 'air'; blend = 0.1; }
   else if (a.speed > 0.25) { m.air = 0; const run = smoothstep(1.8, 3.6, a.speed / size), stride = lerp(WOLF.walk.stride, WOLF.gallop.stride, run); a.phase = (a.phase + (dt * a.speed) / size / stride) % 1; read(WOLF.walk, a.phase * WOLF.walk.length, wpose); if (run > 0) wpose.mix(read(WOLF.gallop, a.phase * WOLF.gallop.length, wother), run); key = 'move'; }
   else { m.air = 0; read(a.combat ? WOLF.sniff : WOLF.idle, t, wpose); if (a.combat) key = 'ready'; }
-  if (a.stunned) { add(wpose, WT.neck, 0.4, Math.sin(t * 5) * 0.3, 0); }
+  if (a.howl) add(wpose, WT.neck, -0.95, Math.sin(t * 9) * 0.05, 0); else if (a.stunned) { add(wpose, WT.neck, 0.4, Math.sin(t * 5) * 0.3, 0); }
   if (key !== m.key) { if (m.key) { m.from.copy(m.base); m.fade = m.long = blend; } m.key = key; } if (m.fade > 0) { m.fade = Math.max(0, m.fade - dt); wpose.mix(m.from, smoothstep(0, 1, m.fade / m.long)); } m.base.copy(wpose);
   const act = a.action; let want = 0;
   if (act && a.dead < 0) {

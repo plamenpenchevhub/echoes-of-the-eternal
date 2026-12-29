@@ -167,7 +167,7 @@ const STAND: Record<RaceId, Spots> = {
   ashborn: { people: [[0, 32], [8, 28.6], [-4, 17], [-7, 43]], a: [[-3, -3], [-18, 4], [-33, 3.6], [-40, 2], [8, 2.6]], b: [[24, 2], [36, 7], [45, 8], [0, -40]], west: [-46.5, 1.6], east: [46.5, 6], den: [8, -50] },
 };
 export const localId = (race: RaceId, kind: 'a' | 'b' | 'chief') => `${race}_${kind}` as LocalId;
-export const LOCALS = Object.fromEntries(HOME_RACES.flatMap((race) => (['a', 'b', 'chief'] as const).map((k, i) => [localId(race, k), { ...HOMES[race].foes[i], race, xp: k === 'chief' ? 1.6 : 0.5 }]))) as Record<LocalId, LocalDef>;
+export const LOCALS = Object.fromEntries(HOME_RACES.flatMap((race) => (['a', 'b', 'chief'] as const).map((k, i) => [localId(race, k), { ...HOMES[race].foes[i], race, hp: HOMES[race].foes[i].hp * (k === 'chief' ? 1.6 : 0.8), xp: k === 'chief' ? 1.6 : 0.5 }]))) as Record<LocalId, LocalDef>;
 
 export const HOME_NPCS: NpcDef[] = HOME_RACES.flatMap((race) => HOMES[race].people.map((o, i): NpcDef => { const [x, z] = STAND[race].people[i], sq = HOMELANDS[race].square; return { ...o, x: homeX(race) + x, z, facing: i === 0 ? 0 : i === 2 ? Math.PI * 0.9 : Math.atan2(sq.x - x, sq.z - z), sells: i === 1 ? ['health_potion', 'mana_potion'] : undefined }; }));
 const elder = (race: RaceId) => HOMES[race].people[0].id;

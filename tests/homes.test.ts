@@ -51,6 +51,9 @@ class Bot {
   look(at: 'west' | 'east' | 'den') { const id = `home_${this.race}_${at}` as const, s = HOME_SPOTS[id]; this.goto(s.x, s.z, 2.2); this.send({ c: 'interact', kind: 'spot', id }); this.tick(); }
 }
 
+/** Reads a quest afresh, whatever was known about it before. */
+const state = (b: Bot, id: QuestId): { status: string; progress: number[] } | undefined => b.p.save.quests[id];
+
 test('everybody and everything in a homeland can be walked to from where a character begins', () => {
   const lost: string[] = [];
   for (const race of HOME_RACES) {
@@ -73,7 +76,7 @@ HOME_RACES.forEach((race, i) => test(`${HOMES[race].village}: a new character pl
   b.take(q3); b.slay(`${race}_chief`, 1); b.look('den'); b.done(q3); assert.ok(b.events.some((e) => e.e === 'boss' && e.text === HOMES[race].foes[2].says));
   assert.ok(b.p.save.level >= 2 && b.p.save.level <= 3, `level ${b.p.save.level}`); assert.ok(b.deaths <= 2, `${b.deaths} deaths`);
   const w = homeStone(race); b.goto(w.x - 1, w.z, 2.5); while (b.sim.time < b.p.combatUntil) b.tick(); b.send({ c: 'travel', to: 'village' }); b.tick();
-  assert.ok(!inHome(b.p.x) && zoneAt(b.p.x, b.p.y, b.p.z).startsWith('Hollowmere')); assert.deepEqual(b.p.save.quests.q1?.progress.slice(0, 4), [20, 1, 1, 2]); assert.ok(b.p.save.places.includes('village'));
+  assert.ok(!inHome(b.p.x) && zoneAt(b.p.x, b.p.y, b.p.z).startsWith('Hollowmere')); assert.deepEqual(state(b, 'q1')?.progress.slice(0, 4), [20, 1, 1, 2]); assert.ok(b.p.save.places.includes('village'));
   // Home goes back to sleep, and is there again for whoever returns.
   for (let k = 0; k < 20 * 60; k++) b.tick(); assert.ok(![...b.sim.enemies.values()].some((e) => inHome(e.x)));
   b.send({ c: 'travel', to: 'home' }); b.tick(); assert.equal(homeOf(b.p.x), race); b.tick(); assert.ok([...b.sim.enemies.values()].some((e) => inHome(e.x)));

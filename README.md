@@ -85,7 +85,12 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
   - **Curses.** The Red Chalice in the crypt and the Moonstone in Greymaw's wood offer real power at a real price. Both deepen as you kill. Sister Ysolde can lift them.
   - **Choices.** What you do with five beaten enemies is permanent, changes your character and changes what people say to you.
 - **The king, called back.** After the story, the seal in the ruins of Vael summons a stronger Hollow King, again and again.
-- **Enemies.** Forest Wolf, Corrupted Bandit, Skeleton Warrior, Undead Archer, three named champions, and two bosses with phases. Attacks are telegraphed on the ground and can be dodged.
+- **Enemies.** Forest Wolf, Corrupted Bandit, Skeleton Warrior, Undead Archer, three named champions, and two bosses with phases. Attacks are telegraphed on the ground and can be dodged. Each ordinary enemy asks for an answer, shown above its head:
+  - **Every one of them.** Sidestep or roll through a marked blow and its owner is off balance: it stands still and takes 40% more damage.
+  - **Wolves** leap from a distance. From level 2 a wounded one howls: hit it hard or stun it in time, or the pack comes, faster than before.
+  - **Bandits** raise a guard. A spell into it is stopped and answered. Wait, get behind, or stun.
+  - **Skeletons** fall apart and get up again unless you break the bones, or end them with one heavy blow.
+  - **Archers** spring away when you come close, and every third shot is a fan of three arrows.
 - **Story.** One search in three chapters: who walked nine people out of the village at night, and what the king wants with them. Beside it runs the Echo thread, four quests that lead from strange fish to the Sundering, and one short story for each race. After most chapter-one quests, Ilka at the north gate also pays a repeatable bounty.
 - **Lore.** Eight documents in `docs` hold the world, its history, races, classes, powers, regions, story and balance. Start with [WORLD_LORE.md](docs/WORLD_LORE.md). Each says what is in the game and what is only proposed.
 - **Callings.** Each class has its own story with one teacher. Each has five parts, and the last asks a question whose answer decides which rune you get. For the Nightblade, Bloodweaver, Warden and Soulbinder the last part is also a duel, with an opponent who fights in a way of their own. The parts open as the main story goes on.

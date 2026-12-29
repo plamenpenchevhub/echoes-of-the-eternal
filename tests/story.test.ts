@@ -18,7 +18,7 @@ test('every quest can be reached, and every text and spot has a home', () => {
   for (const cls of CLASS_IDS) {
     const s = fresh(cls); finish(s, 'q1'); let n = 0;
     for (;;) { const q = QUEST_LIST.find((v) => v.chapter !== 'bounty' && isAvailable(s, v.id)); if (!q) break; n++; for (const t of [q.offer, q.progress, q.complete]) assert.ok(textOf(t, s).length > 20); finish(s, q.id); }
-    const steps = Number(last(cls)[1]); assert.equal(n, 17 + steps, 'twelve more main quests, four about the Sundering, one of the people, and those of the class'); assert.ok(CLASS_ABILITIES[cls].every((a) => a.unlock <= 1 || QUEST_LIST.some((q) => q.teaches === a.id && s.quests[q.id])));
+    const steps = Number(last(cls)[1]); assert.equal(n, 20 + steps, 'three of home, twelve more main quests, four about the Sundering, one of the people, and those of the class'); assert.ok(CLASS_ABILITIES[cls].every((a) => a.unlock <= 1 || QUEST_LIST.some((q) => q.teaches === a.id && s.quests[q.id])));
     for (const a of [ULTIMATES[cls], ...ARTS[cls]]) { assert.ok(QUEST_LIST.some((q) => taughtBy(q, cls) === a.id && s.quests[q.id]), `${a.id} is taught`); assert.equal(new Set(SPELLBOOK[a.id].pages).size, 3); }
     for (const a of CLASS_ABILITIES[cls]) assert.equal(new Set(SPELLBOOK[a.id].pages).size, 3);
     for (const o of QUESTS[last(cls)].choice!.options) assert.ok(CLASS_ABILITIES[cls].some((a) => a.id === RUNES[o.rune!].ability));

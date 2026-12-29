@@ -1,5 +1,5 @@
 import { ABILITIES, MAX_RANK, type AbilityId, type School } from '../data/abilities';
-import { BOSS_CLASS_LOOT, CHAMPIONS, CHESTS, CRATES, delveScale, ENEMIES, enemyName, enemyScale, RESPAWNS, SEAL, SPAWNS, WARD_FOE_LEVEL, WARDS, type ChampionId, type EnemyType } from '../data/enemies';
+import { BOSS_CLASS_LOOT, CHAMPIONS, CHESTS, CRATES, delveScale, ENEMIES, enemyName, enemyScale, toughness, RESPAWNS, SEAL, SPAWNS, WARD_FOE_LEVEL, WARDS, type ChampionId, type EnemyType } from '../data/enemies';
 import { NPC_BY_ID } from '../data/npcs';
 import { HUMAN_XP, LEVEL_CAP, NEPHILIM_HEAL, xpToNext } from '../data/progression';
 import { TALENTS } from '../data/talents';
@@ -26,6 +26,7 @@ import { delveCommand, delveFelled, delveInteract, end as endRun, hunted, maySta
 import { LAST_WORDS, shielded } from './delveFoes';
 import { callDuel, duelOver } from './duels';
 import { barred, dropFinds, findCommand, healTo, newFindState, openHidden, Visitors } from './finds';
+import { moodOf, newFoe } from './foes';
 import { EnemyAI } from './EnemyAI';
 import * as inv from './inventory';
 import { discover, seeMemory, touchStone, travel } from './explore';
@@ -91,9 +92,9 @@ export class GameSim {
 
   /* ---------- Enemies ---------- */
   private spawn(type: EnemyType, x: number, z: number, level: number, patrol: number, champion?: ChampionId, group?: string): Enemy {
-    const k = group?.startsWith('delve:') ? delveScale(type, level) : { hp: enemyScale(type, level), damage: enemyScale(type, level) }, c = champion && CHAMPIONS[champion], hp = Math.round(ENEMIES[type].hp * k.hp * (c?.hp ?? 1));
+    const c = champion && CHAMPIONS[champion], w = c || /^(delve|boss|visit):/.test(group ?? '') ? undefined : toughness(type, level), k = group?.startsWith('delve:') ? delveScale(type, level) : { hp: enemyScale(type, level) * (w?.hp ?? 1), damage: enemyScale(type, level) * (w?.damage ?? 1) }, hp = Math.round(ENEMIES[type].hp * k.hp * (c?.hp ?? 1));
     const e: Enemy = {
-      id: this.nextEnemy++, type, level, homeX: x, homeZ: z, patrol, x, y: heightAt(x, z), z, yaw: type === 'dummy' || type === 'guardian' ? 0 : this.rng() * 6.28, hp, maxHp: hp, damage: ENEMIES[type].damage * k.damage * (c?.damage ?? 1), champion, group, rootUntil: 0, dots: [], hexUntil: 0, hexBy: '', weakUntil: 0, signs: [], haste: 1, openUntil: 0, heard: null, song: null, leap: null,
+      id: this.nextEnemy++, type, level, homeX: x, homeZ: z, patrol, x, y: heightAt(x, z), z, yaw: type === 'dummy' || type === 'guardian' ? 0 : this.rng() * 6.28, hp, maxHp: hp, damage: ENEMIES[type].damage * k.damage * (c?.damage ?? 1), champion, group, rootUntil: 0, dots: [], hexUntil: 0, hexBy: '', weakUntil: 0, signs: [], haste: 1, openUntil: 0, heard: null, song: null, leap: null, foe: newFoe(),
       state: 'idle', target: null, threat: new Map(), tagged: new Set(), nextAttack: 0, stateUntil: this.time + this.rng() * 4, stunUntil: 0, slowUntil: 0, slow: 0,
       wx: x, wz: z, attackCount: 0, pending: null, diedAt: 0, losLostAt: 0, stuck: 0, side: 1, phase: 0, summoned: 0,
     };
@@ -109,7 +110,7 @@ export class GameSim {
   }
   /** One of those who live in a homeland. */
   settle(s: HomeSpawn) {
-    const e = this.spawn(s.type, s.x, s.z, s.level, s.patrol), d = s.local && LOCALS[s.local]; if (!d) return e;
+    const d = s.local && LOCALS[s.local], e = this.spawn(s.type, s.x, s.z, s.level, s.patrol, undefined, d?.says ? 'boss:home' : undefined); if (!d) return e;
     e.local = s.local; e.hp = e.maxHp = Math.round(e.maxHp * d.hp); e.damage *= d.damage; return e;
   }
   /** A rare visitor. It leaves for good when it falls or loses interest. */
@@ -119,7 +120,7 @@ export class GameSim {
   reviveEnemy(e: Enemy) {
     for (const p of this.players.values()) { p.searched.delete(e.id); if (p.loot.delete(`corpse:${e.id}`)) p.dirty = true; }
     if (e.group) { this.enemies.delete(e.id); return; }
-    Object.assign(e, { x: e.homeX, z: e.homeZ, y: heightAt(e.homeX, e.homeZ), hp: e.maxHp, state: 'idle', target: null, stateUntil: this.time + 2, attackCount: 0, phase: 0, summoned: 0, slowUntil: 0, rootUntil: 0, dots: [], hexUntil: 0, weakUntil: 0, signs: [] });
+    Object.assign(e, { x: e.homeX, z: e.homeZ, y: heightAt(e.homeX, e.homeZ), hp: e.maxHp, state: 'idle', target: null, stateUntil: this.time + 2, attackCount: 0, phase: 0, summoned: 0, slowUntil: 0, rootUntil: 0, dots: [], hexUntil: 0, weakUntil: 0, signs: [], foe: newFoe() });
     e.threat.clear(); e.tagged.clear();
   }
 
@@ -447,7 +448,7 @@ export class GameSim {
         shield: this.time < p.divineUntil ? 'divine' : this.time < p.absorbUntil && p.absorb > 0 ? (on(this, p, 'ward') ? 'spirit' : 'arcane') : this.time < p.graceUntil ? 'wind' : this.time < p.howlUntil ? 'rage' : 'none', spinning: p.grounds.some((g) => g.id === 'whirlwind' && g.follow), form: on(this, p, 'beast') ? 'beast' : on(this, p, 'mist') ? 'mist' : on(this, p, 'veil') ? 'veil' : on(this, p, 'feral') ? 'feral' : null, torches: on(this, p, 'torches'), omens: omens(this, p), copy: p.finds.copy && { x: p.finds.copy.x, y: p.finds.copy.y, z: p.finds.copy.z, yaw: p.finds.copy.yaw }, cast: p.casting ? { id: p.casting.id, t0: p.casting.t0, t1: p.casting.t1 } : null,
       })),
       allies: this.allies.map((a) => ({ id: a.id, kind: a.kind, owner: a.owner, x: a.x, y: a.y, z: a.z, yaw: a.yaw, strikes: a.strikes, size: a.size })),
-      enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, local: e.local, depth: e.depth, target: e.target, enraged: e.phase === 3, ...(e.group?.startsWith('delve:') ? { prime: e.prime, marked: e.marked, guard: shielded(this, e) || undefined, heard: e.heard?.id, song: e.song?.target } : null), ...stuck.get(e.id) })),
+      enemies: [...this.enemies.values()].map((e) => ({ id: e.id, type: e.type, level: e.level, x: e.x, y: e.y, z: e.z, yaw: e.yaw, hp: Math.max(0, Math.ceil(e.hp)), maxHp: e.maxHp, state: e.state, slowed: this.time < e.slowUntil, rooted: this.time < e.rootUntil, ailment: e.dots.length ? AILMENT[e.dots[e.dots.length - 1].school] ?? null : null, hexed: this.time < e.hexUntil || this.time < e.weakUntil, champion: e.champion, local: e.local, depth: e.depth, target: e.target, enraged: e.phase === 3, mood: moodOf(this, e), ...(e.group?.startsWith('delve:') ? { prime: e.prime, marked: e.marked, guard: shielded(this, e) || undefined, heard: e.heard?.id, song: e.song?.target } : null), ...stuck.get(e.id) })),
     };
   }
   self(id: string): SelfState | null {

@@ -48,20 +48,25 @@ export const BOSS_CLASS_LOOT: Partial<Record<EnemyType, Record<ClassId, { id: st
   king: perClass({ templar: [{ id: 'dawnbringer', chance: 1 }], arcanist: [{ id: 'starfall', chance: 1 }], ranger: [{ id: 'winters_verdict', chance: 1 }], reaver: [{ id: 'kingsbane', chance: 1 }] }, { nightblade: [{ id: 'nights_end', chance: 1 }], bloodweaver: [{ id: 'sovereigns_vein', chance: 1 }], warden: [{ id: 'first_fang', chance: 1 }], soulbinder: [{ id: 'roll_of_vael', chance: 1 }] }),
 };
 /** In the Deep bosses come at any level, so their health and damage follow it. */
-export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.2 * (level - 1); return ENEMIES[type].boss ? { hp: k * k, damage: k } : { hp: k, damage: k }; };
+export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.2 * (level - 1); return ENEMIES[type].boss ? { hp: k * k, damage: k } : { hp: k * 1.5, damage: k * 1.25 }; };
 /** Health and damage multipliers by level. Boss numbers are already final. */
 export const enemyScale = (type: EnemyType, level: number) => (ENEMIES[type].boss || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
+
+/** How much more ordinary enemies can take than the numbers above. Players grow faster than one level's worth of health, so it rises with level. */
+const TOUGH: Partial<Record<EnemyType, number>> = { wolf: 3.4, bandit: 2.9, skeleton: 2.8, archer: 3.1 };
+/** Those of the Deep, the named, and whoever they call have a balance of their own, and never get this. */
+export const toughness = (type: EnemyType, level: number) => ({ hp: (TOUGH[type] ?? 1) * (TOUGH[type] ? 1 + 0.23 * (level - 1) : 1), damage: TOUGH[type] ? 1.2 * (1 + 0.13 * (level - 1)) : 1 });
 
 /** Named enemies: a stronger, larger version of a normal kind that also slams the ground. They always drop their relic. */
 export type ChampionId = 'greymaw' | 'varrik' | 'choirmaster' | /* Rare visitors */ 'snowmother' | 'nobody' | /* Those who wait at the end of a class story */ 'follower' | 'steward' | 'watcher' | 'unwritten';
 export interface ChampionDef { id: ChampionId; name: string; hp: number; damage: number; xp: number; size: number; tint: string; loot: LootEntry[]; gold: [number, number]; respawn: number }
 export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
-  greymaw: { id: 'greymaw', name: 'Old Greymaw', hp: 15, damage: 1.7, xp: 5, size: 1.55, tint: '#d9dcf2', gold: [25, 40], respawn: 180, loot: [{ id: 'greymaws_mantle', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
-  varrik: { id: 'varrik', name: 'Captain Varrik', hp: 12, damage: 1.5, xp: 5, size: 1.22, tint: '#ffb9a0', gold: [35, 55], respawn: 180, loot: [{ id: 'varriks_grips', chance: 1 }, { id: 'ashfang_badge', chance: 1, min: 3, max: 5 }] },
-  choirmaster: { id: 'choirmaster', name: 'The Choirmaster', hp: 11, damage: 1.45, xp: 5, size: 1.28, tint: '#b8a8ff', gold: [35, 55], respawn: 180, loot: [{ id: 'choirmasters_treads', chance: 1 }, { id: 'bone_dust', chance: 1, min: 3, max: 5 }] },
+  greymaw: { id: 'greymaw', name: 'Old Greymaw', hp: 17, damage: 2.2, xp: 5, size: 1.55, tint: '#d9dcf2', gold: [25, 40], respawn: 180, loot: [{ id: 'greymaws_mantle', chance: 1 }, { id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
+  varrik: { id: 'varrik', name: 'Captain Varrik', hp: 14, damage: 2.1, xp: 5, size: 1.22, tint: '#ffb9a0', gold: [35, 55], respawn: 180, loot: [{ id: 'varriks_grips', chance: 1 }, { id: 'ashfang_badge', chance: 1, min: 3, max: 5 }] },
+  choirmaster: { id: 'choirmaster', name: 'The Choirmaster', hp: 13, damage: 2.05, xp: 5, size: 1.28, tint: '#b8a8ff', gold: [35, 55], respawn: 180, loot: [{ id: 'choirmasters_treads', chance: 1 }, { id: 'bone_dust', chance: 1, min: 3, max: 5 }] },
   // Here only now and then: see `VISITORS`.
-  snowmother: { id: 'snowmother', name: 'The Snowmother', hp: 10, damage: 1.5, xp: 4, size: 1.4, tint: '#f4f8ff', gold: [20, 35], respawn: 60, loot: [{ id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
-  nobody: { id: 'nobody', name: 'Nobody in Particular', hp: 9, damage: 1.4, xp: 4, size: 1.05, tint: '#8a90b8', gold: [40, 70], respawn: 60, loot: [{ id: 'ashfang_badge', chance: 1, min: 1, max: 2 }] },
+  snowmother: { id: 'snowmother', name: 'The Snowmother', hp: 12, damage: 2, xp: 4, size: 1.4, tint: '#f4f8ff', gold: [20, 35], respawn: 60, loot: [{ id: 'wolf_pelt', chance: 1, min: 3, max: 5 }] },
+  nobody: { id: 'nobody', name: 'Nobody in Particular', hp: 11, damage: 1.9, xp: 4, size: 1.05, tint: '#8a90b8', gold: [40, 70], respawn: 60, loot: [{ id: 'ashfang_badge', chance: 1, min: 1, max: 2 }] },
   // Called in the last part of a newer class story: see `duels.ts`.
   follower: { id: 'follower', name: 'The One Who Followed', hp: 13, damage: 1.35, xp: 5, size: 1.12, tint: '#7a6aa8', gold: [50, 70], respawn: 60, loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }] },
   steward: { id: 'steward', name: 'The Steward of House Carrow', hp: 14, damage: 1.75, xp: 5, size: 1.18, tint: '#c85a68', gold: [60, 90], respawn: 60, loot: [{ id: 'health_potion', chance: 1, min: 2, max: 3 }] },
