@@ -8,12 +8,14 @@ import type { GameSim } from './GameSim';
 
 export function isAvailable(save: CharacterSave, id: QuestId) {
   const q = QUESTS[id];
-  return !save.quests[id] && (!q.cls || q.cls === save.cls) && (!q.race || q.race === save.race) && (q.requires ?? []).every((r) => save.quests[r]?.status === 'done') && (!q.lends || CLASS_ABILITIES[save.cls].every((a) => save.spells.includes(a.id)));
+  return !save.quests[id] && (q.chapter !== 'far' || save.level >= q.level) && (!q.cls || q.cls === save.cls) && (!q.race || q.race === save.race) && (q.requires ?? []).every((r) => save.quests[r]?.status === 'done') && (!q.lends || CLASS_ABILITIES[save.cls].every((a) => save.spells.includes(a.id)));
 }
 /** The next quest nobody has picked up yet, used for tracker hints. */
 export const nextQuest = (save: CharacterSave) => QUEST_LIST.find((q) => typeof q.chapter === 'number' && isAvailable(save, q.id)) ?? null;
 /** The next step of the story at home. Only worth a word while the character is there. */
 export const nextHome = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'home' && isAvailable(save, q.id)) ?? null;
+/** The next step beyond Eldoria, for whoever is strong enough. */
+export const nextFar = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'far' && isAvailable(save, q.id)) ?? null;
 /** The next step of the class story, when it waits to be picked up. */
 export const nextLesson = (save: CharacterSave) => QUEST_LIST.find((q) => q.chapter === 'calling' && isAvailable(save, q.id)) ?? null;
 /** The short story of the character's own people. */

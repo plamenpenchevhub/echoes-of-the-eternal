@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atHome, CLASS_ABILITIES, CLASSES, createCharacter, dist2, firstQuest, GameSim, heightAt, HOME_RACES, homeLayout, HOMELANDS, HOMES, HOME_SPOTS, homeOf, homeSpawns, homeStart, homeStone, homeX, inHome, knows, lineBlocked, LOCALS, NPC_BY_ID, offMap, resolveCircle, sanitizeSave, WAYSTONE_BY_ID, zoneAt, type ClassId, type Enemy, type LocalId, type QuestId, type RaceId, type SimEvent } from '@echoes/shared';
+import { atHome, CLASS_ABILITIES, CLASSES, createCharacter, dist2, firstQuest, floorAt, GameSim, heightAt, HOME_RACES, homeLayout, HOMELANDS, HOMES, HOME_SPOTS, homeOf, homeSpawns, homeStart, homeStone, homeX, inHome, knows, lineBlocked, LOCALS, NPC_BY_ID, offMap, resolveCircle, sanitizeSave, WAYSTONE_BY_ID, zoneAt, type ClassId, type Enemy, type LocalId, type QuestId, type RaceId, type SimEvent } from '@echoes/shared';
 
 const look = { skin: 0, hair: 0, hairStyle: 0 }, CLASS_IDS = Object.keys(CLASSES) as ClassId[];
 const fresh = (race: RaceId, cls: ClassId = CLASS_IDS[0]) => atHome(createCharacter(`h_${race}`, 'Newcomer', cls, look, race));
 /** Whether somebody can stand here. */
-const open = (x: number, z: number) => { const y = heightAt(x, z), race = homeOf(x)!; return !offMap(x, z) && y > (HOMELANDS[race].floor ?? -9) + 0.2 && !resolveCircle(x, y, z, 0.4).hit; };
+const open = (x: number, z: number) => { const y = heightAt(x, z), race = homeOf(x)!; return !offMap(x, z) && y > floorAt(HOMELANDS[race], x - homeX(race), z) + 0.2 && !resolveCircle(x, y, z, 0.4).hit; };
 /** For every square metre of a homeland, the way back to one place. */
 const maps = new Map<string, Map<string, [number, number]>>();
 function wayTo(x: number, z: number) {
@@ -91,7 +91,7 @@ test('the clouds and the wound put back whoever falls', () => {
   for (const race of ['nephilim', 'ashborn'] as const) {
     const b = new Bot(race, CLASS_IDS[0]), ox = homeX(race), [x, z, dx] = race === 'nephilim' ? [18, -2, 1] : [30, -10, 0]; b.tick(); b.sim.teleport(b.p, ox + x, z); let low = 99, back = false;
     for (let i = 0; i < 400 && !back; i++) { const p = b.p; b.send({ c: 'move', x: p.x + dx * 0.3, y: heightAt(p.x + dx * 0.3, p.z - (1 - dx) * 0.3), z: p.z - (1 - dx) * 0.3, yaw: 0, g: true }); b.tick(); low = Math.min(low, b.p.y); back = b.events.some((e) => e.e === 'teleport'); }
-    assert.ok(back && b.p.y > HOMELANDS[race].floor!, `${race} at ${b.p.y}`);
+    assert.ok(back && b.p.y > floorAt(HOMELANDS[race], b.p.x - ox, b.p.z), `${race} at ${b.p.y}`);
   }
 });
 

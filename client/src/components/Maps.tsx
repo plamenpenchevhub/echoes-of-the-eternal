@@ -1,4 +1,4 @@
-import { CHAMPIONS, DELVE_LEVEL, delveRoom, doorColor, doorPlaces, ENEMIES, STAIR, MEMORIES, NPCS, PLACE_BY_ID, PLACE_LIST, QUEST_LIST, questMarkers, THEMES, WAYSTONES, homeOf, HOMES, homePlaces, homeStone, homeX, inHome, LOCALS, type RaceId, type StoneId, type RunView } from '@echoes/shared';
+import { CHAMPIONS, DELVE_LEVEL, delveRoom, doorColor, doorPlaces, ENEMIES, STAIR, MEMORIES, NPCS, PLACE_BY_ID, PLACE_LIST, QUEST_LIST, questMarkers, THEMES, WAYSTONES, homeOf, HOMES, homePlaces, homeStone, homeX, inHome, LOCALS, FAR, FAR_IDS, FAR_PLACE_LIST, FAR_CHEST_LIST, halfOf, isFar, type FarId, type RaceId, type StoneId, type RunView } from '@echoes/shared';
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../game/audio/Audio';
 import { npcMarker } from '../game/world/Props';
@@ -61,15 +61,34 @@ function HomeMap({ race }: { race: RaceId }) {
   </div><aside className="found"><h3>{h.land}</h3><p className="sub">{h.line}</p>
     <p className={travel ? 'lead' : 'sub'}>{travel ? 'The stone is listening. Where to?' : 'Stand at the waystone by the south road to leave for Eldoria. You can always come back.'}</p>
     <div className="stones">{WAYSTONES.filter((w) => save.stones.includes(w.id)).map((w) => <button key={w.id} className="btn gold" disabled={!travel} onClick={() => goTo(w.id)}>{PLACE_BY_ID[w.id].name}</button>)}</div>
+    {save.level >= FAR.reach.level ? <FarRoads level={save.level} open={travel} /> : null}
+  </aside></div>;
+}
+/** The roads that lead out of Eldoria. A stone only carries whoever is strong enough. */
+function FarRoads({ level, open, here }: { level: number; open: boolean; here?: FarId }) {
+  return <><h4>Beyond Eldoria</h4><div className="stones">{FAR_IDS.filter((id) => id !== here).map((id) => { const l = FAR[id], ready = level >= l.level; return <button key={id} className="btn gold" disabled={!open || !ready} onClick={() => goTo(id)} {...tip(<><h4>{l.land}</h4><p>{l.line}</p><p className="note">{ready ? `Enemies of level ${l.foesFrom} to ${l.lord.level}.` : `The stone carries nobody there below level ${l.level}.`}</p></>)}>{l.land.replace('The ', '')}{ready ? '' : ` (level ${l.level})`}</button>; })}</div></>;
+}
+/** The map of a far land. Its places have to be found, like those of Eldoria. */
+function FarMap({ id }: { id: FarId }) {
+  const ref = useRef<HTMLCanvasElement>(null), save = useGame((s) => s.self?.save), here = useGame((s) => s.atStone), span = halfOf(id) * 1.84, l = FAR[id], s = homeStone(id), at = (x: number, z: number) => ({ left: `${50 + ((x - homeX(id)) / span) * 100}%`, top: `${50 + (z / span) * 100}%` });
+  useEffect(() => { const d = () => ref.current && drawMap(ref.current, span, false); d(); const t = setInterval(d, 200); return () => clearInterval(t); }, [span]);
+  if (!save) return null; const travel = here === id, places = FAR_PLACE_LIST.filter((p) => homeOf(p.x) === id), memories = MEMORIES.filter((m) => homeOf(m.x) === id), chests = FAR_CHEST_LIST.filter((c) => homeOf(c.x) === id);
+  return <div className="map-layout"><div className="world-map"><canvas ref={ref} width={900} height={900} />
+    {places.map((p) => { const known = save.places.includes(p.id); return <span key={p.id} className={known ? '' : 'unknown'} style={at(p.x, p.z - (known ? 11 : 0))}>{known ? p.name : '?'}</span>; })}<button className="waystone" disabled style={at(s.x, s.z)} aria-label="Waystone" />
+  </div><aside className="found"><h3>{l.land}</h3><p className="sub">{l.line}</p>
+    <p className={travel ? 'lead' : 'sub'}>{travel ? 'The stone is listening. Where to?' : 'Stand at the waystone in the south to travel. Question marks are places you have not been to.'}</p>
+    <dl><dt>Places</dt><dd>{places.filter((p) => save.places.includes(p.id)).length} of {places.length}</dd><dt>Memories</dt><dd>{memories.filter((m) => save.memories.includes(m.id)).length} of {memories.length}</dd><dt>Chests</dt><dd>{chests.filter((c) => save.chests[c.id]).length} of {chests.length}</dd></dl>
+    <div className="stones">{WAYSTONES.filter((w) => save.stones.includes(w.id)).map((w) => <button key={w.id} className="btn gold" disabled={!travel} onClick={() => goTo(w.id)}>{PLACE_BY_ID[w.id].name}</button>)}<button className="btn gold" disabled={!travel} onClick={() => goTo('home')}>Home, to {HOMES[save.race].village}</button></div>
+    <FarRoads level={save.level} open={travel} here={id} />
   </aside></div>;
 }
 const goTo = (id: StoneId) => { audio.stone(); hideTip(); bridge.send({ c: 'travel', to: id }); useGame.getState().toggle('map', false); };
 /** The region map. Places nobody has been to are question marks, and at a waystone the others can be clicked. */
-export function WorldMap() { const home = useGame((s) => s.home); return home ? <HomeMap race={home} /> : <RegionMap />; }
+export function WorldMap() { const home = useGame((s) => s.home); return home ? (isFar(home) ? <FarMap id={home} /> : <HomeMap race={home} />) : <RegionMap />; }
 function RegionMap() {
   const ref = useRef<HTMLCanvasElement>(null), save = useGame((s) => s.self?.save), here = useGame((s) => s.atStone), [open, read] = useState<string | null>(null);
   useEffect(() => { const d = () => ref.current && drawMap(ref.current, SPAN, false); d(); const t = setInterval(d, 200); return () => clearInterval(t); }, []);
-  if (!save) return null; const travel = !!here && here !== 'home' && save.stones.includes(here), memory = MEMORIES.find((m) => m.id === open);
+  if (!save) return null; const travel = !!here && here !== 'home' && !isFar(here) && save.stones.includes(here), memory = MEMORIES.find((m) => m.id === open);
   const go = goTo;
   return <div className="map-layout"><div className="world-map"><canvas ref={ref} width={900} height={900} />
     {REGIONS.map(([t, x, z]) => <span key={t} className="region" style={spot(x, z)}>{t}</span>)}
@@ -78,7 +97,8 @@ function RegionMap() {
   </div><aside className="found">
     <p className={travel ? 'lead' : 'sub'}>{travel ? 'The stone is listening. Choose another one on the map.' : 'Question marks are places you have not been to.'}</p>
     {travel ? <div className="stones"><button className="btn gold" onClick={() => go('home')}>Go home to {HOMES[save.race].village}</button></div> : null}
-    <dl><dt>Places</dt><dd>{save.places.length} of {PLACE_LIST.length}</dd><dt>Waystones</dt><dd>{save.stones.length} of {WAYSTONES.length}</dd><dt>Memories</dt><dd>{save.memories.length} of {MEMORIES.length}</dd></dl>
+    <FarRoads level={save.level} open={travel} />
+    <dl><dt>Places</dt><dd>{PLACE_LIST.filter((p) => save.places.includes(p.id)).length} of {PLACE_LIST.length}</dd><dt>Waystones</dt><dd>{save.stones.length} of {WAYSTONES.length}</dd><dt>Memories</dt><dd>{save.memories.length} of {MEMORIES.length}</dd></dl>
     <ul>{MEMORIES.filter((m) => save.memories.includes(m.id)).map((m) => <li key={m.id}><button aria-expanded={open === m.id} onClick={() => { audio.ui('click'); read(open === m.id ? null : m.id); }}>{m.title}<small>{PLACE_BY_ID[m.place].name}</small></button>{memory?.id === m.id ? <blockquote>{m.text}</blockquote> : null}</li>)}</ul>
     {save.memories.length ? null : <p className="sub">Pale figures stand where something happened once. Listen to them, and what they remember is kept here.</p>}
   </aside></div>;

@@ -1,7 +1,7 @@
 import { firstQuest, homeSpawns, homeStart, type LocalId } from '../data/homes';
-import type { RaceId } from '../data/progression';
 import { QUESTS } from '../data/quests';
-import { HOMELANDS, homeOf, homeX, HOME_RACES, onRoad } from '../world/homeland';
+import { floorAt, HOMELANDS, homeOf, homeX, isFar, onRoad, type LandId } from '../world/homeland';
+import { resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
 import type { GameSim } from './GameSim';
 import type { CharacterSave, Player } from './types';
@@ -30,18 +30,18 @@ export function arrive(sim: GameSim, p: Player) {
 
 /** Puts back on the road whoever has fallen from it. Returns true if it did. */
 export function caught(sim: GameSim, p: Player): boolean {
-  const race = homeOf(p.x), floor = race && HOMELANDS[race].floor; if (!race || !floor || p.y > floor) return false;
+  const race = homeOf(p.x); if (!race || p.y > floorAt(HOMELANDS[race], p.x - homeX(race), p.z)) return false;
   const q = onRoad(race, p.x - homeX(race), p.z); sim.teleport(p, homeX(race) + q.x, q.z); p.combatUntil = 0;
-  sim.notice(p, race === 'ashborn' ? 'The wound puts you out again. It was quite polite about it.' : 'The clouds put you back. They always do.', true); return true;
+  sim.notice(p, race === 'reach' ? 'The river hands you back. It has never liked the taste of people.' : race === 'ashborn' ? 'The wound puts you out again. It was quite polite about it.' : 'The clouds put you back. They always do.', true); return true;
 }
 
 /** Fills a homeland when somebody is there, and clears it when they have been gone for a while. */
 export class Homes {
-  private here = new Map<RaceId, { ids: number[]; until: number }>();
+  private here = new Map<LandId, { ids: number[]; until: number }>();
   constructor(private sim: GameSim) {}
   step() {
     const { sim } = this;
-    for (const p of sim.players.values()) { const race = homeOf(p.x); if (!race) continue; const h = this.here.get(race); if (h) h.until = sim.time + LINGER; else this.here.set(race, { ids: homeSpawns(race).map((s) => sim.settle(s).id), until: sim.time + LINGER }); }
-    for (const race of HOME_RACES) { const h = this.here.get(race); if (!h || sim.time < h.until) continue; for (const id of h.ids) { const e = sim.enemies.get(id); if (e) { sim.ai.cancel(e); sim.enemies.delete(id); } } this.here.delete(race); }
+    for (const p of sim.players.values()) { const race = homeOf(p.x); if (!race) continue; const h = this.here.get(race); if (h) h.until = sim.time + LINGER; else this.here.set(race, { ids: homeSpawns(race).map((s) => { const e = sim.settle(s); if (isFar(race)) { const r = resolveCircle(e.x, e.y, e.z, 1.1); e.x = e.homeX = r.x; e.z = e.homeZ = r.z; e.y = heightAt(r.x, r.z); } return e.id; }), until: sim.time + LINGER }); }
+    for (const [race, h] of [...this.here]) { if (sim.time < h.until) continue; for (const id of h.ids) { const e = sim.enemies.get(id); if (e) { sim.ai.cancel(e); sim.enemies.delete(id); } } this.here.delete(race); }
   }
 }

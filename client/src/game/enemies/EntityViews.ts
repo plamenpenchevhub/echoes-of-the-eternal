@@ -5,12 +5,12 @@ import { buildHumanoid, dressed, ENEMY_LOOKS, localLook, humanoidGeometry, playe
 import { Body, type Rig } from '../characters/Rig';
 import { GeoBuilder } from '../render/GeoBuilder';
 import { worldMaterial } from '../render/materials';
-import { buildDummy, buildWolf, wolfGeometry } from '../characters/wolf';
+import { buildDummy, buildStag, buildWolf, shapeGeometry, stagGeometry, wolfGeometry } from '../characters/wolf';
 import { shieldMesh } from '../combat/Effects';
 
-const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, king: 2.3, dummy: 1, warden: 1.12, singer: 1.02, listener: 1.1, bellkeeper: 2.1, teeth: 2.15, mason: 2.15, captain: 1.75 };
+const SCALE: Record<EnemyType, number> = { wolf: 1.08, skeleton: 1.02, archer: 1, bandit: 1.04, guardian: 2.15, king: 2.3, dummy: 1, warden: 1.12, singer: 1.02, listener: 1.1, bellkeeper: 2.1, teeth: 2.15, mason: 2.15, captain: 1.75, stag: 1.22, librarian: 1.85, carrow: 1.72, shape: 5.6 };
 const TINT: Partial<Record<EnemyType, string>> = { teeth: '#f0c8c4', listener: '#d8ccff' };
-export const isBeast = (t: EnemyType) => t === 'wolf' || t === 'teeth';
+export const isBeast = (t: EnemyType) => t === 'wolf' || t === 'teeth' || t === 'stag' || t === 'shape';
 /** How much larger than usual one of its kind is. */
 export const enemySize = (s: EnemySnap) => (s.local ? LOCALS[s.local].size : s.champion ? CHAMPIONS[s.champion].size : 1) * (s.prime ? 1.32 : 1);
 /** What the player has to notice at once: the raised shield, and the light above the marked one. */
@@ -61,11 +61,11 @@ export class EntityViews {
 
   /** Enemies of one kind share their shape, so a pack costs no more memory than a single wolf. */
   private bodies = new Map<EnemyType | LocalId, Body>(); private glass: THREE.BufferGeometry | null = null;
-  private body(t: Exclude<EnemyType, 'dummy'>, local?: LocalId) { const look = local && localLook(local), k = look ? local : t; let b = this.bodies.get(k); if (!b) this.bodies.set(k, (b = new Body(isBeast(t) ? wolfGeometry() : humanoidGeometry(look || ENEMY_LOOKS[t as keyof typeof ENEMY_LOOKS])))); return b; }
+  private body(t: Exclude<EnemyType, 'dummy'>, local?: LocalId) { const look = local && localLook(local), k = look ? local : t; let b = this.bodies.get(k); if (!b) this.bodies.set(k, (b = new Body(t === 'stag' ? stagGeometry() : t === 'shape' ? shapeGeometry() : isBeast(t) ? wolfGeometry() : humanoidGeometry(look || ENEMY_LOOKS[t as keyof typeof ENEMY_LOOKS])))); return b; }
   /** What gives a Glassback its name. */
   private shards() { if (this.glass) return this.glass; const b = new GeoBuilder(); for (let i = 0; i < 7; i++) { const z = 0.42 - i * 0.16, h = 0.2 + Math.sin((i + 1) * 0.42) * 0.3, side = (i % 2 ? 1 : -1) * 0.07; b.cone(0.085, h, i % 3 ? '#ffb070' : '#7fd8d0', [side, 0.94 + h * 0.35, z], [-0.45, 0, -side * 3], { glow: 0.6, smooth: false }, 5); } return (this.glass = b.build()); }
   private makeEnemy(s: EnemySnap): EnemyView {
-    const rig = s.type === 'dummy' ? buildDummy() : isBeast(s.type) ? buildWolf(this.body(s.type)) : buildHumanoid((s.local && localLook(s.local)) || ENEMY_LOOKS[s.type as keyof typeof ENEMY_LOOKS], this.body(s.type, s.local)), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * enemySize(s);
+    const rig = s.type === 'dummy' ? buildDummy() : s.type === 'stag' ? buildStag(this.body(s.type)) : isBeast(s.type) ? buildWolf(this.body(s.type)) : buildHumanoid((s.local && localLook(s.local)) || ENEMY_LOOKS[s.type as keyof typeof ENEMY_LOOKS], this.body(s.type, s.local)), scale = SCALE[s.type] * (ENEMIES[s.type].boss ? 1 : 1 + s.level * 0.015) * enemySize(s);
     rig.root.scale.setScalar(scale); this.group.add(rig.root); const v = { snap: s, rig, anim: newAnim(), x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale, shield: null as THREE.Mesh | null, light: null as THREE.Mesh | null };
     if (s.type === 'warden' || s.type === 'captain') { v.shield = new THREE.Mesh(signs.shield, signs.shieldLook); v.shield.renderOrder = 3; rig.root.add(v.shield); }
     if (s.local === 'ashborn_a') rig.root.add(new THREE.Mesh(this.shards(), worldMaterial));
@@ -89,7 +89,7 @@ export class EntityViews {
       const down = n.state === 'dead' || n.mood === 'bones'; if (down) { if (v.anim.dead < 0) v.anim.dead = 0; } else v.anim.dead = -1; if (revived) v.rig.material.uDissolve.value = 1;
       v.anim.speed = lerp(v.anim.speed, Math.min(sp, 9), Math.min(1, dt * 10)); v.anim.stunned = n.state === 'stunned' || n.mood === 'open'; v.anim.howl = n.mood === 'howl'; if (isBeast(n.type)) v.anim.airborne = sp > 13; v.anim.combat = n.state === 'chase' || n.state === 'windup';
       const d = Math.hypot(x - cam.x, z - cam.z), vis = d < far * 0.62, u = v.rig.material.uDissolve;
-      u.value = n.state === 'dead' ? (v.anim.dead > 24 ? Math.min(1, u.value + dt * 0.4) : 0) : Math.max(0, u.value - dt * 0.9);
+      u.value = n.state === 'dead' ? (v.anim.dead > 24 || n.type === 'shape' ? Math.min(1, u.value + dt * 0.4) : 0) : Math.max(0, u.value - dt * 0.9);
       v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48; v.rig.distance = d / v.scale;
       v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged || n.mood === 'frenzy' ? '#ffb0a0' : n.local ? (isBeast(n.type) ? LOCALS[n.local].tint : '#ffffff') : n.champion ? CHAMPIONS[n.champion].tint : n.prime ? '#ffd9a0' : TINT[n.type] ?? '#ffffff');
       if (n.mood === 'guard' && !v.shield) { v.shield = new THREE.Mesh(signs.shield, signs.shieldLook); v.shield.renderOrder = 3; v.rig.root.add(v.shield); }

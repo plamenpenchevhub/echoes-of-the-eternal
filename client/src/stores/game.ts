@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { WORLD_HALF } from '@echoes/shared';
-import type { CharacterSave, Command, CurseId, EnemySnap, FateId, GodId, LootBag, PlayerSnap, RaceId, StoneId, RunEnd, SelfState } from '@echoes/shared';
+import type { CharacterSave, Command, CurseId, EnemySnap, FateId, GodId, LootBag, PlayerSnap, LandId, StoneId, RunEnd, SelfState } from '@echoes/shared';
 
 export type Screen = 'title' | 'characters' | 'create' | 'loading' | 'playing';
 export type WindowId = 'inventory' | 'character' | 'journal' | 'settings' | 'map' | 'path';
@@ -15,7 +15,7 @@ export type Session = { mode: 'local'; save: CharacterSave } | { mode: 'online';
 interface GameState {
   screen: Screen; mode: 'local' | 'online'; account: string | null; session: Session | null; error: string | null; loading: { label: string; value: number };
   me: PlayerSnap | null; self: SelfState | null; target: EnemySnap | null; boss: EnemySnap | null; clockOffset: number; zone: string; clock: string; online: number; fps: number; graphics: string; softwareGraphics: boolean; /** Even the lowest preset is far too slow. */ slowGraphics: boolean; graphicsTest: { done: number; total: number; name: string; report: string } | null;
-  pathTab: PathTab; pathGod: GodId | null; scene: SceneId | null; /** The waystone the player stands at. */ atStone: StoneId | null; /** The homeland the player is in. */ home: RaceId | null;
+  pathTab: PathTab; pathGod: GodId | null; scene: SceneId | null; /** The waystone the player stands at. */ atStone: StoneId | null; /** The homeland or far land the player is in. */ home: LandId | null;
   windows: Partial<Record<WindowId, boolean>>; dialogue: string | null; /** Something found or learned, open to be read. */ reading: { title: string; text: string } | null; loot: LootBag | null; chat: ChatLine[]; toasts: Toast[]; hint: Hint | null; warning: { id: number; text: string; good?: boolean } | null; diedAt: number | null;
   set: (p: Partial<GameState>) => void;
   toggle: (w: WindowId, open?: boolean) => void;

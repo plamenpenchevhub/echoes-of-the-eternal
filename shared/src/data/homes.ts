@@ -1,13 +1,14 @@
-import { HOME_RACES, homeOf, HOMELANDS, homeX } from '../world/homeland';
+import { HOME_RACES, homeOf, HOMELANDS, homeX, isFar, type LandId } from '../world/homeland';
 import type { EnemyType } from './enemies';
+import { FAR, FAR_LOCALS, FAR_NPCS, farPlaces, farSpawns, farStone, type FarLocalId } from './lands';
 import type { NpcDef } from './npcs';
 import { everyClass, type RaceId } from './progression';
 import type { QuestDef } from './quests';
 import type { SpotDef, SpotLook } from './spots';
 
 /** An ordinary enemy as it looks and behaves in one homeland. `hp`, `damage` and `xp` multiply those of its kind. */
-export interface LocalDef { type: EnemyType; race: RaceId; name: string; hp: number; damage: number; xp: number; size: number; tint: string; /** The one with a name. It speaks when it sees you. */ says?: string }
-export type LocalId = `${RaceId}_${'a' | 'b' | 'chief'}`;
+export interface LocalDef { type: EnemyType; race: LandId; name: string; hp: number; damage: number; xp: number; size: number; tint: string; /** The one with a name. It speaks when it sees you. */ says?: string }
+export type LocalId = FarLocalId | `${RaceId}_${'a' | 'b' | 'chief'}`;
 type Three = 1 | 2 | 3;
 export type HomeQuestId = `home_${RaceId}_${Three}`;
 export type HomeSpotId = `home_${RaceId}_${'west' | 'east' | 'den'}`;
@@ -167,9 +168,9 @@ const STAND: Record<RaceId, Spots> = {
   ashborn: { people: [[0, 32], [8, 28.6], [-4, 17], [-7, 43]], a: [[-3, -3], [-18, 4], [-33, 3.6], [-40, 2], [8, 2.6]], b: [[24, 2], [36, 7], [45, 8], [0, -40]], west: [-46.5, 1.6], east: [46.5, 6], den: [8, -50] },
 };
 export const localId = (race: RaceId, kind: 'a' | 'b' | 'chief') => `${race}_${kind}` as LocalId;
-export const LOCALS = Object.fromEntries(HOME_RACES.flatMap((race) => (['a', 'b', 'chief'] as const).map((k, i) => [localId(race, k), { ...HOMES[race].foes[i], race, hp: HOMES[race].foes[i].hp * (k === 'chief' ? 1.6 : 0.8), xp: k === 'chief' ? 1.6 : 0.5 }]))) as Record<LocalId, LocalDef>;
+export const LOCALS = { ...FAR_LOCALS, ...Object.fromEntries(HOME_RACES.flatMap((race) => (['a', 'b', 'chief'] as const).map((k, i) => [localId(race, k), { ...HOMES[race].foes[i], race, hp: HOMES[race].foes[i].hp * (k === 'chief' ? 1.6 : 0.8), xp: k === 'chief' ? 1.6 : 0.5 }]))) } as Record<LocalId, LocalDef>;
 
-export const HOME_NPCS: NpcDef[] = HOME_RACES.flatMap((race) => HOMES[race].people.map((o, i): NpcDef => { const [x, z] = STAND[race].people[i], sq = HOMELANDS[race].square; return { ...o, x: homeX(race) + x, z, facing: i === 0 ? 0 : i === 2 ? Math.PI * 0.9 : Math.atan2(sq.x - x, sq.z - z), sells: i === 1 ? ['health_potion', 'mana_potion'] : undefined }; }));
+export const HOME_NPCS: NpcDef[] = [...FAR_NPCS, ...HOME_RACES.flatMap((race) => HOMES[race].people.map((o, i): NpcDef => { const [x, z] = STAND[race].people[i], sq = HOMELANDS[race].square; return { ...o, x: homeX(race) + x, z, facing: i === 0 ? 0 : i === 2 ? Math.PI * 0.9 : Math.atan2(sq.x - x, sq.z - z), sells: i === 1 ? ['health_potion', 'mana_potion'] : undefined }; }))];
 const elder = (race: RaceId) => HOMES[race].people[0].id;
 
 const spotAt = (race: RaceId, k: 'west' | 'east' | 'den') => { const [x, z] = STAND[race][k]; return { x: homeX(race) + x, z }; };
@@ -192,16 +193,18 @@ export const HOME_QUESTS = Object.fromEntries(HOME_RACES.flatMap(story)) as Reco
 
 export interface HomeSpawn { type: EnemyType; x: number; z: number; level: number; patrol: number; local?: LocalId }
 /** Who walks about in one homeland. They are only there while a player is. */
-export const homeSpawns = (race: RaceId): HomeSpawn[] => {
+export const homeSpawns = (race: LandId): HomeSpawn[] => {
+  if (isFar(race)) return farSpawns(race);
   const h = HOMES[race], at = STAND[race], ox = homeX(race), land = HOMELANDS[race], [a, b, chief] = h.foes;
   return [...land.dummies.map(([x, z]): HomeSpawn => ({ type: 'dummy', x: ox + x, z, level: 1, patrol: 0 })), ...at.a.map(([x, z]): HomeSpawn => ({ type: a.type, x: ox + x, z, level: 1, patrol: 3, local: localId(race, 'a') })), ...at.b.map(([x, z]): HomeSpawn => ({ type: b.type, x: ox + x, z, level: 1, patrol: 3, local: localId(race, 'b') })), { type: chief.type, x: ox + land.den.x, z: land.den.z, level: 2, patrol: 2, local: localId(race, 'chief') }];
 };
 
 /** The waystone of a homeland. Its people always find the way back to it. */
-export const homeStone = (race: RaceId) => ({ x: homeX(race) + HOMELANDS[race].stone.x, z: HOMELANDS[race].stone.z });
+export const homeStone = (race: LandId) => isFar(race) ? farStone(race) : ({ x: homeX(race) + HOMELANDS[race].stone.x, z: HOMELANDS[race].stone.z });
 export const homeStart = (race: RaceId) => ({ x: homeX(race) + HOMELANDS[race].start.x, z: HOMELANDS[race].start.z, yaw: Math.PI });
 /** Names on the map of a homeland, in world coordinates. */
-export function homePlaces(race: RaceId): { name: string; x: number; z: number; r: number }[] {
+export function homePlaces(race: LandId): { name: string; x: number; z: number; r: number }[] {
+  if (isFar(race)) return farPlaces(race);
   const h = HOMES[race], l = HOMELANDS[race], ox = homeX(race), end = (i: number) => l.paths[i][l.paths[i].length - 1];
   const west = l.paths.findIndex((v) => v[v.length - 1][0] < -40 && v[v.length - 1][1] < 10), east = l.paths.findIndex((v) => v[v.length - 1][0] > 40 && v[v.length - 1][1] < 10), quiet = 3;
   const at = (name: string, [x, z]: [number, number], r: number) => ({ name, x: ox + x, z, r });
@@ -209,5 +212,6 @@ export function homePlaces(race: RaceId): { name: string; x: number; z: number; 
 }
 export function homeZone(x: number, z: number): string {
   const race = homeOf(x)!; for (const o of homePlaces(race)) if (Math.hypot(x - o.x, z - o.z) < o.r) return o.name;
+  if (isFar(race)) return FAR[race].land;
   return Math.abs(x - homeX(race)) < 24 && z < 18 ? HOMES[race].far : HOMES[race].land;
 }

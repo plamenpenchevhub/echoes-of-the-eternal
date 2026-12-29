@@ -1,6 +1,7 @@
-import { MEMORIES, MEMORY_GIFTS, MEMORY_XP, PLACE_XP, placeAt, WAYSTONE_BY_ID, WAYSTONES, type StoneId } from '../data/places';
+import { MEMORIES, MEMORY_GIFTS, MEMORY_XP, PLACE_XP, placeAt, WAYSTONE_BY_ID, WAYSTONES, farStoneId, type StoneId } from '../data/places';
 import { homeStone } from '../data/homes';
-import { homeOf } from '../world/homeland';
+import { FAR } from '../data/lands';
+import { homeOf, isFar } from '../world/homeland';
 import { arrive } from './homes';
 import { LEVEL_CAP, xpToNext } from '../data/progression';
 import { dist2 } from '../math';
@@ -33,7 +34,7 @@ export function seeMemory(sim: GameSim, p: Player, id: string) {
 }
 
 export function touchStone(sim: GameSim, p: Player, id: string) {
-  if (id === 'home') { const home = homeOf(p.x), s = home && homeStone(home); if (!s) return; if (dist2(p.x, p.z, s.x, s.z) > 5) return sim.notice(p, 'Too far away.'); return sim.emit({ e: 'stone', id, first: false }, p.save.id); }
+  if (id === 'home' || farStoneId(id)) { const home = homeOf(p.x), s = home && homeStone(home); if (!s) return; if (dist2(p.x, p.z, s.x, s.z) > 5) return sim.notice(p, 'Too far away.'); return sim.emit({ e: 'stone', id, first: false }, p.save.id); }
   const w = WAYSTONES.find((v) => v.id === id); if (!w) return;
   if (dist2(p.x, p.z, w.x, w.z) > 5) return sim.notice(p, 'Too far away.');
   const first = !p.save.stones.includes(w.id); if (first) { p.save.stones.push(w.id); p.dirty = true; }
@@ -42,15 +43,16 @@ export function touchStone(sim: GameSim, p: Player, id: string) {
 
 /** The waystone a player stands at, if there is one. */
 export function stoneAt(x: number, z: number): StoneId | null {
-  const race = homeOf(x); if (race) { const s = homeStone(race); return dist2(x, z, s.x, s.z) < 7 ? 'home' : null; }
+  const race = homeOf(x); if (race) { const s = homeStone(race); return dist2(x, z, s.x, s.z) < 7 ? (isFar(race) ? race : 'home') : null; }
   return WAYSTONES.find((v) => dist2(x, z, v.x, v.z) < 7)?.id ?? null;
 }
 /** Carries a player from the waystone they stand at to another one they know. The one at home needs no waking. */
 export function travel(sim: GameSim, p: Player, to: StoneId) {
-  const w = to === 'home' ? homeStone(p.save.race) : typeof to === 'string' && Object.hasOwn(WAYSTONE_BY_ID, to) && p.save.stones.includes(to) ? WAYSTONE_BY_ID[to]! : null, from = stoneAt(p.x, p.z);
+  const w = farStoneId(to) ? homeStone(to) : to === 'home' ? homeStone(p.save.race) : typeof to === 'string' && Object.hasOwn(WAYSTONE_BY_ID, to) && p.save.stones.includes(to) ? WAYSTONE_BY_ID[to]! : null, from = stoneAt(p.x, p.z);
   if (!w) return;
   if (!from) return sim.notice(p, 'Stand at a waystone to travel.');
   if (from === to) return;
+  if (farStoneId(to) && p.save.level < FAR[to].level) return sim.notice(p, `The stone stays cold. It wants somebody of level ${FAR[to].level}.`);
   if (sim.time < p.combatUntil || p.ward) return sim.notice(p, 'The stone will not carry you while you fight.');
   p.casting = null; p.target = null; p.autoAttack = false; p.dirty = true;
   sim.teleport(p, w.x, w.z + 2.2);

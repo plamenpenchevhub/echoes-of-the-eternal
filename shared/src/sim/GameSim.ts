@@ -4,7 +4,9 @@ import { NPC_BY_ID } from '../data/npcs';
 import { HUMAN_XP, LEVEL_CAP, NEPHILIM_HEAL, xpToNext } from '../data/progression';
 import { TALENTS } from '../data/talents';
 import { homeStone, LOCALS, type HomeSpawn } from '../data/homes';
-import { homeOf } from '../world/homeland';
+import { FAR } from '../data/lands';
+import { homeOf, isFar } from '../world/homeland';
+import { lordLast } from './lords';
 import { carries, caught, Homes } from './homes';
 import { clamp, dist2, isNight, makeRng, type Rng } from '../math';
 import { lineBlocked } from '../world/collision';
@@ -94,7 +96,7 @@ export class GameSim {
   private spawn(type: EnemyType, x: number, z: number, level: number, patrol: number, champion?: ChampionId, group?: string): Enemy {
     const c = champion && CHAMPIONS[champion], w = c || /^(delve|boss|visit):/.test(group ?? '') ? undefined : toughness(type, level), k = group?.startsWith('delve:') ? delveScale(type, level) : { hp: enemyScale(type, level) * (w?.hp ?? 1), damage: enemyScale(type, level) * (w?.damage ?? 1) }, hp = Math.round(ENEMIES[type].hp * k.hp * (c?.hp ?? 1));
     const e: Enemy = {
-      id: this.nextEnemy++, type, level, homeX: x, homeZ: z, patrol, x, y: heightAt(x, z), z, yaw: type === 'dummy' || type === 'guardian' ? 0 : this.rng() * 6.28, hp, maxHp: hp, damage: ENEMIES[type].damage * k.damage * (c?.damage ?? 1), champion, group, rootUntil: 0, dots: [], hexUntil: 0, hexBy: '', weakUntil: 0, signs: [], haste: 1, openUntil: 0, heard: null, song: null, leap: null, foe: newFoe(),
+      id: this.nextEnemy++, type, level, homeX: x, homeZ: z, patrol, x, y: heightAt(x, z), z, yaw: type === 'dummy' || type === 'guardian' || type === 'librarian' || type === 'carrow' ? 0 : this.rng() * 6.28, hp, maxHp: hp, damage: ENEMIES[type].damage * k.damage * (c?.damage ?? 1), champion, group, rootUntil: 0, dots: [], hexUntil: 0, hexBy: '', weakUntil: 0, signs: [], haste: 1, openUntil: 0, heard: null, song: null, leap: null, foe: newFoe(),
       state: 'idle', target: null, threat: new Map(), tagged: new Set(), nextAttack: 0, stateUntil: this.time + this.rng() * 4, stunUntil: 0, slowUntil: 0, slow: 0,
       wx: x, wz: z, attackCount: 0, pending: null, diedAt: 0, losLostAt: 0, stuck: 0, side: 1, phase: 0, summoned: 0,
     };
@@ -119,7 +121,7 @@ export class GameSim {
 
   reviveEnemy(e: Enemy) {
     for (const p of this.players.values()) { p.searched.delete(e.id); if (p.loot.delete(`corpse:${e.id}`)) p.dirty = true; }
-    if (e.group) { this.enemies.delete(e.id); return; }
+    if (e.group && !e.local) { this.enemies.delete(e.id); return; }
     Object.assign(e, { x: e.homeX, z: e.homeZ, y: heightAt(e.homeX, e.homeZ), hp: e.maxHp, state: 'idle', target: null, stateUntil: this.time + 2, attackCount: 0, phase: 0, summoned: 0, slowUntil: 0, rootUntil: 0, dots: [], hexUntil: 0, weakUntil: 0, signs: [], foe: newFoe() });
     e.threat.clear(); e.tagged.clear();
   }
@@ -139,7 +141,7 @@ export class GameSim {
     e.hp = 0; e.state = 'dead'; e.diedAt = this.time; e.target = null; e.dots = [];
     const def = this.def(e), champ = e.champion && CHAMPIONS[e.champion], gold = champ?.gold ?? def.gold, title = enemyName(e);
     this.emit({ e: 'death', target: e.id, name: title });
-    if (def.boss) { this.emit({ e: 'boss', name: def.name, text: LAST_WORDS[e.type] ?? (e.type === 'king' ? 'So light... it was always... so light...' : 'At last... the watch... is yours.'), x: e.x, z: e.z }); for (const s of [...this.enemies.values()]) if (s.group === `boss:${e.id}` && s.state !== 'dead') this.killEnemy(s); }
+    if (def.boss) { this.emit({ e: 'boss', name: def.name, text: lordLast(e) ?? LAST_WORDS[e.type] ?? (e.type === 'king' ? 'So light... it was always... so light...' : 'At last... the watch... is yours.'), x: e.x, z: e.z }); for (const s of [...this.enemies.values()]) if (s.group === `boss:${e.id}` && s.state !== 'dead') this.killEnemy(s); }
     duelOver(this, e);
     if (e.group?.startsWith('ward:')) { const ward = this.players.get(e.group.slice(5))?.ward; if (ward) ward.foes = ward.foes.filter((id) => id !== e.id); }
     const runner = hunted(this, e); if (runner) delveFelled(this, runner, e);
@@ -219,7 +221,7 @@ export class GameSim {
     this.emit({ e: 'death', target: p.save.id, name: p.save.name });
   }
   private nearestShrine(p: Player) {
-    const home = homeOf(p.x); if (home) { const s = homeStone(home); return { x: s.x - 2.2, z: s.z + 1.6, name: 'the waystone of your people' }; }
+    const home = homeOf(p.x); if (home) { const s = homeStone(home); return { x: s.x - 2.2, z: s.z + 1.6, name: isFar(home) ? FAR[home].places.hub[0] : 'the waystone of your people' }; }
     return insideCrypt(p.x, p.y, p.z) ? RESPAWNS[1] : [...RESPAWNS].sort((a, b) => dist2(p.x, p.z, a.x, a.z) - dist2(p.x, p.z, b.x, b.z))[0];
   }
   private respawn(p: Player) {

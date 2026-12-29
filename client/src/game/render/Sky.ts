@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { homeOf, type RaceId, clamp, lerp, placeAt, smoothstep, type PlaceId } from '@echoes/shared';
+import { homeOf, type LandId, clamp, lerp, placeAt, smoothstep, type PlaceId } from '@echoes/shared';
 import { liteLight } from './Lite';
 import { shared } from './materials';
 
@@ -23,7 +23,7 @@ const AIR: Partial<Record<PlaceId, [string, number, number]>> = {
   heartwood: ['#e0a452', 0.42, 0.84], falls: ['#b4d2da', 0.4, 0.8], starfall: ['#6a54a4', 0.5, 0.8], keep: ['#8a7f8c', 0.25, 0.92], gate: ['#8a86a4', 0.3, 0.88],
 };
 
-const HOME_AIR: Record<RaceId, [string, number, number]> = { human: ['#e0b878', 0.34, 1], elf: ['#8fb890', 0.4, 0.86], upir: ['#5c4a66', 0.6, 0.68], vargr: ['#c2d2ea', 0.5, 0.8], nephilim: ['#dfe4f6', 0.45, 1.05], ashborn: ['#b0502c', 0.72, 0.78] };
+const HOME_AIR: Record<LandId, [string, number, number]> = { reach: ['#a8b878', 0.42, 1], marches: ['#6a4660', 0.66, 0.8], run: ['#a8c4ec', 0.55, 1], human: ['#e0b878', 0.34, 1], elf: ['#8fb890', 0.4, 0.86], upir: ['#5c4a66', 0.6, 0.68], vargr: ['#c2d2ea', 0.5, 0.8], nephilim: ['#dfe4f6', 0.45, 1.05], ashborn: ['#b0502c', 0.72, 0.78] };
 
 const mix = (out: THREE.Color, a: string, b: string, t: number, tmp: THREE.Color) => out.set(a).lerp(tmp.set(b), t);
 

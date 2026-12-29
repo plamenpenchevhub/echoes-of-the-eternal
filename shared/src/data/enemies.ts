@@ -3,8 +3,9 @@ import type { SlotId } from './items';
 import { PLACES, FAR_CHESTS } from './places';
 import { WOLF_DENS } from '../world/layout';
 import { LOCALS, type LocalId } from './homes';
+import { FAR_CHEST_LIST } from './lands';
 
-export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy' | /* Only in the Restless Deep */ 'warden' | 'singer' | 'listener' | 'bellkeeper' | 'teeth' | 'mason' | 'captain';
+export type EnemyType = 'wolf' | 'skeleton' | 'archer' | 'bandit' | 'guardian' | 'king' | 'dummy' | /* Only in the Restless Deep */ 'warden' | 'singer' | 'listener' | 'bellkeeper' | 'teeth' | 'mason' | 'captain' | /* Only in the far lands */ 'stag' | 'librarian' | 'carrow' | 'shape';
 export interface LootEntry { id: string; chance: number; min?: number; max?: number }
 export interface EnemyDef {
   type: EnemyType; name: string; hp: number; damage: number; armor: number; xp: number;
@@ -32,6 +33,11 @@ export const ENEMIES: Record<EnemyType, EnemyDef> = {
   teeth: { type: 'teeth', name: 'The Mother of Teeth', hp: 390, damage: 11.5, armor: 14, xp: 240, speed: 7, walk: 1.6, aggro: 60, leash: 99, range: 4, radius: 1.3, height: 2.6, interval: 1.9, windup: 0.8, respawn: 40, boss: true, gold: [0, 0], loot: [] },
   mason: { type: 'mason', name: 'The Blind Mason', hp: 410, damage: 11.5, armor: 30, xp: 240, speed: 4, walk: 1.2, aggro: 60, leash: 99, range: 5, radius: 1.3, height: 4, interval: 2.3, windup: 1.1, respawn: 40, boss: true, gold: [0, 0], loot: [] },
   captain: { type: 'captain', name: 'The Captain Who Shut the Door', hp: 350, damage: 12, armor: 26, xp: 240, speed: 5, walk: 1.4, aggro: 60, leash: 99, range: 4, radius: 1, height: 3.2, interval: 2.1, windup: 0.95, respawn: 40, boss: true, gold: [0, 0], loot: [] },
+  // Beyond Eldoria: see `lands.ts` and `sim/lords.ts`.
+  stag: { type: 'stag', name: 'Stag', hp: 66, damage: 9.5, armor: 8, xp: 26, speed: 6.8, walk: 1.5, aggro: 13, leash: 36, range: 2.6, radius: 0.75, height: 1.9, interval: 2.3, windup: 0.6, respawn: 55, gold: [0, 3], loot: [...potions] },
+  librarian: { type: 'librarian', name: 'The Librarian Who Stayed', hp: 7600, damage: 40, armor: 30, xp: 760, speed: 3.6, walk: 1.1, aggro: 17, leash: 38, range: 12, radius: 0.9, height: 3.6, interval: 2.1, windup: 1.2, respawn: 240, boss: true, gold: [150, 190], loot: [{ id: 'health_potion', chance: 1, min: 3, max: 4 }, { id: 'mana_potion', chance: 1, min: 3, max: 4 }] },
+  carrow: { type: 'carrow', name: 'Old Carrow', hp: 10400, damage: 46, armor: 38, xp: 900, speed: 6.2, walk: 1.3, aggro: 17, leash: 38, range: 4.4, radius: 1, height: 3.4, interval: 1.9, windup: 0.9, respawn: 270, boss: true, gold: [190, 240], loot: [{ id: 'health_potion', chance: 1, min: 3, max: 5 }, { id: 'mana_potion', chance: 1, min: 3, max: 5 }] },
+  shape: { type: 'shape', name: 'The Shape on the Horizon', hp: 13000, damage: 52, armor: 44, xp: 1100, speed: 5.4, walk: 1.6, aggro: 22, leash: 42, range: 8, radius: 2.4, height: 8, interval: 2.1, windup: 1.2, respawn: 300, boss: true, gold: [240, 300], loot: [{ id: 'health_potion', chance: 1, min: 4, max: 6 }, { id: 'mana_potion', chance: 1, min: 4, max: 6 }] },
   dummy: { type: 'dummy', name: 'Training Dummy', hp: 400, damage: 0, armor: 0, xp: 0, speed: 0, walk: 0, aggro: 0, leash: 0, range: 0, radius: 0.5, height: 1.9, interval: 99, windup: 0, respawn: 6, gold: [0, 0], loot: [] },
 };
 /** Each boss always gives one relic matched to the killer's class, plus rarer class loot. */
@@ -45,6 +51,8 @@ export const BOSS_CLASS_LOOT: Partial<Record<EnemyType, Record<ClassId, { id: st
     nightblade: [{ id: 'last_whisper', chance: 1 }, { id: 'stalkers_cowl', chance: 0.35 }], bloodweaver: [{ id: 'red_testament', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
     warden: [{ id: 'standing_promise', chance: 1 }, { id: 'bonebrow_helm', chance: 0.35 }], soulbinder: [{ id: 'ninth_bell', chance: 1 }, { id: 'seers_hood', chance: 0.35 }],
   }),
+  librarian: everyClass([{ id: 'reading_coat', chance: 1 }]), carrow: everyClass([{ id: 'dinner_gloves', chance: 1 }]),
+  shape: perClass({ templar: [{ id: 'long_watch', chance: 1 }], arcanist: [{ id: 'polestar', chance: 1 }], ranger: [{ id: 'far_side', chance: 1 }], reaver: [{ id: 'icebreaker', chance: 1 }] }, { nightblade: [{ id: 'no_footprints', chance: 1 }], bloodweaver: [{ id: 'warm_heart', chance: 1 }], warden: [{ id: 'spare_rib', chance: 1 }], soulbinder: [{ id: 'counted_nine', chance: 1 }] }),
   king: perClass({ templar: [{ id: 'dawnbringer', chance: 1 }], arcanist: [{ id: 'starfall', chance: 1 }], ranger: [{ id: 'winters_verdict', chance: 1 }], reaver: [{ id: 'kingsbane', chance: 1 }] }, { nightblade: [{ id: 'nights_end', chance: 1 }], bloodweaver: [{ id: 'sovereigns_vein', chance: 1 }], warden: [{ id: 'first_fang', chance: 1 }], soulbinder: [{ id: 'roll_of_vael', chance: 1 }] }),
 };
 /** In the Deep bosses come at any level, so their health and damage follow it. */
@@ -53,7 +61,7 @@ export const delveScale = (type: EnemyType, level: number) => { const k = 1 + 0.
 export const enemyScale = (type: EnemyType, level: number) => (ENEMIES[type].boss || type === 'dummy' ? 1 : 1 + 0.2 * (level - 1));
 
 /** How much more ordinary enemies can take than the numbers above. Players grow faster than one level's worth of health, so it rises with level. */
-const TOUGH: Partial<Record<EnemyType, number>> = { wolf: 3.4, bandit: 2.9, skeleton: 2.8, archer: 3.1 };
+const TOUGH: Partial<Record<EnemyType, number>> = { wolf: 3.4, bandit: 2.9, skeleton: 2.8, archer: 3.1, stag: 3 };
 /** Those of the Deep, the named, and whoever they call have a balance of their own, and never get this. */
 export const toughness = (type: EnemyType, level: number) => ({ hp: (TOUGH[type] ?? 1) * (TOUGH[type] ? 1 + 0.23 * (level - 1) : 1), damage: TOUGH[type] ? 1.2 * (1 + 0.13 * (level - 1)) : 1 });
 
@@ -112,6 +120,7 @@ export const CHESTS: ChestDef[] = [
     ['boneyard', 'Gnawed Pack', 1, 32, [['health_potion', 3], ['wolf_pelt', 4]]], ['falls', "Pilgrim's Offering", 2.6, 20, [['pilgrims_flask', 1]]], ['starfall', 'Scorched Strongbox', 3.6, 30, [['starlit_band', 1]]],
     ['gate', "Gatekeeper's Lockbox", 3.4, 36, [['health_potion', 3], ['mana_potion', 3]]], ['colossus', "Sculptor's Toolbox", -1, 24, [['health_potion', 2]]], ['farm', 'Flour Chest', -0.7, 14, [['millers_boots', 1]]],
   ] as [string, string, number, number, [string, number][]][]).map(([id, name, rot, gold, items], i): ChestDef => ({ id, name, ...FAR_CHESTS[i], rot, gold, items: same(items) })),
+  ...FAR_CHEST_LIST,
 ];
 export const CRATES = [{ x: -96, z: -5 }, { x: -104, z: -9 }, { x: -91, z: 6 }, { x: -103, z: 13 }, { x: -112, z: 2 }];
 /** Old shrines that chapter two asks the player to rekindle, and who comes to stop it. The shrines themselves are in `layout.ts`. */

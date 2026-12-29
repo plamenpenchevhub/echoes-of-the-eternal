@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HOMELANDS, HOMES, homeOf, inHome, stoneAt, WORLD_HALF, homeX, HOME_HALF, findPower, FINDS, ABILITIES, angleDiff, CHESTS, keyOf, SPELL_KEYS, spellAt, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
+import { HOMELANDS, HOMES, homeOf, inHome, stoneAt, WORLD_HALF, homeX, halfOf, isFar, skinOf, FAR, FAR_PLACE_LIST, findPower, FINDS, ABILITIES, angleDiff, CHESTS, keyOf, SPELL_KEYS, spellAt, dist2, ENEMIES, CURSES, DISCIPLINES, ECHOES, GODS, heightAt, insideCrypt, inDelve, isNight, knows, LOOT_RANGE, teacherOf, dayAt, DELVE_NAME, ITEMS, MASTERY_RANK, OATH_LEVELS, openTalentTiers, pendingFates, PLACE_BY_ID, POWERS, powerSlots, reshaped, RUNES, SPELLBOOK, THEMES, tune, zoneAt, type AbilityDef, type EnemySnap, type Frame, type SimEvent } from '@echoes/shared';
 import { bridge, useGame, type ChatLine } from '../../stores/game';
 import { useSettings, type Settings } from '../../stores/settings';
 import { audio } from '../audio/Audio';
@@ -41,7 +41,7 @@ import { Wilds } from '../world/Wilds';
 const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** The line under the name of a place in somebody's homeland. */
-const homeSub = (x: number, zone: string) => { const race = homeOf(x); return !race ? 'Eldoria' : zone === HOMES[race].village ? HOMES[race].line : HOMES[race].land === zone ? 'Where you come from' : HOMES[race].land; };
+const homeSub = (x: number, zone: string) => { const race = homeOf(x); return !race ? 'Eldoria' : isFar(race) ? (zone === FAR[race].land ? FAR[race].line : FAR_PLACE_LIST.find((p) => p.name === zone)?.line ?? FAR[race].land) : zone === HOMES[race].village ? HOMES[race].line : HOMES[race].land === zone ? 'Where you come from' : HOMES[race].land; };
 /** What is over as soon as it has been seen or heard. */
 const PASSING = new Set<SimEvent['e']>(['damage', 'heal', 'mana', 'evade', 'swing', 'ability', 'power', 'deep', 'arc', 'projectile', 'impact', 'block', 'heard', 'song', 'mended', 'aggro', 'trick']);
 /** Said once for each, the first time an enemy does it nearby. */
@@ -100,8 +100,8 @@ export class Engine {
   /** Builds the homeland a player arrives in, and takes down the one they leave. */
   private moveTo(x: number) {
     const race = homeOf(x), was = this.homeland.race; if (race === was) return; const q = this.renderer.quality;
-    if (race) this.homeland.enter(race, this.plain, q.grass, q.ground); else this.homeland.leave(); this.physics.setHome(race); this.props.setHome(race); this.ambience.forget(); this.fx.clear(); this.setTarget(null);
-    bridge.minimap = race ? this.homeland.map : this.chart; bridge.area = race ? { x: homeX(race), half: HOME_HALF } : { x: 0, half: WORLD_HALF }; useGame.setState({ home: race });
+    if (race) this.homeland.enter(race, this.plain, q.grass, q.ground); else this.homeland.leave(); this.physics.setHome(race); this.props.setHome(race); this.wilds.setHome(race); this.ambience.forget(); this.fx.clear(); this.setTarget(null);
+    bridge.minimap = race ? this.homeland.map : this.chart; bridge.area = race ? { x: homeX(race), half: halfOf(race) } : { x: 0, half: WORLD_HALF }; useGame.setState({ home: race });
   }
   start() {
     this.last = performance.now(); const loop = (t: number) => { if (this.disposed) return; this.raf = requestAnimationFrame(loop); const real = (t - this.last) / 1000, dt = Math.min(0.1, real); this.last = t; if (!this.test) this.auto?.tick(real, !this.ui.self?.inCombat); this.frames++; this.fpsT += real;
@@ -153,7 +153,7 @@ export class Engine {
     const pos = this.player.pos, inside = insideCrypt(pos.x, pos.y, pos.z), { quality, camera } = this.renderer, far = quality.far * this.reach, v = this.player.vel;
     shared.uReach.value = this.cam.update(dt, this.input, pos, inside);
     this.views.update(gdt, paused, camera.position, far, { pos, yaw: this.player.yaw, speed: this.player.speed, grounded: this.player.grounded, vy: v.y, heading: angleDiff(this.player.yaw, Math.atan2(v.x, v.z)) });
-    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = homeOf(pos.x) === 'upir' ? 0.79 : dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), far, this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); const home = inHome(pos.x); if (!this.plain && !home) { this.veg.update(camera.position, far); this.buildings.update(camera.position, far); } this.showWorld(!inDelve(pos.x) && !home); if (home) this.sky.mesh.visible = this.props.group.visible = true; this.homeland.update(gdt, shared.uTime.value, camera.position, far, this.sky.fog.color, shared.uNight.value, this.fx.particles); this.veg.group.visible = !this.plain && !home && !this.delve.room && (!inside || pos.z > -112); this.crypt.group.visible = !this.plain && !home && !this.delve.room && pos.z < -40; this.delve.update(gdt, self?.run ?? null, this.plain, this.fx.particles); if (this.plain && !home && !this.delve.room) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
+    const now = this.views.now; if (useSettings.getState().dayCycle) this.sky.day = homeOf(pos.x) && skinOf(homeOf(pos.x)!) === 'upir' ? 0.79 : dayAt(now); this.sky.update(gdt, pos, inside, far); this.sacred.update(gdt, pos, self, isNight(now), far, this.fx.particles); for (const v of this.views.players.values()) if (v.snap.form || v.snap.torches) this.zones.aura(v, v.snap.form, v.snap.torches, gdt); const home = inHome(pos.x); if (!this.plain && !home) { this.veg.update(camera.position, far); this.buildings.update(camera.position, far); } this.showWorld(!inDelve(pos.x) && !home); if (home) this.sky.mesh.visible = this.props.group.visible = true; this.homeland.update(gdt, shared.uTime.value, camera.position, far, this.sky.fog.color, shared.uNight.value, this.fx.particles); this.veg.group.visible = !this.plain && !home && !this.delve.room && (!inside || pos.z > -112); this.crypt.group.visible = !this.plain && !home && !this.delve.room && pos.z < -40; this.delve.update(gdt, self?.run ?? null, this.plain, this.fx.particles); if (this.plain && !home && !this.delve.room) this.lite!.update(camera.position, far, inside, pos.z < -85); this.water.update(shared.uTime.value, this.sky.fog.color);
     this.props.update(gdt, pos, camera.position, self, far, this.fx.particles); this.props.updateStory(self, pos, gdt, this.fx.particles); if (!paused) this.wilds.update(gdt, pos, self, shared.uNight.value, inside, far, this.fx.particles); if (!paused) this.ambience.update(gdt, pos, inside, this.fx.particles); this.fx.update(gdt, this.canvas.height);
     const tv = this.targetId === null ? null : this.views.enemies.get(this.targetId) ?? null; if (this.targetId !== null && (!tv || tv.snap.state === 'dead')) this.setTarget(null);
     if (tv && dist2(tv.x, tv.z, pos.x, pos.z) > 60) this.setTarget(null);
@@ -168,7 +168,7 @@ export class Engine {
   }
   /** Nothing above ground is drawn while the player is in the Deep. */
   private showWorld(on: boolean) { this.terrain.visible = this.buildings.group.visible = on && !this.plain; if (this.lite) this.lite.group.visible = on && this.plain; for (const o of [this.water.mesh, this.props.group, this.sacred.group, this.wilds.group, this.sky.mesh]) o.visible = on; }
-  private surface(): 'soft' | 'stone' { const p = this.player.pos; return insideCrypt(p.x, p.y, p.z) || dist2(p.x, p.z, 0, 50) < 14 ? 'stone' : homeOf(p.x) && homeOf(p.x) !== 'vargr' && dist2(p.x, p.z, homeX(homeOf(p.x)!), HOMELANDS[homeOf(p.x)!].square.z) < 14 ? 'stone' : 'soft'; }
+  private surface(): 'soft' | 'stone' { const p = this.player.pos; return insideCrypt(p.x, p.y, p.z) || dist2(p.x, p.z, 0, 50) < 14 ? 'stone' : homeOf(p.x) && skinOf(homeOf(p.x)!) !== 'vargr' && dist2(p.x, p.z, homeX(homeOf(p.x)!), HOMELANDS[homeOf(p.x)!].square.z) < 14 ? 'stone' : 'soft'; }
 
   /** Pushes slow-changing facts to the React HUD ten times a second. */
   private syncUi(inside: boolean) {
@@ -265,7 +265,7 @@ export class Engine {
       case 'gain': this.gain(ev); return;
       case 'fate': this.asked = ev.id; say(`${ev.id === 'king' ? 'The Hollow King' : ev.id === 'guardian' ? 'The Crypt Guardian' : ev.id === 'choirmaster' ? 'The Choirmaster' : ev.id === 'varrik' ? 'Captain Varrik' : 'Old Greymaw'} lies before you. What happens next is up to you.`, 'quest'); return;
       case 'place': { const d = PLACE_BY_ID[ev.id]; audio.place(); this.zone = d.name; useGame.setState({ zone: d.name }); ui.toast({ title: d.name, sub: d.line, tone: 'zone' }); say(`You found ${d.name}. ${d.line}`, 'quest'); return; }
-      case 'stone': { if (ev.id !== 'home' && ev.first) { audio.stone(); this.fx.column(meId, '#7fe4ff', '#ffffff', 1); ui.warn(`The waystone of ${PLACE_BY_ID[ev.id].name} knows you now.`, true); say('Waystones carry you to each other. Touch one to choose where to go.', 'quest'); } else { audio.ui('open'); useGame.setState({ windows: { map: true } }); } return; }
+      case 'stone': { if (ev.id !== 'home' && !isFar(ev.id) && ev.first) { audio.stone(); this.fx.column(meId, '#7fe4ff', '#ffffff', 1); ui.warn(`The waystone of ${PLACE_BY_ID[ev.id].name} knows you now.`, true); say('Waystones carry you to each other. Touch one to choose where to go.', 'quest'); } else { audio.ui('open'); useGame.setState({ windows: { map: true } }); } return; }
       case 'memory': audio.memory(); useGame.setState({ scene: { kind: 'memory', id: ev.id } }); return;
       case 'oath': audio.ui('open'); useGame.setState({ pathTab: 'oaths', pathGod: ev.god, windows: { ...ui.windows, path: true } }); return;
       case 'temptation': audio.ui('open'); useGame.setState({ scene: { kind: 'curse', id: ev.curse } }); return;

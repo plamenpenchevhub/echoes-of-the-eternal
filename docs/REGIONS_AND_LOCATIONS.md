@@ -44,11 +44,11 @@ A new character begins at home: one zone for each people, 200 metres across, wit
 
 It is always dusk in Late Carrow, whatever the clock says. Whoever falls off the Lowest Landing or into the wound at Kilnside is put back on the path, a little worse for it.
 
-## Future regions (Proposed)
+## Regions beyond Eldoria
 
-Six regions, each planned to be the size of Eldoria, and to be finished before the next is begun. Only the small homelands above can be visited so far. The rest of each land, with its dungeon and its questline, is still to come.
+Six regions, each finished before the next is begun. The first three are in the game: open country of 320 by 320 metres, with nine places, five quests, a chief and a world boss each. They are reached by waystone at level 6, 8 and 10. Their dungeons are still to come, and so are the last three regions.
 
-### 1. The Rootward Reach, old elven forest
+### 1. The Rootward Reach, old elven forest (In the game, without the dungeon)
 
 | | |
 | --- | --- |
@@ -62,7 +62,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | The Librarian Who Stayed. |
 | Secret | The missing page is not missing. It is being read. |
 
-### 2. The Carrow Marches, gothic Vampyre lands
+### 2. The Carrow Marches, gothic Vampyre lands (In the game, without the dungeon)
 
 | | |
 | --- | --- |
@@ -76,7 +76,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | Old Carrow, on the night that he is hungry. |
 | Secret | A kitchen book with the real wording of the pact. |
 
-### 3. The Winter Run, Werekin ancestral lands
+### 3. The Winter Run, Werekin ancestral lands (In the game, without the dungeon)
 
 | | |
 | --- | --- |
@@ -90,7 +90,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | A shape on the horizon that can only be turned aside, not killed. |
 | Secret | One set of tracks goes the other way. |
 
-### 4. The Unfinished Stair, celestial ruins
+### 4. The Unfinished Stair, celestial ruins (Proposed)
 
 | | |
 | --- | --- |
@@ -104,7 +104,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | The Verdict, which has been waiting for a case. |
 | Secret | The top step has mortal footprints on it, going up. |
 
-### 5. The Cinder Wastes, by the open wound
+### 5. The Cinder Wastes, by the open wound (Proposed)
 
 | | |
 | --- | --- |
@@ -118,7 +118,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | The Open Mouth. |
 | Secret | There is a rope down the wound. It is new. |
 
-### 6. Anvary, the kingdom over the temple
+### 6. Anvary, the kingdom over the temple (Proposed)
 
 | | |
 | --- | --- |

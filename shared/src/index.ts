@@ -17,6 +17,7 @@ export * from './data/items';
 export * from './data/enemies';
 export * from './data/npcs';
 export * from './data/homes';
+export * from './data/lands';
 export * from './data/quests';
 export * from './data/spots';
 export { OMENS_OF, RING_POWER } from './sim/deep';

@@ -1,9 +1,8 @@
 import type { Collider } from './layout';
 import { worldLayout } from './layout';
 import { DELVE_SLOT, DELVE_X, inDelve } from './terrain';
-import { homeOf, inHome } from './homeland';
+import { homeOf, inHome, type LandId } from './homeland';
 import { homeLayout } from './homeLayout';
-import type { RaceId } from '../data/races';
 
 /** 2D collision queries for the headless simulation, backed by a uniform grid. */
 const CELL = 8, slotAt = (x: number) => Math.round((x - DELVE_X) / DELVE_SLOT);
@@ -25,8 +24,8 @@ const sorted = (list: Collider[]) => {
 };
 const buckets = () => (hash ??= sorted(worldLayout().colliders));
 /** The homelands are only looked at once somebody lives there. */
-const homes = new Map<RaceId, Map<number, Collider[]>>();
-const homeBuckets = (race: RaceId) => { let h = homes.get(race); if (!h) homes.set(race, (h = sorted(homeLayout(race).colliders))); return h; };
+const homes = new Map<LandId, Map<number, Collider[]>>();
+const homeBuckets = (race: LandId) => { let h = homes.get(race); if (!h) homes.set(race, (h = sorted(homeLayout(race).colliders))); return h; };
 /** Colliders of rooms that come and go, by slot. */
 const rooms = new Map<number, Collider[]>();
 export function setRoomColliders(slot: number, list: Collider[] | null) { if (list) rooms.set(slot, list); else rooms.delete(slot); }

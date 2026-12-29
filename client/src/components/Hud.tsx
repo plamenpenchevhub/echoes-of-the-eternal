@@ -1,4 +1,4 @@
-import { HOMES, LOCALS, nextHome, type RaceId, ABILITIES, CLASSES, DELVE_LEVEL, DELVE_NAME, enemyName, FATES, isAvailable, nextDeep, nextKin, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, resourceOf, tune, type QuestDef, type SelfState } from '@echoes/shared';
+import { FAR, HOMES, isFar, LOCALS, nextFar, nextHome, type LandId, ABILITIES, CLASSES, DELVE_LEVEL, DELVE_NAME, enemyName, FATES, isAvailable, nextDeep, nextKin, nextLesson, nextQuest, NPC_BY_ID, pendingFates, QUEST_LIST, RACES, resourceOf, tune, type QuestDef, type SelfState } from '@echoes/shared';
 import { useRef, useState, type CSSProperties } from 'react';
 import { bridge, useGame } from '../stores/game';
 import { ActionBar, CastBar, MenuBar } from './ActionBar';
@@ -36,11 +36,15 @@ function BossBar() { const b = useGame((s) => s.boss); if (!b) return null; retu
 
 interface Tracked { id: string; name: string; tag?: string; lines: { text: string; now?: number; of?: number; ready?: boolean }[] }
 /** What to do next, worked out from the journal. */
-function tracked(save: SelfState['save'] | undefined, home: RaceId | null): Tracked[] {
-  if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '') && (q.chapter === 'home') === !!home), next = nextQuest(save), lesson = nextLesson(save), deep = nextDeep(save), kin = nextKin(save);
-  const kind = (q: QuestDef) => (q.chapter === 'bounty' ? 'Bounty' : q.chapter === 'calling' ? 'Calling' : q.chapter === 'deep' ? 'Deep spell' : q.chapter === 'kin' ? 'Your people' : q.chapter === 'home' ? 'Home' : undefined);
-  const offer = (q: QuestDef): Tracked => ({ id: q.id, name: q.name, tag: kind(q), lines: [{ text: `Speak to ${NPC_BY_ID[q.giver].name}`, ready: true }] }), waiting = [...(next && !act.some((q) => typeof q.chapter === 'number') ? [next] : []), ...(lesson ? [lesson] : []), ...(kin ? [kin] : []), ...(deep && !act.some((q) => q.chapter === 'deep') ? [deep] : [])].map(offer);
-  if (home) {
+function tracked(save: SelfState['save'] | undefined, home: LandId | null): Tracked[] {
+  if (!save) return []; const act = QUEST_LIST.filter((q) => ['active', 'ready'].includes(save.quests[q.id]?.status ?? '') && (home && isFar(home) ? q.id.startsWith(`far_${home}`) : (q.chapter === 'home') === !!home)), next = nextQuest(save), lesson = nextLesson(save), deep = nextDeep(save), kin = nextKin(save), far = nextFar(save);
+  const kind = (q: QuestDef) => (q.chapter === 'bounty' ? 'Bounty' : q.chapter === 'calling' ? 'Calling' : q.chapter === 'deep' ? 'Deep spell' : q.chapter === 'kin' ? 'Your people' : q.chapter === 'home' ? 'Home' : q.chapter === 'far' ? 'Beyond Eldoria' : undefined);
+  const offer = (q: QuestDef): Tracked => ({ id: q.id, name: q.name, tag: kind(q), lines: [{ text: `Speak to ${NPC_BY_ID[q.giver].name}`, ready: true }] }), waiting = [...(next && !act.some((q) => typeof q.chapter === 'number') ? [next] : []), ...(lesson ? [lesson] : []), ...(kin ? [kin] : []), ...(far && !act.some((q) => q.chapter === 'far') ? [far] : []), ...(deep && !act.some((q) => q.chapter === 'deep') ? [deep] : [])].map(offer);
+  if (home && isFar(home)) {
+    const own = QUEST_LIST.find((q) => q.id.startsWith(`far_${home}`) && q.giver === FAR[home].host && isAvailable(save, q.id)); waiting.length = 0; if (own && !act.length) waiting.push(offer(own));
+    if (!act.length && !own) waiting.push({ id: 'leave', name: FAR[home].land, lines: [{ text: save.quests[`far_${home}_5`]?.status === 'done' ? 'Look for places you have not seen' : `Their story begins with ${NPC_BY_ID[FAR[home].sender].name} in Hollowmere`, ready: true }] });
+  }
+  else if (home) {
     const own = nextHome(save); waiting.length = 0; if (own && !act.length) waiting.push(offer(own));
     if (!act.length && !own) waiting.push({ id: 'leave', name: save.quests.q1 ? HOMES[home].village : 'The Road to Hollowmere', lines: [{ text: save.quests.q1 ? 'The waystone takes you back to Eldoria' : 'Use the waystone by the south road', ready: true }] });
   }

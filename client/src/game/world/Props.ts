@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { homeOf, HOME_NPCS, inHome, type RaceId, HIDDEN, HIDDEN_IDS, ALTAR, SEAL, WARDS, CHESTS, CRATES, CRYPT_FLOOR, dist2, heightAt, NPCS, isAvailable, QUEST_LIST, SPOT_IDS, SPOT_QUEST, SPOTS, type NpcDef, type SelfState, type SpotId, type SpotLook } from '@echoes/shared';
+import { homeOf, HOME_NPCS, inHome, type LandId, HIDDEN, HIDDEN_IDS, ALTAR, SEAL, WARDS, CHESTS, CRATES, CRYPT_FLOOR, dist2, heightAt, NPCS, isAvailable, QUEST_LIST, SPOT_IDS, SPOT_QUEST, SPOTS, type NpcDef, type SelfState, type SpotId, type SpotLook } from '@echoes/shared';
 import { buildHumanoid, npcLook } from '../characters/humanoid';
 import { animateHumanoid, newAnim, type AnimState } from '../characters/animate';
 import type { Rig } from '../characters/Rig';
@@ -42,7 +42,7 @@ export class Props {
     this.marks = { offer: mark(false, '#ffcb3d'), ready: mark(true, '#ffcb3d'), active: mark(true, '#8b8a99') };
     for (const def of NPCS) if (!inHome(def.x)) this.person(def);
     const geo = chestGeometry();
-    for (const c of CHESTS) { const y = heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(...LID); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, all: restful(g), lid, open: 0, x: c.x, y, z: c.z }); }
+    for (const c of CHESTS) { const y = inHome(c.x) ? 0 : heightAt(c.x, c.z), g = new THREE.Group(), base = new THREE.Mesh(geo.base, worldMaterial), lid = new THREE.Mesh(geo.lid, worldMaterial); base.castShadow = lid.castShadow = true; lid.position.set(...LID); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(base, lid); this.group.add(g); this.chests.push({ id: c.id, all: restful(g), lid, open: 0, x: c.x, y, z: c.z }); }
     const cb = new GeoBuilder(); cb.box(0.9, 0.8, 0.9, '#a5733f', [0, 0.42, 0]); for (const y of [0.08, 0.76]) cb.box(0.98, 0.12, 0.98, '#5b3d28', [0, y, 0]); for (const x of [-0.43, 0.43]) for (const z of [-0.43, 0.43]) cb.box(0.13, 0.8, 0.13, '#5b3d28', [x, 0.42, z]); cb.box(0.4, 0.4, 0.04, '#3f7fa8', [0, 0.42, 0.46], [0, 0, 0.785]); cb.box(0.2, 0.2, 0.05, '#ffcf5a', [0, 0.42, 0.47], [0, 0, 0.785], { glow: 0.6 });
     const cg = cb.build(); CRATES.forEach((c, i) => { const mesh = new THREE.Mesh(cg, worldMaterial); mesh.castShadow = true; mesh.position.set(c.x, heightAt(c.x, c.z), c.z); mesh.rotation.y = i * 1.3; this.group.add(mesh); this.crates.push({ i, mesh }); });
     const shapes = new Map<SpotLook, THREE.BufferGeometry>(); for (const id of SPOT_IDS) { const s = SPOTS[id]; if (!shapes.has(s.look)) shapes.set(s.look, SPOT_SHAPES[s.look]()); const mesh = new THREE.Mesh(shapes.get(s.look)!, worldMaterial); mesh.castShadow = true; mesh.position.set(s.x, inHome(s.x) ? 0 : heightAt(s.x, s.z), s.z); mesh.rotation.y = (s.x * 7 + s.z) % 6; mesh.visible = false; this.group.add(mesh); this.spots.push({ id, mesh }); }
@@ -58,9 +58,9 @@ export class Props {
   /** Where the player is. */ focus = new THREE.Vector3();
   private person(def: NpcDef) { const rig = buildHumanoid(npcLook(def)), y = heightAt(def.x, def.z), m = new THREE.Mesh(this.marks.offer, worldMaterial); rig.root.position.set(def.x, y, def.z); rig.root.rotation.y = def.facing; m.position.set(def.x, y + 2.35, def.z); m.visible = false; this.group.add(rig.root, m); const anim = newAnim(); anim.idleStyle = def.look.kind === 'smith' ? 'smith' : 'npc'; this.npcs.push({ def, rig, anim, mark: m, y }); }
   /** The people of a homeland are only there while the player is. */
-  setHome(race: RaceId | null) {
+  setHome(race: LandId | null) {
     for (let i = this.npcs.length - 1; i >= 0; i--) { const n = this.npcs[i]; if (!inHome(n.def.x)) continue; this.group.remove(n.mark); n.rig.dispose(); this.npcs.splice(i, 1); }
-    if (!race) return; for (const def of HOME_NPCS) if (homeOf(def.x) === race) this.person(def); for (const { mesh } of this.spots) if (homeOf(mesh.position.x) === race) mesh.position.y = heightAt(mesh.position.x, mesh.position.z);
+    if (!race) return; for (const c of this.chests) if (homeOf(c.x) === race) { c.y = heightAt(c.x, c.z); c.all.position.y = c.y; c.all.updateMatrixWorld(true); } for (const def of HOME_NPCS) if (homeOf(def.x) === race) this.person(def); for (const { mesh } of this.spots) if (homeOf(mesh.position.x) === race) mesh.position.y = heightAt(mesh.position.x, mesh.position.z);
   }
   /** There while its quest runs, and until it is handed in. */
   spotVisible(id: SpotId, self: SelfState | null) { const st = self?.save.quests[SPOT_QUEST[id]]?.status; return st === 'active' || st === 'ready'; }
