@@ -1,4 +1,4 @@
-import { HOMES, FINDS, canUse, isFind, resourceOf, taughtBy, rumour, carveCost, CHAPTERS, CURE_COST, missingRunes, priceFor, reaction, CLASSES, gearScore, ITEMS, isAvailable, NPC_BY_ID, openTalentTiers, CALLINGS, QUEST_LIST, questLine, questXp, textOf, ABILITIES, RACES, RUNES, RARITY_COLOR, sellValue, SLOT_NAMES, TALENT_TIERS, talentsFor, type CharacterSave, type QuestDef, type SlotId, HOMES } from '@echoes/shared';
+import { FINDS, canUse, isFind, resourceOf, taughtBy, rumour, carveCost, CHAPTERS, CURE_COST, missingRunes, priceFor, reaction, CLASSES, gearScore, ITEMS, isAvailable, NPC_BY_ID, openTalentTiers, CALLINGS, QUEST_LIST, questLine, questXp, textOf, ABILITIES, RACES, RUNES, RARITY_COLOR, sellValue, SLOT_NAMES, TALENT_TIERS, talentsFor, type CharacterSave, type QuestDef, type SlotId, HOMES } from '@echoes/shared';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { audio } from '../game/audio/Audio';
 import type { Quality } from '../game/render/quality';
