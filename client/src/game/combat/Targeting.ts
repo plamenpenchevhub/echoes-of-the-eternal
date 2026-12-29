@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DUELS, foeWaits, HIDDEN, HIDDEN_IDS, ALTAR, DELVE_FLOOR, doorLabel, doorPlaces, STAIR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, WAYSTONES, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
+import { DUELS, foeWaits, HIDDEN, HIDDEN_IDS, ALTAR, DELVE_FLOOR, doorLabel, doorPlaces, STAIR, CHESTS, CRATES, CRYPT_FLOOR, CURSES, dist2, GODS, heightAt, OATH_STONES, ENEMIES, enemyName, INTERACT_RANGE, MEMORIES, PLACE_BY_ID, SEAL, homeOf, homeStone, WAYSTONES, SPOT_IDS, SPOTS, WARDS, type SelfState } from '@echoes/shared';
 import type { Hint } from '../../stores/game';
 import type { EntityViews } from '../enemies/EntityViews';
 import type { Delve } from '../world/Delve';
@@ -33,6 +33,7 @@ function* candidates(views: EntityViews, props: Props, self: SelfState | null, d
   if (self) for (const id of SPOT_IDS) if (props.spotVisible(id, self) && (!self.save.found.includes(id) || (foeWaits(self.save, id) && ![...views.enemies.values()].some((v) => v.snap.champion === DUELS[id]!.who && v.snap.state !== 'dead')))) yield { pick: { kind: 'spot', id, label: SPOTS[id].act }, x: SPOTS[id].x, y: heightAt(SPOTS[id].x, SPOTS[id].z), z: SPOTS[id].z, h: 1.3, r: 0.9 };
   if (self) for (const id of HIDDEN_IDS) if (!self.save.finds.opened.includes(id)) yield { pick: { kind: 'hidden', id, label: HIDDEN[id].act }, x: HIDDEN[id].x, y: heightAt(HIDDEN[id].x, HIDDEN[id].z), z: HIDDEN[id].z, h: 1, r: 0.8 };
   for (const o of OATH_STONES) yield { pick: { kind: 'oath', id: o.god, label: `Stone of ${GODS[o.god].name}` }, x: o.x, y: 0, z: o.z, h: 3, r: 0.8 };
+  const home = homeOf(props.focus.x); if (home) { const s = homeStone(home); yield { pick: { kind: 'stone', id: 'home', label: 'Travel by waystone' }, x: s.x, y: heightAt(s.x, s.z), z: s.z, h: 3, r: 0.9 }; }
   for (const w of WAYSTONES) yield { pick: { kind: 'stone', id: w.id, label: self?.save.stones.includes(w.id) ? 'Travel by waystone' : `Wake the waystone of ${PLACE_BY_ID[w.id].name}` }, x: w.x, y: 0, z: w.z, h: 3, r: 0.9 };
   for (const m of MEMORIES) yield { pick: { kind: 'memory', id: m.id, label: self?.save.memories.includes(m.id) ? `Remember: ${m.title}` : 'Listen to the memory' }, x: m.x, y: heightAt(m.x, m.z) + (m.up ?? 0), z: m.z, h: 1.8, r: 0.9 };
   if (!self?.save.path.curse) for (const c of Object.values(CURSES)) yield { pick: { kind: 'curse', id: c.id, label: c.label }, x: c.x, y: heightAt(c.x, c.z), z: c.z, h: 1.8, r: 0.9 };

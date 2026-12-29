@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atHome, CLASS_ABILITIES, CLASSES, createCharacter, dist2, firstQuest, GameSim, heightAt, HOME_RACES, homeLayout, HOMELANDS, HOMES, HOME_SPOTS, homeOf, homeSpawns, homeStart, homeStone, homeX, inHome, knows, lineBlocked, LOCALS, NPC_BY_ID, offMap, QUESTS, resolveCircle, sanitizeSave, WAYSTONE_BY_ID, zoneAt, type ClassId, type Enemy, type LocalId, type QuestId, type RaceId, type SimEvent } from '@echoes/shared';
+import { atHome, CLASS_ABILITIES, CLASSES, createCharacter, dist2, firstQuest, GameSim, heightAt, HOME_RACES, homeLayout, HOMELANDS, HOMES, HOME_SPOTS, homeOf, homeSpawns, homeStart, homeStone, homeX, inHome, knows, lineBlocked, LOCALS, NPC_BY_ID, offMap, resolveCircle, sanitizeSave, WAYSTONE_BY_ID, zoneAt, type ClassId, type Enemy, type LocalId, type QuestId, type RaceId, type SimEvent } from '@echoes/shared';
 
 const look = { skin: 0, hair: 0, hairStyle: 0 }, CLASS_IDS = Object.keys(CLASSES) as ClassId[];
 const fresh = (race: RaceId, cls: ClassId = CLASS_IDS[0]) => atHome(createCharacter(`h_${race}`, 'Newcomer', cls, look, race));
@@ -81,7 +81,7 @@ HOME_RACES.forEach((race, i) => test(`${HOMES[race].village}: a new character pl
 
 test('whoever skips the story can leave at once and keeps the lessons for Hollowmere', () => {
   const b = new Bot('elf', CLASS_IDS[1]), w = homeStone('elf'); b.goto(w.x - 1, w.z, 2.5); b.send({ c: 'travel', to: 'village' }); b.tick();
-  assert.equal(b.p.save.quests.q1?.status, 'active'); assert.ok(b.p.save.quests.q1!.progress[1] === 0); assert.equal(b.p.save.quests.home_elf_1, undefined);
+  const q = b.p.save.quests.q1 as unknown as { status: string; progress: number[] }; assert.equal(q.status, 'active'); assert.equal(q.progress[1], 0); assert.equal(b.p.save.quests.home_elf_1, undefined);
 });
 
 test('the clouds and the wound put back whoever falls', () => {

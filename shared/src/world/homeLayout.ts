@@ -87,7 +87,7 @@ export function homeLayout(race: RaceId): HomeLayout {
   const slope = (x: number, z: number) => Math.hypot(y(x + 1.2, z) - y(x - 1.2, z), y(x, z + 1.2) - y(x, z - 1.2)) / 2.4;
   /** Wild ground, away from roads, buildings, water and everything that matters to the story. */
   const free = (x: number, z: number, room: number) => {
-    if (onRoad(race, x, z).d < 3.4 + room || dist2(x, z, 0, land.square.z) < (race === 'nephilim' ? 14 : land.square.r + 2) + room || dist2(x, z, land.den.x, land.den.z) < land.den.r + room || land.flats.some((f) => dist2(x, z, f.x, f.z) < Math.min(f.r, 9) + room)) return false;
+    if (onRoad(race, x, z).d < 3.4 + room || dist2(x, z, 0, land.square.z) < (race === 'nephilim' ? 14 : land.square.r + 2) + room || dist2(x, z, land.den.x, land.den.z) < land.den.r + room || dist2(x, z, land.start.x, land.start.z + 3) < 11 + room || land.flats.some((f) => dist2(x, z, f.x, f.z) < Math.min(f.r, 9) + room)) return false;
     if (land.pools.some((p) => p.look !== 'cloud' && dist2(x, z, p.x, p.z) < p.r + 1 && y(x, z) < p.y + 0.5) || (land.floor && y(x, z) < land.floor + 1.5) || (race === 'ashborn' && woundAt(x, z) < 11)) return false;
     return !structures.some((s) => dist2(s.x - ox, s.z, x, z) < Math.max(s.w, s.d) * 0.6 + 1.2 + room);
   };
