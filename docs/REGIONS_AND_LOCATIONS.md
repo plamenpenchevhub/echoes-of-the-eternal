@@ -29,9 +29,24 @@ One valley, one seamless map, about 400 metres across. Finished places come befo
 
 A stag that died standing and a hollow shaped like a hand (*The First Echo*), the middle slab of the Ring (*What Answers*), the crack under the throne and in the well (*The Seam*), and one spot for each race's first story: a lamp, a cut stone, a silver cup, great tracks, a burned circle, a smoking stone.
 
+## Homelands (In the game)
+
+A new character begins at home: one zone for each people, 200 metres across, with a village, two places of trouble, a quiet corner and a den. Each is a corner of the larger land it is named after, and not the whole of it. The waystone at the south road leads to Hollowmere, and Hollowmere's waystone leads home again.
+
+| People | Land | Village | Places | Local foes | The one in the den |
+| --- | --- | --- | --- | --- | --- |
+| Human | The Lantern Villages | Wickfield | The Thieves' Fire, the Fallen Barn, the Late Pond | Lamp Thief, Hedge Wolf | Snuffer Cobb, in the Dark Field |
+| Highborn Elf | The Rootward Reach | Rootward Court | The Sentinel's Rest, the Reading Tree, the Listening Pool | Page-Eater, Mossbound Sentinel | The Corrector, at the Closed Shelf |
+| Vampyre | The Carrow Marches | Late Carrow | The Family Plot, the Coach in the Reeds, the Dry Bench | Hound of Good Family, Carrow Bailiff | Mister Quill, in the Third House |
+| Werekin | The Winter Run | Winterden | The Cold Camp, the Old Skull, the Warm Water | Frost-Mad Wolf, the Unleashed | Rimejaw, among the Ribs |
+| Nephilim | The Unfinished Stair | Lowest Landing | The Fallen Flight, the Measuring Yard, the Bench at the Edge | Empty Armour, Measurer | The Last Overseer, on the Top Step |
+| Ashborn | The Cinder Wastes | Kilnside | The Old Kilns, the Glass Garden, the Cool Bench | Glassback, Collector | Collector Vesh, at the Far Counter |
+
+It is always dusk in Late Carrow, whatever the clock says. Whoever falls off the Lowest Landing or into the wound at Kilnside is put back on the path, a little worse for it.
+
 ## Future regions (Proposed)
 
-Six regions, each planned to be the size of Eldoria, and to be finished before the next is begun. None of them can be visited, and the game does not pretend that they can.
+Six regions, each planned to be the size of Eldoria, and to be finished before the next is begun. Only the small homelands above can be visited so far. The rest of each land, with its dungeon and its questline, is still to come.
 
 ### 1. The Rootward Reach, old elven forest
 

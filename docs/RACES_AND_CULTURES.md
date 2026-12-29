@@ -6,6 +6,8 @@ Everything here is **In the game** unless a line says otherwise. The data lives 
 
 Any race can be any class. No race is good or evil, and no race speaks with one voice: each has three groups that do not agree.
 
+Each people has a village of its own where new characters begin. See [Homelands](REGIONS_AND_LOCATIONS.md#homelands-in-the-game).
+
 | Race | Attributes | Passive | Key 8 | Key 9 |
 | --- | --- | --- | --- | --- |
 | Human | none | Quick Study | Indomitable Will | Mortal Resolve |
