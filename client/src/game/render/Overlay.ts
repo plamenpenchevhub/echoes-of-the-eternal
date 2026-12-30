@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { ABILITIES, ENEMIES, enemyName, type EnemySnap } from '@echoes/shared';
+import { ABILITIES, ENEMIES, enemyName, type EnemySnap, type FoeMood } from '@echoes/shared';
 import { enemySize, type EntityViews } from '../enemies/EntityViews';
 import type { Label } from '../world/Delve';
 import type { Props } from '../world/Props';
 
 const v = new THREE.Vector3();
 interface Plate { el: HTMLDivElement; fill: HTMLElement; name: HTMLElement; note: HTMLElement; key: string }
+const MOODS: Record<FoeMood, [string, string]> = { bones: ['Getting up. Break the bones!', 'warn'], guard: ['On guard. Hold your spells!', 'guard'], howl: ['Howling. Hit it hard!', 'warn'], open: ['Off balance!', 'open'], frenzy: ['Frenzied', 'warn'] };
 /** What this enemy is up to right now, for those that have to be read before they are fought. */
-export const enemyNote = (n: EnemySnap): [string, string] | null => (n.embers ? [`${n.embers} ${n.embers === 1 ? 'ember' : 'embers'} waiting`, 'ember'] : n.arrows ? [`${n.arrows} ${n.arrows === 1 ? 'arrow' : 'arrows'} waiting`, 'guard'] : n.marked ? ['Carries the light', 'light'] : n.song !== undefined ? ['Healing. Stop her!', 'warn'] : n.heard ? [`Knows ${ABILITIES[n.heard].name}`, 'heard'] : n.guard ? ['Shielded in front', 'guard'] : n.type === 'warden' || n.type === 'captain' ? ['Shield down!', 'open'] : null);
+export const enemyNote = (n: EnemySnap): [string, string] | null => (n.mood && n.mood !== 'frenzy' ? MOODS[n.mood] : n.embers ? [`${n.embers} ${n.embers === 1 ? 'ember' : 'embers'} waiting`, 'ember'] : n.arrows ? [`${n.arrows} ${n.arrows === 1 ? 'arrow' : 'arrows'} waiting`, 'guard'] : n.marked ? ['Carries the light', 'light'] : n.song !== undefined ? ['Healing. Stop her!', 'warn'] : n.heard ? [`Knows ${ABILITIES[n.heard].name}`, 'heard'] : n.mood ? MOODS[n.mood] : n.guard ? ['Shielded in front', 'guard'] : n.type === 'warden' || n.type === 'captain' ? ['Shield down!', 'open'] : null);
 
 /** Nameplates and floating combat text. Plain DOM nodes, moved with transforms, outside React. */
 export class Overlay {

@@ -37,4 +37,5 @@ export * from './data/finds';
 export * from './sim/findSave';
 export { rumour, VISITORS } from './sim/finds';
 export { reshaped } from './sim/casting';
+export { FOES } from './sim/foes';
 export { CALLING_LETTER } from './data/callings';

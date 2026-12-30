@@ -83,13 +83,14 @@ export class EntityViews {
       seenE.add(n.id); const p = prevE.get(n.id) ?? n, v = this.enemies.get(n.id) ?? this.makeEnemy(n); const jump = Math.hypot(n.x - p.x, n.z - p.z) > 6;
       const x = jump ? n.x : lerp(p.x, n.x, k), y = jump ? n.y : lerp(p.y, n.y, k), z = jump ? n.z : lerp(p.z, n.z, k), sp = dt > 0 && !jump ? Math.hypot(x - v.x, z - v.z) / dt : 0;
       const revived = v.snap.state === 'dead' && n.state !== 'dead'; v.snap = n; v.x = x; v.y = y; v.z = z; v.yaw += angleDiff(v.yaw, p.yaw + angleDiff(p.yaw, n.yaw) * k) * Math.min(1, dt * 16);
-      if (n.state === 'dead') { if (v.anim.dead < 0) v.anim.dead = 0; } else v.anim.dead = -1; if (revived) v.rig.material.uDissolve.value = 1;
-      v.anim.speed = lerp(v.anim.speed, Math.min(sp, 9), Math.min(1, dt * 10)); v.anim.stunned = n.state === 'stunned'; v.anim.combat = n.state === 'chase' || n.state === 'windup';
+      const down = n.state === 'dead' || n.mood === 'bones'; if (down) { if (v.anim.dead < 0) v.anim.dead = 0; } else v.anim.dead = -1; if (revived) v.rig.material.uDissolve.value = 1;
+      v.anim.speed = lerp(v.anim.speed, Math.min(sp, 9), Math.min(1, dt * 10)); v.anim.stunned = n.state === 'stunned' || n.mood === 'open'; v.anim.howl = n.mood === 'howl'; if (isBeast(n.type)) v.anim.airborne = sp > 13; v.anim.combat = n.state === 'chase' || n.state === 'windup';
       const d = Math.hypot(x - cam.x, z - cam.z), vis = d < far * 0.62, u = v.rig.material.uDissolve;
       u.value = n.state === 'dead' ? (v.anim.dead > 24 ? Math.min(1, u.value + dt * 0.4) : 0) : Math.max(0, u.value - dt * 0.9);
       v.rig.root.visible = vis && u.value < 1; if (!vis) continue; v.rig.shadow = d < 48; v.rig.distance = d / v.scale;
-      v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : n.prime ? '#ffd9a0' : TINT[n.type] ?? '#ffffff');
-      if (v.shield) v.shield.visible = !!n.guard; if (v.light) { v.light.visible = n.state !== 'dead'; v.light.position.y = 2.45 + Math.sin(this.clock * 3) * 0.08; v.light.rotation.y += dt * 2; }
+      v.rig.root.position.set(x, y, z); v.rig.root.rotation.y = v.yaw; v.rig.material.color.set(n.rooted ? '#a6e08a' : n.hexed ? '#d9b0ff' : n.slowed ? '#8fc4ff' : n.enraged || n.mood === 'frenzy' ? '#ffb0a0' : n.champion ? CHAMPIONS[n.champion].tint : n.prime ? '#ffd9a0' : TINT[n.type] ?? '#ffffff');
+      if (n.mood === 'guard' && !v.shield) { v.shield = new THREE.Mesh(signs.shield, signs.shieldLook); v.shield.renderOrder = 3; v.rig.root.add(v.shield); }
+      if (v.shield) v.shield.visible = !!n.guard || n.mood === 'guard'; if (v.light) { v.light.visible = n.state !== 'dead'; v.light.position.y = 2.45 + Math.sin(this.clock * 3) * 0.08; v.light.rotation.y += dt * 2; }
       dressStuck(v, n.embers ?? 0, n.arrows ?? 0); if (v.stuck) v.stuck.visible = n.state !== 'dead';
       v.anim.heading = v.anim.speed > 0.5 ? angleDiff(v.yaw, Math.atan2(n.x - p.x, n.z - p.z)) : 0; if (isBeast(n.type)) animateWolf(v.rig, v.anim, dt, v.scale); else if (n.type === 'dummy') animateDummy(v.rig, v.anim, dt); else animateHumanoid(v.rig, v.anim, dt, v.scale); v.rig.tick(dt);
     }

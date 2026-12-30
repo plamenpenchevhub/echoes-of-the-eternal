@@ -117,6 +117,7 @@ export interface EnemySnap {
   /** A shield is up in front. */ guard?: true;
   /** The ability a Listener is waiting to hear again. */ heard?: AbilityId;
   /** Whom a Grave Singer is healing. */ song?: number;
+  /** What an ordinary enemy is doing that has to be answered. */ mood?: FoeMood;
   /** Embers and arrows that are waiting in it. */ embers?: number; arrows?: number;
 }
 /** Somebody who fights for a player: a wolf of moonlight, or one of the dead. `strikes` counts its blows, so that each can be shown. */
@@ -184,6 +185,8 @@ export type SimEvent =
   /** A shield, or a Listener that had heard this before, stopped most of a hit. */
   | { e: 'block'; target: number; source: string; heard: boolean }
   | { e: 'heard'; enemy: number; id: AbilityId }
+  /** An ordinary enemy does something that asks for an answer, or has just been answered. */
+  | { e: 'trick'; enemy: number; what: 'guard' | 'riposte' | 'howl' | 'howled' | 'stopped' | 'fall' | 'rise' | 'open' }
   | { e: 'song'; source: number; target: number; time: number }
   | { e: 'mended'; target: number; amount: number }
   | { e: 'stair' }
@@ -277,7 +280,19 @@ export interface Enemy {
   leap: { x: number; z: number } | null;
   /** Has already risen once. */
   risen?: true;
+  foe: FoeState;
 }
+/** What an ordinary enemy is up to: see `foes.ts`. */
+export interface FoeState {
+  /** When it may next leap or raise its guard. */ trickAt: number;
+  /** Off balance, or driven on by a howl, until then. */ openUntil: number; frenzyUntil: number;
+  guard: { since: number } | null; /** The cast that the guard has just stopped. */ stopped: string;
+  /** Health when it began to howl. */ howl: { hp: number } | null; howled: boolean;
+  /** A heap that will stand up again, and whether it has been one. */ bones: boolean; fell: boolean;
+  dash: { x: number; z: number; from: number; until: number } | null;
+  /** Arrows of a volley that is being drawn. */ volley: { id: number; yaw: number }[];
+}
+export type FoeMood = 'bones' | 'guard' | 'howl' | 'open' | 'frenzy';
 /** What rare finds keep track of. */
 export interface FindState {
   /** Fireballs and arrows that are waiting in enemies. */
@@ -325,7 +340,7 @@ export interface DeepState {
   hurtAt: number;
 }
 /** An attack that is winding up. It lands on whoever stands in the shape when the time runs out. */
-export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; /** Half the angle of a cone, or half the width of a line. */ arc: number; /** Hollow middle of a ring. */ inner?: number; /** Lands even when its source has died. */ grim?: true; at: number; damage: number; school: School; visible: boolean }
+export interface Hazard { id: number; source: number; shape: 'circle' | 'cone' | 'line'; x: number; z: number; r: number; yaw: number; /** Half the angle of a cone, or half the width of a line. */ arc: number; /** Hollow middle of a ring. */ inner?: number; /** Lands even when its source has died. */ grim?: true; /** Hitting nobody leaves its source off balance for this many seconds. */ tires?: number; at: number; damage: number; school: School; visible: boolean }
 export interface Arrow { x: number; y: number; z: number; dx: number; dz: number; until: number; damage: number; source: number }
 export interface Bolt { kind: BoltKind; owner: string; target: number; at: number; /** The ability it carries, at `k` of its strength. */ ability?: AbilityId; k: number; /** Set when a power threw it. */ raw?: { amount: number; school: School } }
 /** What a hit came from. Only abilities and basic attacks set off other effects. */

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALTAR, CALLING_LETTER, canUse, kinQuest, RACE_IDS, taughtBy, ULTIMATES, CHESTS, CHAMPIONS, CLASS_ABILITIES, CLASSES, CRATES, createCharacter, dist2, DUELS, GameSim, heightAt, ITEMS, knows, lineBlocked, NPC_BY_ID, QUESTS, resolveCircle, sanitizeSave, SEAL, SPOTS, SPOT_IDS, type SpotId, talentsFor, TALENT_TIERS, WARDS, type ClassId, type Enemy, type EnemyType, type QuestId, type RaceId, type SimEvent } from '../shared/src/index';
+import { wayTo } from './wayfinder';
 
 /** Plays the whole storyline through the same commands a browser client sends. */
 class Bot {
@@ -22,17 +23,26 @@ class Bot {
     this.sim.handle(this.id, { c: 'move', x: r.x, y: heightAt(r.x, r.z), z: r.z, yaw: 0, g: true });
   }
   goto(x: number, z: number, r = 2) {
-    let last = dist2(this.p.x, this.p.z, x, z), stuck = 0, side = -1.4;
-    for (let i = 0; i < 20 * 120 && dist2(this.p.x, this.p.z, x, z) > r; i++) {
-      const p = this.p, a = Math.atan2(x - p.x, z - p.z) + (stuck > 0 ? side : 0);
-      this.step(stuck > 0 ? p.x + Math.sin(a) * 3 : x, stuck > 0 ? p.z + Math.cos(a) * 3 : z);
-      this.tick();
-      if (stuck > 0) stuck--;
-      else if (i % 10 === 9) { const d = dist2(this.p.x, this.p.z, x, z); if (last - d < 1) { stuck = 14 + (i % 40); side = -side; } last = d; }
-    }
+    for (let i = 0; i < 20 * 120 && dist2(this.p.x, this.p.z, x, z) > r; i++) { this.approach(x, z); this.tick(); }
     assert.ok(dist2(this.p.x, this.p.z, x, z) <= r + 0.1, `could not reach ${x},${z}; stopped at ${this.p.x.toFixed(1)},${this.p.z.toFixed(1)}`);
   }
-  route(...pts: [number, number][]) { for (const [x, z] of pts) this.goto(x, z, 2.5); }
+  private way = { x: 0, z: 0, at: 0, left: [] as { x: number; z: number }[] };
+  /** One step towards something: straight at it, or round whatever turned out to stand in between. */
+  approach(x: number, z: number) {
+    const p = this.p, w = this.way, t = this.seconds;
+    if (t - w.at >= 0.5) { if (t - w.at < 0.6 && dist2(p.x, p.z, w.x, w.z) < 1) w.left = wayTo(p.x, p.z, x, z); else if (t - w.at > 0.6) w.left = []; Object.assign(w, { x: p.x, z: p.z, at: t }); }
+    while (w.left.length && dist2(p.x, p.z, w.left[0].x, w.left[0].z) < 0.6) w.left.shift();
+    const to = w.left[0] ?? { x, z }; this.step(to.x, to.z);
+  }
+  route(...pts: [number, number][]) {
+    for (const [x, z] of pts) {
+      this.goto(x, z, 2.5); let fought = false;
+      // Ordinary enemies are too dangerous to drag along, so whoever followed is dealt with first.
+      const at = this.deaths, follows = (e: Enemy) => !e.champion && !!e.target && (e.state === 'chase' || e.state === 'windup') && dist2(this.p.x, this.p.z, e.x, e.z) < 14 && dist2(e.x, e.z, x, z) < 18 && !lineBlocked(this.p.x, this.p.y, this.p.z, e.x, e.y, e.z);
+      for (const type of ['archer', 'skeleton', 'bandit', 'wolf'] as const) while (this.deaths === at && [...this.sim.enemies.values()].some((e) => e.type === type && follows(e))) { fought = true; this.kill(type, 1, follows, () => true); }
+      if (fought) this.goto(x, z, 2.5);
+    }
+  }
   potion(kind: 'heal' | 'mana') { const i = this.p.save.bag.findIndex((s) => s && ITEMS[s.id][kind]); if (i >= 0) this.sim.handle(this.id, { c: 'use', index: i }); }
   kill(type: EnemyType, need: number, only: (e: Enemy) => boolean = (e) => !e.champion, over: () => boolean = () => false) {
     for (let n = 0; n < need; ) {
@@ -40,15 +50,15 @@ class Bot {
       if (!e) { if (over()) return; this.tick(); continue; }
       // A careful player tops up before the next fight.
       while (this.p.save.hp < this.p.stats.maxHp * 0.85 && this.sim.time > this.p.combatUntil) this.tick();
-      const t0 = this.seconds, d0 = this.deaths;
-      while (e.state !== 'dead' && this.seconds - t0 < 240 && this.deaths === d0) {
+      assert.ok(this.seconds < 8000, `${this.cls} is getting nowhere with a ${type} at ${e.x.toFixed(0)},${e.z.toFixed(0)}`); const t0 = this.seconds, d0 = this.deaths;
+      while (e.state !== 'dead' && only(e) && this.seconds - t0 < 240 && this.deaths === d0) {
         const p = this.p, d = dist2(p.x, p.z, e.x, e.z), want = CLASSES[this.cls].attack === 'melee' ? 2.4 : 16;
         const danger = this.sim.hazards.find((h) => h.visible && dist2(p.x, p.z, h.x, h.z) < h.r + 0.4);
         if (danger && this.sim.time > danger.at - 1.1) {
           const a = danger.shape === 'cone' ? danger.yaw + Math.PI / 2 : Math.atan2(p.x - danger.x, p.z - danger.z + 0.01);
           this.step(p.x + Math.sin(a) * 4, p.z + Math.cos(a) * 4);
           if (danger.at - this.sim.time < 0.3) this.sim.handle(this.id, { c: 'dodge' });
-        } else if (d - this.sim.def(e).radius > want || lineBlocked(p.x, p.y, p.z, e.x, e.y, e.z)) this.step(e.x, e.z);
+        } else if (d - this.sim.def(e).radius > want || lineBlocked(p.x, p.y, p.z, e.x, e.y, e.z)) this.approach(e.x, e.z);
         this.sim.handle(this.id, { c: 'target', id: e.id });
         const hurt = p.save.hp < p.stats.maxHp * 0.5, heals = (id: string) => ['healing_light', 'crimson_feast', 'natures_embrace', 'spirit_ward', 'veil_of_shadows'].includes(id);
         if (hurt) this.potion('heal');

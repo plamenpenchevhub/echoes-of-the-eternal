@@ -88,7 +88,7 @@ test('places: the road, the star, the line and the debt', () => {
   f = new Field('ranger'); f.use('briar_line'); f.at(0, 1); f.use('briar_line'); assert.ok(f.p.deep.post, 'too short to tie'); f.at(10, 0); f.use('briar_line'); assert.equal(f.p.deep.lines.length, 1); f.at(5, -5);
   a = f.foe(5, 6); f.sim.ai.provoke(a, 'me'); f.run(3); assert.equal(f.last!.result, 'Caught'); assert.ok(a.rootUntil > 0 && a.hp < a.maxHp); const once = a.hp; f.run(4); assert.equal(a.hp, once, 'each enemy once'); f.run(12); assert.equal(f.p.deep.lines.length, 0);
 
-  f = new Field('reaver'); a = f.foe(0, 2.5); f.hold(a); f.use('shared_debt', a); assert.equal(f.p.cooldowns.shared_debt, undefined, 'one alone cannot share'); b = f.foe(3, 3); const c = f.foe(-3, 3, 4000), far = f.foe(0, 25); f.hold(b, c, far); f.use('shared_debt', a);
+  f = new Field('reaver'); a = f.foe(0, 2.5); f.hold(a); f.use('shared_debt', a); assert.equal(f.p.cooldowns.shared_debt, undefined, 'one alone cannot share'); b = f.foe(3, 3); const c = f.foe(-3, 3, 4000, 'bandit'), far = f.foe(0, 25); f.hold(b, c, far); f.use('shared_debt', a);
   const share = f.loss(b, () => f.use('crimson_feast', a)), hit = a.maxHp - a.hp; assert.ok(Math.abs(share / hit - 0.45) < 0.02); assert.equal(far.hp, far.maxHp); c.hp = 1; const burst = f.loss(b, () => { f.use('rend', a); f.run(0.1); }); assert.equal(c.state, 'dead'); assert.ok(burst > share * 0.4); assert.equal(b.state, 'stunned');
 });
 
