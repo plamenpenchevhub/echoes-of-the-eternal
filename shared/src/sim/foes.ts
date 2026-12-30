@@ -57,6 +57,13 @@ export function stepFoe(ai: EnemyAI, sim: GameSim, e: Enemy, p: { x: number; z: 
       if (!f.howled && e.level > 1 && e.hp < e.maxHp * FOES.howl.below) { f.howled = true; f.howl = { hp: e.hp }; sim.emit({ e: 'trick', enemy: e.id, what: 'howl' }); begin(sim, e, FOES.howl.wind, 0.4, yaw, null); return true; }
       if (!held && !blocked && t >= e.nextAttack && t >= f.trickAt && d > FOES.lunge.from && d < FOES.lunge.to) { lunge(ai, sim, e, yaw, d); return true; }
       return false;
+    case 'stag': {
+      // Head down, and then straight on. It needs a longer run than a wolf, and goes further.
+      if (held || blocked || t < e.nextAttack || t < f.trickAt || d < 5 || d > 15) return false;
+      const len = Math.max(2, clear(sim, e, yaw, d + 5));
+      ai.hazard(e, { shape: 'line', x: e.x, z: e.z, r: len + 1, yaw, arc: 1.1, damage: e.damage * 1.8, school: 'physical', visible: true, tires: 2.6 }, 1.1);
+      f.dash = { x: e.x + Math.sin(yaw) * len, z: e.z + Math.cos(yaw) * len, from: t + 1.1, until: t + 2.1 }; f.trickAt = t + 7; begin(sim, e, 1.1, sim.def(e).interval, yaw, 'heavy'); return true;
+    }
     case 'bandit':
       if (!f.trickAt) f.trickAt = t + FOES.guard.first * (0.8 + sim.rng() * 0.8);
       if (blocked || t < f.trickAt || d > 18) return false;
@@ -81,6 +88,8 @@ export function foeAttack(ai: EnemyAI, sim: GameSim, e: Enemy, yaw: number, d: n
   if (!plain(e)) return false; const third = e.attackCount % 3 === 0;
   if (e.type === 'wolf' && e.attackCount % 3 === 2 && sim.time >= e.rootUntil) { lunge(ai, sim, e, yaw, d); return true; }
   if ((e.type === 'bandit' || e.type === 'skeleton') && third) { ai.hazard(e, { shape: 'cone', x: e.x, z: e.z, r: 4.1, yaw, arc: 1, damage: e.damage * 1.9, school: e.type === 'skeleton' ? 'shadow' : 'physical', visible: true, tires: 2 }, 1.05); begin(sim, e, 1.05, sim.def(e).interval, yaw, 'heavy'); return true; }
+  // A stag rears, and comes down on whoever is standing too close.
+  if (e.type === 'stag' && third) { ai.hazard(e, { shape: 'circle', x: e.x, z: e.z, r: 4.6, yaw, arc: 0, damage: e.damage * 1.6, school: 'nature', visible: true, tires: 2 }, 1.05); begin(sim, e, 1.05, sim.def(e).interval, yaw, 'heavy'); return true; }
   if (e.type === 'archer' && third) {
     // Three arrows at once, with room to stand between them.
     for (const s of [-1, 0, 1]) { const id = ai.mark(e, { shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw: yaw + s * FOES.volley, arc: 0.5 }, 1.15); e.foe.volley.push({ id, yaw: yaw + s * FOES.volley }); }

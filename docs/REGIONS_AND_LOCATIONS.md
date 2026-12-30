@@ -29,11 +29,26 @@ One valley, one seamless map, about 400 metres across. Finished places come befo
 
 A stag that died standing and a hollow shaped like a hand (*The First Echo*), the middle slab of the Ring (*What Answers*), the crack under the throne and in the well (*The Seam*), and one spot for each race's first story: a lamp, a cut stone, a silver cup, great tracks, a burned circle, a smoking stone.
 
-## Future regions (Proposed)
+## Homelands (In the game)
 
-Six regions, each planned to be the size of Eldoria, and to be finished before the next is begun. None of them can be visited, and the game does not pretend that they can.
+A new character begins at home: one zone for each people, 200 metres across, with a village, two places of trouble, a quiet corner and a den. Each is a corner of the larger land it is named after, and not the whole of it. The waystone at the south road leads to Hollowmere, and Hollowmere's waystone leads home again.
 
-### 1. The Rootward Reach, old elven forest
+| People | Land | Village | Places | Local foes | The one in the den |
+| --- | --- | --- | --- | --- | --- |
+| Human | The Lantern Villages | Wickfield | The Thieves' Fire, the Fallen Barn, the Late Pond | Lamp Thief, Hedge Wolf | Snuffer Cobb, in the Dark Field |
+| Highborn Elf | The Rootward Reach | Rootward Court | The Sentinel's Rest, the Reading Tree, the Listening Pool | Page-Eater, Mossbound Sentinel | The Corrector, at the Closed Shelf |
+| Vampyre | The Carrow Marches | Late Carrow | The Family Plot, the Coach in the Reeds, the Dry Bench | Hound of Good Family, Carrow Bailiff | Mister Quill, in the Third House |
+| Werekin | The Winter Run | Winterden | The Cold Camp, the Old Skull, the Warm Water | Frost-Mad Wolf, the Unleashed | Rimejaw, among the Ribs |
+| Nephilim | The Unfinished Stair | Lowest Landing | The Fallen Flight, the Measuring Yard, the Bench at the Edge | Empty Armour, Measurer | The Last Overseer, on the Top Step |
+| Ashborn | The Cinder Wastes | Kilnside | The Old Kilns, the Glass Garden, the Cool Bench | Glassback, Collector | Collector Vesh, at the Far Counter |
+
+It is always dusk in Late Carrow, whatever the clock says. Whoever falls off the Lowest Landing or into the wound at Kilnside is put back on the path, a little worse for it.
+
+## Regions beyond Eldoria
+
+Six regions, each finished before the next is begun. The first three are in the game: open country of 320 by 320 metres, with nine places, five quests, a chief and a world boss each. They are reached by waystone at level 6, 8 and 10. Their dungeons are still to come, and so are the last three regions.
+
+### 1. The Rootward Reach, old elven forest (In the game, without the dungeon)
 
 | | |
 | --- | --- |
@@ -47,7 +62,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | The Librarian Who Stayed. |
 | Secret | The missing page is not missing. It is being read. |
 
-### 2. The Carrow Marches, gothic Vampyre lands
+### 2. The Carrow Marches, gothic Vampyre lands (In the game, without the dungeon)
 
 | | |
 | --- | --- |
@@ -61,7 +76,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | Old Carrow, on the night that he is hungry. |
 | Secret | A kitchen book with the real wording of the pact. |
 
-### 3. The Winter Run, Werekin ancestral lands
+### 3. The Winter Run, Werekin ancestral lands (In the game, without the dungeon)
 
 | | |
 | --- | --- |
@@ -75,7 +90,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | A shape on the horizon that can only be turned aside, not killed. |
 | Secret | One set of tracks goes the other way. |
 
-### 4. The Unfinished Stair, celestial ruins
+### 4. The Unfinished Stair, celestial ruins (Proposed)
 
 | | |
 | --- | --- |
@@ -89,7 +104,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | The Verdict, which has been waiting for a case. |
 | Secret | The top step has mortal footprints on it, going up. |
 
-### 5. The Cinder Wastes, by the open wound
+### 5. The Cinder Wastes, by the open wound (Proposed)
 
 | | |
 | --- | --- |
@@ -103,7 +118,7 @@ Six regions, each planned to be the size of Eldoria, and to be finished before t
 | World boss | The Open Mouth. |
 | Secret | There is a rope down the wound. It is new. |
 
-### 6. Anvary, the kingdom over the temple
+### 6. Anvary, the kingdom over the temple (Proposed)
 
 | | |
 | --- | --- |

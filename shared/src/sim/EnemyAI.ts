@@ -1,4 +1,5 @@
 import { WARD_FOE_LEVEL } from '../data/enemies';
+import { LOCALS } from '../data/homes';
 import { angleDiff, clamp, dist2, TAU } from '../math';
 import { lineBlocked, resolveCircle } from '../world/collision';
 import { heightAt } from '../world/terrain';
@@ -8,6 +9,7 @@ import { prey } from './finds';
 import { fate } from './pathSave';
 import { hunted, wayTo } from './delve';
 import { duelAttack } from './duels';
+import { lordAttack, lordHello, lordPhases } from './lords';
 import { delveAttack, delvePhases, greeting, singingStops, stepSinger, turnOf, windupOver } from './delveFoes';
 import { expose, foeAttack, foeOver, foeWinds, newFoe, paceOf, rise, stepDash, stepFoe } from './foes';
 import type { Enemy, Hazard, Player } from './types';
@@ -27,7 +29,8 @@ export class EnemyAI {
     e.target = playerId; e.state = 'chase'; e.losLostAt = 0;
     e.nextAttack = Math.max(e.nextAttack, this.sim.time + 0.4);
     this.sim.emit({ e: 'aggro', enemy: e.id });
-    if (this.sim.def(e).boss && e.phase === 0) { e.phase = 1; this.say(e, greeting(e) ?? (e.type === 'king' ? 'THAT IS MINE. GIVE IT BACK.' : 'WHO WAKES THE WATCH?')); }
+    const says = e.local && LOCALS[e.local].says; if (says && e.phase === 0) { e.phase = 1; this.sim.emit({ e: 'boss', name: LOCALS[e.local!].name, text: says, x: e.x, z: e.z }); }
+    if (this.sim.def(e).boss && e.phase === 0) { e.phase = 1; this.say(e, lordHello(e) ?? greeting(e) ?? (e.type === 'king' ? 'THAT IS MINE. GIVE IT BACK.' : 'WHO WAKES THE WATCH?')); }
   }
   say(e: Enemy, text: string) { this.sim.emit({ e: 'boss', name: this.sim.def(e).name, text, x: e.x, z: e.z }); }
   /** Nearby creatures of the same kind join the fight. The dead stand by each other. */
@@ -127,7 +130,7 @@ export class EnemyAI {
     const d = dist2(best.x, best.z, e.x, e.z), blocked = lineBlocked(e.x, e.y, e.z, best.x, best.y, best.z);
     if (t < e.foe.openUntil || stepFoe(this, sim, e, best, d, blocked)) return;
     const reach = d - def.radius * 0.5 <= def.range && !blocked && Math.abs(best.y - e.y) < 3.5;
-    if (e.type === 'guardian') this.guardianPhases(e); else if (e.type === 'king') this.kingPhases(e); else if (def.boss) delvePhases(this, sim, e);
+    if (e.type === 'guardian') this.guardianPhases(e); else if (e.type === 'king') this.kingPhases(e); else if (def.boss && !lordPhases(this, sim, e)) delvePhases(this, sim, e);
     if (reach) {
       this.turn(e, best, turnOf(e), dt);
       if (e.type === 'archer' && d < 5 && t < e.nextAttack) this.walk(e, e.x + (e.x - best.x), e.z + (e.z - best.z), def.walk * 1.6, dt, false);
@@ -141,14 +144,15 @@ export class EnemyAI {
     this.cancel(e);
     e.state = 'return'; e.foe = newFoe(); e.target = null; e.threat.clear(); e.tagged.clear(); e.stateUntil = this.sim.time + 14; e.slowUntil = 0; e.rootUntil = 0; e.dots = [];
     if (this.sim.def(e).boss) { e.phase = 0; e.summoned = 0; this.sim.dismiss(`boss:${e.id}`); }
+    if (e.local) e.phase = 0;
     // Called enemies have no home to go back to.
-    if (e.group) this.sim.enemies.delete(e.id);
+    if (e.group && !e.local) this.sim.enemies.delete(e.id);
   }
 
   private look(e: Enemy): Player | null {
     const def = this.sim.def(e);
     for (const p of this.sim.players.values()) {
-      if (p.dead || immune(this.sim, p) || (e.type === 'bandit' && fate(p.save, 'varrik', 'mercy'))) continue;
+      if (p.dead || immune(this.sim, p) || (e.type === 'bandit' && !e.local && fate(p.save, 'varrik', 'mercy'))) continue;
       const d = dist2(p.x, p.z, e.x, e.z), keen = fate(p.save, 'guardian', 'power') ? 1.3 : 1;
       if (d > def.aggro * keen || Math.abs(p.y - e.y) > 5) continue;
       // Enemies notice you later from behind, and later still when you far outlevel them.
@@ -198,9 +202,9 @@ export class EnemyAI {
     if (e.type === 'archer') { if (foeAttack(this, sim, e, yaw, d)) return; kind = 'bow'; e.yaw = yaw; e.pending = this.mark(e, { shape: 'line', x: e.x, z: e.z, r: Math.min(22, d + 5), yaw, arc: 0.5 }, wind); }
     else if (e.type === 'guardian') return this.guardianAttack(e, p, yaw);
     else if (e.type === 'king') return this.kingAttack(e, p, yaw);
-    else if (duelAttack(this, sim, e, p, yaw)) return;
+    else if (duelAttack(this, sim, e, p, yaw) || lordAttack(this, sim, e, p, yaw)) return;
     else if (e.prime ? e.attackCount % 3 !== 0 && delveAttack(this, sim, e, p, yaw) : delveAttack(this, sim, e, p, yaw)) return;
-    else if ((e.champion || e.prime) && e.attackCount % 3 === 0) {
+    else if ((e.champion || e.prime || (e.local && LOCALS[e.local].says)) && e.attackCount % 3 === 0) {
       // Champions break the ground under their target.
       wind = 1.25; kind = 'slam'; this.hazard(e, { shape: 'circle', x: p.x, z: p.z, r: 4, yaw: 0, arc: 0, damage: e.damage * 1.9, school: 'shadow', visible: true }, wind);
     }

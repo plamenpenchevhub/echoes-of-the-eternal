@@ -28,7 +28,7 @@ function house(b: GeoBuilder, s: Structure, roof: string, kind = s.seed % 2 ? 'h
 }
 
 type Maker = (b: GeoBuilder, s: Structure) => void;
-const MAKERS: Record<Structure['kind'], Maker> = {
+export const MAKERS: Record<Structure['kind'], Maker> = {
   ...LANDMARKS,
   house: (b, s) => house(b, s, ROOFS[s.seed % 4]),
   elder: (b, s) => { house(b, s, P.plum, 'house.b'); for (const x of [-1, 1]) { b.cyl(0.09, 0.12, 4, P.timber, [x * 3.2, 2, 4.6], undefined, undefined, 5); b.box(0.8, 1.7, 0.06, '#7b3f93', [x * 3.2, 2.9, 4.6]); b.ball(0.16, P.gold, [x * 3.2, 4.1, 4.6]); } },
@@ -105,26 +105,30 @@ export class Structures {
   prepare() { for (const t of this.tiles) if (!t.far) { t.far = GeoBuilder.distant(t.full, 0.3); t.far.boundingSphere = t.full.boundingSphere; } }
   update(cam: THREE.Vector3, far: number) { const near = Math.max(40, far * 0.3); for (const t of this.tiles) { const d = gap(t.mesh, cam); t.mesh.visible = d < far; /* A few metres between the two limits keep a house from flickering. */ t.mesh.geometry = t.far && d > (t.mesh.geometry === t.far ? near - 3 : near) ? t.far : t.full; } }
 }
+/** Lights and chimneys of one building. */
+export function shine(s: Structure) {
+  const at = (lx: number, ly: number, lz: number) => ({ x: s.x + Math.cos(s.rot) * lx + Math.sin(s.rot) * lz, y: s.y + ly, z: s.z - Math.sin(s.rot) * lx + Math.cos(s.rot) * lz });
+  if (s.kind === 'elder' || (s.kind === 'house' && s.seed % 2 === 0)) chimneys.push(at(s.w * 0.176, 10.5, 0.3 - s.d * 0.488)); else if (s.kind === 'house') chimneys.push(at(0, 8.75, -s.d * 0.473)); else if (s.kind === 'inn') chimneys.push(at(s.w * 0.27, 8.6, -s.d * 0.437));
+  if (s.kind === 'lamp') lightSources.push({ ...at(1.05, 2.1, 0), color: 0xffb25e, power: 16, kind: 'lamp' });
+  if (s.kind === 'campfire') lightSources.push({ ...at(0, 1.2, 0), color: 0xff7a30, power: 42, kind: 'fire' });
+  if (s.kind === 'smithy') lightSources.push({ ...at(2.2, 1.7, 4.6), color: 0xff7a30, power: 34, kind: 'forge' });
+  if (s.kind === 'statue') lightSources.push({ ...at(0, 5.9, 0.9), color: 0x66ffe0, power: 26, kind: 'lamp' });
+  if (s.kind === 'cryptgate') for (const x of [-4.2, 4.2]) lightSources.push({ ...at(x, 2.8, 3.1), color: 0x3dffd0, power: 30, kind: 'soul' });
+  if (s.kind === 'shrine') lightSources.push({ ...at(0, 1.6, 0.8), color: 0x7fd0ff, power: 14, kind: 'lamp' });
+  if (s.kind === 'heartwood') lightSources.push({ ...at(0, 1.8, 4.2), color: 0xffb950, power: 34, kind: 'lamp' });
+  if (s.kind === 'meteor') lightSources.push({ ...at(0, 4, 0), color: 0xa080ff, power: 44, kind: 'lamp' });
+  if (s.kind === 'shack') lightSources.push({ ...at(1.6, 2.5, 3.2), color: 0x66ff90, power: 26, kind: 'lamp' });
+  if (s.kind === 'rosewall') lightSources.push({ ...at(0, 5, 5), color: 0xc09aff, power: 34, kind: 'lamp' });
+  if (s.kind === 'shutgate') for (const x of [-4, 4]) lightSources.push({ ...at(x, 3, 5), color: 0xff8a40, power: 30, kind: 'lamp' });
+  if (s.kind === 'waystone') lightSources.push({ ...at(0, 2, 0.9), color: 0x7fd8ff, power: 12, kind: 'lamp' });
+  if (s.kind === 'house' || s.kind === 'inn' || s.kind === 'elder') lightSources.push({ ...at(s.kind === 'inn' ? 1.25 : s.w * 0.3, 2.4, s.d / 2 + 1.1), color: 0xffb25e, power: 14, kind: 'lamp' });
+}
 function merge(): THREE.BufferGeometry[] {
   const tiles = new Map<string, GeoBuilder>(), square = (x: number, z: number) => { const id = `${Math.floor((x + TILE / 2) / TILE)}:${Math.floor(z / TILE)}`; let b = tiles.get(id); if (!b) tiles.set(id, (b = new GeoBuilder())); return b; };
   lightSources.length = chimneys.length = 0;
   for (const s of worldLayout().structures) {
     const b = square(s.x, s.z); b.push(s.x, s.y, s.z, s.rot); MAKERS[s.kind](b, s); b.pop();
-    const at = (lx: number, ly: number, lz: number) => ({ x: s.x + Math.cos(s.rot) * lx + Math.sin(s.rot) * lz, y: s.y + ly, z: s.z - Math.sin(s.rot) * lx + Math.cos(s.rot) * lz });
-    if (s.kind === 'elder' || (s.kind === 'house' && s.seed % 2 === 0)) chimneys.push(at(s.w * 0.176, 10.5, 0.3 - s.d * 0.488)); else if (s.kind === 'house') chimneys.push(at(0, 8.75, -s.d * 0.473)); else if (s.kind === 'inn') chimneys.push(at(s.w * 0.27, 8.6, -s.d * 0.437));
-    if (s.kind === 'lamp') lightSources.push({ ...at(1.05, 2.1, 0), color: 0xffb25e, power: 16, kind: 'lamp' });
-    if (s.kind === 'campfire') lightSources.push({ ...at(0, 1.2, 0), color: 0xff7a30, power: 42, kind: 'fire' });
-    if (s.kind === 'smithy') lightSources.push({ ...at(2.2, 1.7, 4.6), color: 0xff7a30, power: 34, kind: 'forge' });
-    if (s.kind === 'statue') lightSources.push({ ...at(0, 5.9, 0.9), color: 0x66ffe0, power: 26, kind: 'lamp' });
-    if (s.kind === 'cryptgate') for (const x of [-4.2, 4.2]) lightSources.push({ ...at(x, 2.8, 3.1), color: 0x3dffd0, power: 30, kind: 'soul' });
-    if (s.kind === 'shrine') lightSources.push({ ...at(0, 1.6, 0.8), color: 0x7fd0ff, power: 14, kind: 'lamp' });
-    if (s.kind === 'heartwood') lightSources.push({ ...at(0, 1.8, 4.2), color: 0xffb950, power: 34, kind: 'lamp' });
-    if (s.kind === 'meteor') lightSources.push({ ...at(0, 4, 0), color: 0xa080ff, power: 44, kind: 'lamp' });
-    if (s.kind === 'shack') lightSources.push({ ...at(1.6, 2.5, 3.2), color: 0x66ff90, power: 26, kind: 'lamp' });
-    if (s.kind === 'rosewall') lightSources.push({ ...at(0, 5, 5), color: 0xc09aff, power: 34, kind: 'lamp' });
-    if (s.kind === 'shutgate') for (const x of [-4, 4]) lightSources.push({ ...at(x, 3, 5), color: 0xff8a40, power: 30, kind: 'lamp' });
-    if (s.kind === 'waystone') lightSources.push({ ...at(0, 2, 0.9), color: 0x7fd8ff, power: 12, kind: 'lamp' });
-    if (s.kind === 'house' || s.kind === 'inn' || s.kind === 'elder') lightSources.push({ ...at(s.kind === 'inn' ? 1.25 : s.w * 0.3, 2.4, s.d / 2 + 1.1), color: 0xffb25e, power: 14, kind: 'lamp' });
+    shine(s);
   }
   { const b = square(STAIR.x, STAIR.z), y = heightAt(STAIR.x, STAIR.z); b.push(STAIR.x, y, STAIR.z, STAIR.rot); stair(b); b.pop(); lightSources.push({ x: STAIR.x + Math.sin(STAIR.rot) * 1.6, y: y + 2, z: STAIR.z + Math.cos(STAIR.rot) * 1.6, color: 0xa078ff, power: 26, kind: 'lamp' }); }
   return [...tiles.values()].map((b) => b.build());

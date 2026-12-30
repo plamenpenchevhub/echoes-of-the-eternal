@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHESTS, createCharacter, CURSES, dist2, GameSim, heightAt, KEEP_STAIR, lineBlocked, MEMORIES, MEMORY_GIFTS, PATHS, PLACE_LIST, resolveCircle, sanitizeSave, SIGNS, slopeAt, TRAILS, WAYSTONES, worldLayout, WORLD_BOUND, zoneAt, type Command, type SimEvent } from '../shared/src/index';
+import { CHESTS, createCharacter, CURSES, dist2, GameSim, inHome, heightAt, KEEP_STAIR, lineBlocked, MEMORIES, MEMORY_GIFTS, PATHS, PLACE_LIST, resolveCircle, sanitizeSave, SIGNS, slopeAt, TRAILS, WAYSTONES, worldLayout, WORLD_BOUND, zoneAt, type Command, type SimEvent } from '../shared/src/index';
 
 class Walker {
   sim = new GameSim(3); events: SimEvent[] = [];
@@ -25,10 +25,10 @@ function reachable() {
 test('every place, chest, memory and waystone can be walked to from the village', () => {
   const near = reachable(), lost: string[] = [];
   for (const p of PLACE_LIST) if (!near(p.x, p.z, p.r * 0.6)) lost.push(p.id);
-  // The one on the tower is reached by its stairs, tested below.
-  for (const m of MEMORIES) if (!near(m.x, m.z, m.up && m.up > 2 ? 15 : 3)) lost.push(`memory ${m.id}`);
+  // What lies in the far lands is walked to in lands.test.ts. The one on the tower is reached by its stairs, tested below.
+  for (const m of MEMORIES) if (!inHome(m.x) && !near(m.x, m.z, m.up && m.up > 2 ? 15 : 3)) lost.push(`memory ${m.id}`);
   for (const w of WAYSTONES) if (!near(w.x, w.z)) lost.push(`stone ${w.id}`);
-  for (const c of CHESTS) if (!near(c.x, c.z, c.id === 'crypt' ? 60 : 3)) lost.push(`chest ${c.id}`);
+  for (const c of CHESTS) if (!inHome(c.x) && !near(c.x, c.z, c.id === 'crypt' ? 60 : 3)) lost.push(`chest ${c.id}`);
   for (const c of Object.values(CURSES)) if (c.z > -100 && !near(c.x, c.z)) lost.push(c.id);
   assert.deepEqual(lost, []);
 });

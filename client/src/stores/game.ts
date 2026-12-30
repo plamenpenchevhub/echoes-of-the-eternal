@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { CharacterSave, Command, CurseId, EnemySnap, FateId, GodId, LootBag, PlaceId, PlayerSnap, RunEnd, SelfState } from '@echoes/shared';
+import { WORLD_HALF } from '@echoes/shared';
+import type { CharacterSave, Command, CurseId, EnemySnap, FateId, GodId, LootBag, PlayerSnap, LandId, StoneId, RunEnd, SelfState } from '@echoes/shared';
 
 export type Screen = 'title' | 'characters' | 'create' | 'loading' | 'playing';
 export type WindowId = 'inventory' | 'character' | 'journal' | 'settings' | 'map' | 'path';
@@ -14,7 +15,7 @@ export type Session = { mode: 'local'; save: CharacterSave } | { mode: 'online';
 interface GameState {
   screen: Screen; mode: 'local' | 'online'; account: string | null; session: Session | null; error: string | null; loading: { label: string; value: number };
   me: PlayerSnap | null; self: SelfState | null; target: EnemySnap | null; boss: EnemySnap | null; clockOffset: number; zone: string; clock: string; online: number; fps: number; graphics: string; softwareGraphics: boolean; /** Even the lowest preset is far too slow. */ slowGraphics: boolean; graphicsTest: { done: number; total: number; name: string; report: string } | null;
-  pathTab: PathTab; pathGod: GodId | null; scene: SceneId | null; /** The waystone the player stands at. */ atStone: PlaceId | null;
+  pathTab: PathTab; pathGod: GodId | null; scene: SceneId | null; /** The waystone the player stands at. */ atStone: StoneId | null; /** The homeland or far land the player is in. */ home: LandId | null;
   windows: Partial<Record<WindowId, boolean>>; dialogue: string | null; /** Something found or learned, open to be read. */ reading: { title: string; text: string } | null; loot: LootBag | null; chat: ChatLine[]; toasts: Toast[]; hint: Hint | null; warning: { id: number; text: string; good?: boolean } | null; diedAt: number | null;
   set: (p: Partial<GameState>) => void;
   toggle: (w: WindowId, open?: boolean) => void;
@@ -23,7 +24,7 @@ interface GameState {
   warn: (text: string, good?: boolean) => void;
 }
 let uid = 1;
-const cleared = { me: null, self: null, target: null, boss: null, pathTab: 'runes' as PathTab, pathGod: null, scene: null, atStone: null, windows: {}, dialogue: null, reading: null, loot: null, chat: [], toasts: [], hint: null, warning: null, diedAt: null, zone: '' };
+const cleared = { me: null, self: null, target: null, boss: null, pathTab: 'runes' as PathTab, pathGod: null, scene: null, atStone: null, home: null, windows: {}, dialogue: null, reading: null, loot: null, chat: [], toasts: [], hint: null, warning: null, diedAt: null, zone: '' };
 export const useGame = create<GameState>((set, get) => ({
   screen: 'title', mode: 'local', account: null, session: null, error: null, loading: { label: '', value: 0 }, clockOffset: 0, clock: '', online: 1, fps: 0, graphics: '', softwareGraphics: false, slowGraphics: false, graphicsTest: null, ...cleared,
   set: (p) => set(p),
@@ -35,6 +36,6 @@ export const useGame = create<GameState>((set, get) => ({
 export const resetPlay = () => useGame.setState(cleared);
 
 /** Set by the running engine so UI components can act on the game. */
-export const bridge: { testGraphics: () => void; send: (c: Command) => void; now: () => number; useAbility: (slot: number) => void; dodge: () => void; usePower: (slot: number) => void; usePotion: (kind: 'heal' | 'mana') => void; interact: () => void; leave: () => Promise<void>; minimap: HTMLCanvasElement | null; view: { x: number; z: number; yaw: number; cam: number; enemies: EnemySnap[]; players: PlayerSnap[] } } = {
-  testGraphics: () => {}, send: () => {}, now: () => 0, useAbility: () => {}, dodge: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {}, leave: async () => {}, minimap: null, view: { x: 0, z: 0, yaw: 0, cam: 0, enemies: [], players: [] },
+export const bridge: { testGraphics: () => void; send: (c: Command) => void; now: () => number; useAbility: (slot: number) => void; dodge: () => void; usePower: (slot: number) => void; usePotion: (kind: 'heal' | 'mana') => void; interact: () => void; leave: () => Promise<void>; /** The picture of the map, and which part of the world it shows. */ minimap: HTMLCanvasElement | null; area: { x: number; half: number }; view: { x: number; z: number; yaw: number; cam: number; enemies: EnemySnap[]; players: PlayerSnap[] } } = {
+  testGraphics: () => {}, send: () => {}, now: () => 0, useAbility: () => {}, dodge: () => {}, usePower: () => {}, usePotion: () => {}, interact: () => {}, leave: async () => {}, minimap: null, area: { x: 0, half: WORLD_HALF }, view: { x: 0, z: 0, yaw: 0, cam: 0, enemies: [], players: [] },
 };

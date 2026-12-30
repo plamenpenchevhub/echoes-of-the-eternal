@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, makeRng, MEMORIES, PLACES, SIGNS, TAU, WATER_LEVEL, WAYSTONES, worldLayout, type SelfState } from '@echoes/shared';
+import { heightAt, homeOf, inHome, type LandId, makeRng, MEMORIES, PLACES, SIGNS, TAU, WATER_LEVEL, WAYSTONES, worldLayout, type SelfState } from '@echoes/shared';
 import { audio } from '../audio/Audio';
 import type { Particles } from '../combat/Particles';
 import { GeoBuilder } from '../render/GeoBuilder';
@@ -10,6 +10,7 @@ import { Wildlife } from './Wildlife';
 const PEOPLE: Record<string, [number, number, number, number][]> = {
   well: [[-0.4, 0, 0.62, 0.9], [0.45, 0.1, 0.7, -0.9]], fire: [[0, 0.9, 0.98, Math.PI], [0.9, 0, 1, -1.57], [-0.9, 0, 0.94, 1.57], [0, -0.9, 1.04, 0]], mason: [[0, 0, 1, 0.4]], market: [[-1.3, 0.3, 1, 1.2], [0.2, -0.6, 0.94, -0.6], [1.2, 0.5, 1.02, -1.8], [0.3, 1.2, 0.6, 2.4]],
   ferry: [[0, 0, 1, 1.4]], miller: [[-0.25, 0, 1.04, 0.3], [0.45, 0.15, 0.55, 0.1]], lantern: [[0, 0, 0.95, -2.2]], watch: [[-0.8, 0, 1.03, 1.2], [0.7, 0.4, 0.95, -1.5], [0, -0.8, 1, 0]], rehearsal: [[-1.2, 0, 0.68, 0], [-0.4, -0.15, 0.7, 0], [0.4, -0.15, 0.66, 0], [1.2, 0, 0.72, 0], [0, 1.7, 1.06, Math.PI]],
+  reach_cart: [[0, 0, 0.98, 2.6]], reach_asked: [[0, 1.4, 1, 3.1], [-0.9, 1.1, 0.96, 2.5], [0.9, 1.1, 1.02, -2.5], [-1.5, 0.3, 0.98, 1.8], [1.5, 0.3, 0.95, -1.8]], marches_sign: [[-1.4, 0, 1, 1.2], [0, 0.2, 1.02, 0], [1.4, 0, 0.97, -1.2], [0, -1.9, 1.12, 0]], marches_flowers: [[0, 0, 0.9, 1.2], [-0.9, 0.5, 0.7, 1.4], [0.8, 0.7, 0.98, -2.4], [0.3, -0.9, 0.62, 0.3]], run_child: [[0, 0, 0.55, -1.4]], run_ship: [[-0.7, 0, 1.02, 1.1], [0.6, 0.2, 0.96, -1.2], [0, -1.1, 1, 0.2]],
   hunter: [[-0.4, 0, 1.05, 0.5], [0.5, 0.2, 0.78, -0.4]], lovers: [[-0.35, 0, 1, 0.8], [0.35, 0, 0.93, -0.8]], pilgrim: [[0, 0, 0.98, 0.9]], stargazer: [[-0.45, 0, 0.9, 0.3], [0.45, 0, 0.92, -0.2]], porter: [[0, 0, 1.08, 0], [-1.4, 1.9, 1, 2.8], [0.2, 2.3, 0.98, 3.1], [1.3, 2, 0.6, -2.7]], sculptor: [[-0.6, 0, 1, 0.5], [0.7, 0.3, 1.1, -0.7]],
 };
 const FALL = { x: PLACES.falls.x, foot: 139.4 };
@@ -19,18 +20,20 @@ export class Wilds {
   readonly group = new THREE.Group();
   private life = new Wildlife(); private mill = new THREE.Group(); private sails: THREE.Mesh; private falls: THREE.Mesh; private ghosts: THREE.InstancedMesh; private seen: THREE.InstancedBufferAttribute; /** Every figure: whose memory it belongs to, and where it stands. */ private figures: { spot: number; m: THREE.Matrix4 }[] = []; private near = '?'; private shards: THREE.InstancedMesh; private signs: THREE.Texture; private key = '?'; private time = 0;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private c = new THREE.Color();
-  private spots = MEMORIES.map((o) => ({ ...o, y: heightAt(o.x, o.z) + (o.up ?? 0) })); private stones = WAYSTONES.map((o) => ({ ...o, y: heightAt(o.x, o.z) }));
+  private spots = MEMORIES.map((o) => ({ ...o, y: inHome(o.x) ? 0 : heightAt(o.x, o.z) + (o.up ?? 0) })); private stones = WAYSTONES.map((o) => ({ ...o, y: heightAt(o.x, o.z) }));
 
   constructor() {
     const mill = worldLayout().structures.find((o) => o.kind === 'windmill')!; this.sails = new THREE.Mesh(sailGeometry(), worldMaterial); this.sails.castShadow = true; this.sails.position.set(0, 8, 2.9); this.mill.position.set(mill.x, mill.y, mill.z); this.mill.rotation.y = mill.rot; this.mill.add(this.sails);
     this.falls = new THREE.Mesh(fallGeometry(), fallMaterial()); this.falls.renderOrder = 3;
-    this.spots.forEach((o, spot) => { for (const [dx, dz, k, yaw] of PEOPLE[o.id] ?? [[0, 0, 1, 0]]) this.figures.push({ spot, m: new THREE.Matrix4().compose(new THREE.Vector3(o.x + dx, o.up ? o.y : heightAt(o.x + dx, o.z + dz), o.z + dz), this.q.setFromEuler(this.e.set(0, yaw, 0)), this.s.setScalar(k)) }); });
+    this.spots.forEach((o, spot) => { for (const [dx, dz, k, yaw] of PEOPLE[o.id] ?? [[0, 0, 1, 0]]) this.figures.push({ spot, m: new THREE.Matrix4().compose(new THREE.Vector3(o.x + dx, o.up ? o.y : inHome(o.x) ? 0 : heightAt(o.x + dx, o.z + dz), o.z + dz), this.q.setFromEuler(this.e.set(0, yaw, 0)), this.s.setScalar(k)) }); });
     this.seen = new THREE.InstancedBufferAttribute(new Float32Array(this.figures.length), 1); const g = ghostGeometry(); g.setAttribute('seen', this.seen); this.ghosts = new THREE.InstancedMesh(g, ghostMaterial(), this.figures.length); this.ghosts.frustumCulled = false; this.ghosts.renderOrder = 4;
     const shard = new GeoBuilder(); shard.add(new THREE.OctahedronGeometry(0.26).scale(0.8, 1.9, 0.8), '#ffffff', [0, 0, 0], undefined, { glow: 1.5 }); shard.ring(0.52, 0.03, '#ffffff', [0, 0, 0], [Math.PI / 2, 0, 0], { glow: 1.2 }, 14);
     this.shards = new THREE.InstancedMesh(shard.build(), worldMaterial, this.stones.length); this.shards.frustumCulled = false; this.stones.forEach((_, i) => this.shards.setColorAt(i, this.c.set('#5a5668')));
     const signs = signBoards(); this.signs = signs.map; this.group.add(this.mill, this.falls, this.ghosts, this.shards, signs.mesh, this.life.group);
   }
 
+  /** The ground of a far land is only known once somebody is there. */
+  setHome(land: LandId | null) { if (!land) return; for (const o of this.spots) if (homeOf(o.x) === land) o.y = heightAt(o.x, o.z); for (const f of this.figures) if (homeOf(this.spots[f.spot].x) === land) { this.p.setFromMatrixPosition(f.m); f.m.setPosition(this.p.x, heightAt(this.p.x, this.p.z), this.p.z); } this.near = '?'; }
   update(dt: number, focus: THREE.Vector3, self: SelfState | null, night: number, indoors: boolean, far: number, fx: Particles) {
     this.group.visible = !indoors || focus.z > -112; this.life.update(dt, focus, night, indoors, far, fx, (at) => audio.wings(at));
     const d = (x: number, z: number) => Math.hypot(focus.x - x, focus.z - z), fall = d(FALL.x, FALL.foot), lake = Math.max(0, d(PLACES.lake.x, PLACES.lake.z) - 30); audio.setWater(indoors ? 0 : Math.max(Math.max(0, 1 - fall / 60) ** 2, Math.max(0, 1 - lake / 22) ** 2 * 0.16)); if (indoors) return;

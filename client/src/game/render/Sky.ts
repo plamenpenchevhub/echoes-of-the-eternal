@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, placeAt, smoothstep, type PlaceId } from '@echoes/shared';
+import { homeOf, type LandId, clamp, lerp, placeAt, smoothstep, type PlaceId } from '@echoes/shared';
 import { liteLight } from './Lite';
 import { shared } from './materials';
 
@@ -22,6 +22,8 @@ const AIR: Partial<Record<PlaceId, [string, number, number]>> = {
   mire: ['#55643f', 0.72, 0.5], graveyard: ['#58707c', 0.4, 0.78], camp: ['#96604a', 0.35, 0.85], farm: ['#b89c62', 0.34, 0.86], choir: ['#6f6aa8', 0.36, 0.82], boneyard: ['#b0a488', 0.34, 0.8],
   heartwood: ['#e0a452', 0.42, 0.84], falls: ['#b4d2da', 0.4, 0.8], starfall: ['#6a54a4', 0.5, 0.8], keep: ['#8a7f8c', 0.25, 0.92], gate: ['#8a86a4', 0.3, 0.88],
 };
+
+const HOME_AIR: Record<LandId, [string, number, number]> = { reach: ['#a8b878', 0.42, 1], marches: ['#6a4660', 0.66, 0.8], run: ['#a8c4ec', 0.55, 1], human: ['#e0b878', 0.34, 1], elf: ['#8fb890', 0.4, 0.86], upir: ['#5c4a66', 0.6, 0.68], vargr: ['#c2d2ea', 0.5, 0.8], nephilim: ['#dfe4f6', 0.45, 1.05], ashborn: ['#b0502c', 0.72, 0.78] };
 
 const mix = (out: THREE.Color, a: string, b: string, t: number, tmp: THREE.Color) => out.set(a).lerp(tmp.set(b), t);
 
@@ -129,7 +131,7 @@ export class Sky {
     mix(this.ambient.color, a.ambSky, b.ambSky, t, T).lerp(T.set('#8d93b4'), this.inside);
     mix(this.ambient.groundColor, a.ambGround, b.ambGround, t, T).lerp(T.set('#4a3a52'), this.inside);
     this.ambient.intensity = lerp(lerp(a.amb, b.amb, t), this.plain ? 3.8 : 1.6, this.inside);
-    const here = inCrypt ? null : placeAt(focus.x, focus.z), [hue, k, view] = (here && AIR[here.id]) ?? ['', 0, 1], ease = 1 - Math.exp(-dt * 0.8), o = this.air;
+    const here = inCrypt ? null : placeAt(focus.x, focus.z), home = homeOf(focus.x), [hue, k, view] = (home && HOME_AIR[home]) ?? (here && AIR[here.id]) ?? ['', 0, 1], ease = 1 - Math.exp(-dt * 0.8), o = this.air;
     if (hue) o.color.lerp(T.set(hue), o.k < 0.02 ? 1 : ease); o.k = lerp(o.k, k, ease); o.view = lerp(o.view, view, ease);
     T.copy(o.color).multiplyScalar(lerp(1, 0.32, night)); this.u.low.value.lerp(T, o.k); this.u.mid.value.lerp(T, o.k * 0.45);
     this.fog.color.copy(this.u.low.value).lerp(this.u.mid.value, 0.62 * (1 - o.k)).lerp(T.set('#0c1a24'), this.inside);

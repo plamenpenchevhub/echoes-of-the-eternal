@@ -7,18 +7,18 @@ import { still } from '../render/scenery';
 
 /** The ready-made trees, rocks and bushes the Lowest preset draws. Better presets use the leafy ones from Foliage.ts. */
 const old = (name: string, scale: number, paint: Record<string, string>, y = 0) => new GeoBuilder().model(name, paint, [0, y, 0], [0, 0, 0], scale, { lite: true }).build();
-type Shape = { near: THREE.BufferGeometry; far: THREE.BufferGeometry };
+export type Shape = { near: THREE.BufferGeometry; far: THREE.BufferGeometry };
 const shape = (make: (far: boolean) => THREE.BufferGeometry, lite: THREE.BufferGeometry): Shape => { const near = make(false); near.userData.lite = lite; return { near, far: make(true) }; };
-const MODELS: Record<TreeKind, (() => Shape)[]> = {
+export const MODELS: Record<TreeKind, (() => Shape)[]> = {
   pine: [1, 2].map((k) => () => shape(fir(k * 7, { leaf: k === 1 ? '#3f9160' : '#3a8268', bark: '#7d5b49', high: k === 1 ? 10.4 : 9.2, wide: k === 1 ? 2.9 : 3.2 }), old('tree.pine', 1.2, { leaf: '#2f7a63', bark: '#7d5b49' }))),
   oak: [() => shape(broadleaf(3, { leaf: '#62a53c', bark: '#8f6a50', high: 8.6, wide: 3.7, trunk: 0.62, clouds: 8 }), old('tree.oak', 1.95, { leaf: '#5a9340', bark: '#8f6a50' })), () => shape(broadleaf(11, { leaf: '#549a3e', bark: '#80604b', high: 7.4, wide: 3.9, trunk: 0.68, clouds: 7 }), old('tree.oak2', 1.3, { leaf: '#4d8a3e', bark: '#80604b' }))],
   dead: [() => shape(bare(5, { bark: '#7a6878', high: 7, trunk: 0.5, reach: 1.1 }), old('tree.dead', 2.4, { bark: '#6a5c6c' })), () => shape(bare(8, { bark: '#6e5f70', high: 6.4, trunk: 0.46, reach: 1.4 }), old('tree.dead2', 1.15, { bark: '#5e5160' }))],
   birch: [() => shape(broadleaf(6, { cell: 'birch', leaf: '#eab03a', bark: '#e6ddd0', high: 8, wide: 2.5, trunk: 0.3, clouds: 7, slim: true }), old('tree.birch', 1.3, { leaf: '#dba03c', bark: '#d0c6bd' }))],
 };
 /** Rocks and bushes about one metre across. */
-const rocks = ([['rock.a', 3], ['rock.d', 3.1], ['rock.k', 1.15]] as const).map(([n, k], i) => () => shape(stone(i + 2, '#8b8699'), old(n, k, { stone: '#7f798f' }, -0.15)));
+export const rocks = ([['rock.a', 3], ['rock.d', 3.1], ['rock.k', 1.15]] as const).map(([n, k], i) => () => shape(stone(i + 2, '#8b8699'), old(n, k, { stone: '#7f798f' }, -0.15)));
 const bushes = ([['bush', 1.5], ['bush2', 1.35]] as const).map(([n, k], i) => () => shape(bush(i + 2, i ? '#5b9a3e' : '#6ba648', i ? 'birch' : 'broad'), old(n, k, { leaf: '#5d9444' }, -0.12)));
-const small = { ...undergrowth, mushroom: () => { const b = new GeoBuilder(); for (const [x, z, s] of [[0, 0, 1], [0.24, 0.12, 0.65], [-0.18, 0.2, 0.5]]) { b.cyl(0.05 * s, 0.07 * s, 0.4 * s, '#cfe9e4', [x, 0.2 * s, z], undefined, { glow: 0.2 }, 8); b.ball(0.21 * s, '#3fd8d0', [x, 0.42 * s, z], [1, 0.62, 1], { glow: 0.95 }); } return leafy(b.build()); } };
+export const small = { ...undergrowth, mushroom: () => { const b = new GeoBuilder(); for (const [x, z, s] of [[0, 0, 1], [0.24, 0.12, 0.65], [-0.18, 0.2, 0.5]]) { b.cyl(0.05 * s, 0.07 * s, 0.4 * s, '#cfe9e4', [x, 0.2 * s, z], undefined, { glow: 0.2 }, 8); b.ball(0.21 * s, '#3fd8d0', [x, 0.42 * s, z], [1, 0.62, 1], { glow: 0.95 }); } return leafy(b.build()); } };
 type SmallKind = keyof typeof small;
 
 /** Paving, ash and trodden earth, where little or nothing grows. */

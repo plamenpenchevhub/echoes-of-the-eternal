@@ -1,4 +1,6 @@
 import type { ChampionId } from './enemies';
+import { HOME_SPOTS } from './homes';
+import { FAR_SPOTS } from './lands';
 
 /** Small things to find and read. Each belongs to one quest and is only there while that quest runs. */
 export type SpotLook = 'candle' | 'stone' | 'satchel' | 'lantern' | 'blade' | 'ribbon' | 'page';
@@ -6,6 +8,7 @@ export interface SpotDef { x: number; z: number; look: SpotLook; /** Heading of 
 const S = (x: number, z: number, look: SpotLook, name: string, act: string, text: string): SpotDef => ({ x, z, look, name, act, text });
 
 const defs = {
+  ...HOME_SPOTS, ...FAR_SPOTS,
   /* ---------- Main story ---------- */
   m1_satchel: S(-22, 12, 'satchel', "Tobin's satchel", 'Open the satchel', "Anwen's stitching on the strap. Inside: a heel of bread, a whittled horse, a knife. He had food and a blade, and he set them both down neatly at the side of the road, the way you do when you are sure you will not need them again."),
   m1_tracks: S(-42, 8, 'lantern', 'Nine pairs of boots', 'Look at the tracks', 'A lantern, burned dry. Around it, tracks: nine people, one behind the other, all of them in step. Nobody limped and nobody ran. Grey ash is pressed into every heel, and it is colder than the mud around it.'),

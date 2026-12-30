@@ -72,7 +72,7 @@ type Uniforms = Record<string, THREE.IUniform>;
 /** Models are shaded smoothly. Corners without a direction get flat shading, worked out per pixel. */
 export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Uniforms = {}) {
   return new THREE.ShaderMaterial({
-    fog: true, defines: { [kind.toUpperCase()]: '' }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...liteLight, uNight: shared.uNight, uReach: shared.uReach, ...(kind === 'character' ? { painting: { value: heroPainting } } : {}), ...extra },
+    fog: true, defines: { [kind.toUpperCase()]: '' }, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...liteLight, uNight: shared.uNight, uReach: shared.uReach, ...(kind === 'ground' ? { place: { value: new THREE.Vector3(0, 0, 400) } } : {}), ...(kind === 'character' ? { painting: { value: heroPainting } } : {}), ...extra },
     vertexShader: `
       varying vec3 vP; varying float vFogDepth;
       varying vec3 vN;
@@ -97,7 +97,7 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
       varying vec3 vP; varying float vFogDepth; uniform vec3 fogColor; uniform float fogNear, fogFar, uNight; uniform vec3 sky, ground, sun, dir;
       varying vec3 vN;
       #ifdef GROUND
-        uniform sampler2D map;
+        uniform sampler2D map; uniform vec3 place; // middle and width of the picture
       #else
         varying vec4 vC;
       #endif
@@ -114,7 +114,7 @@ export function liteMaterial(kind: 'world' | 'ground' | 'character', extra: Unif
           if (hole > 0.0 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < hole * 0.94) discard;
         #endif
         #ifdef GROUND
-          vec3 n = normalize(vN), c = texture2D(map, vP.xz / 400.0 + 0.5).rgb; float glow = 0.0;
+          vec3 n = normalize(vN), c = texture2D(map, (vP.xz - place.xy) / place.z + 0.5).rgb; float glow = 0.0;
         #else
           vec3 n = dot(vN, vN) > 0.0001 ? normalize(vN) : normalize(cross(dFdx(vP), dFdy(vP))), c = vC.rgb; float glow = vC.a;
         #endif

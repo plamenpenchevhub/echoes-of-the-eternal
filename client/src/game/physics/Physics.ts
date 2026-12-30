@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CELL, CRYPT_ROOMS, DELVE_CEIL, DELVE_FLOOR, roomColliders, slotX, type Collider, type DelveRoom, GRID, heightGrid, isCarved, naturalHeight, worldLayout, WORLD_BOUND, WORLD_HALF } from '@echoes/shared';
+import { boundOf, gridOf, halfOf, HOME_CELL, homeGrid, homeLayout, homeX, type LandId, CELL, CRYPT_ROOMS, DELVE_CEIL, DELVE_FLOOR, roomColliders, slotX, type Collider, type DelveRoom, GRID, heightGrid, isCarved, naturalHeight, worldLayout, WORLD_BOUND, WORLD_HALF } from '@echoes/shared';
 
 const SOLID = 1, SMALL = 2, BODY = 4;
 const groups = (member: number, filter: number) => ((member << 16) | filter) >>> 0;
@@ -68,6 +68,19 @@ export class Physics {
   setRoom(r: DelveRoom | null) {
     for (const c of this.room) this.world.removeCollider(c, false); this.room = [];
     if (r) { const slab = (y: number) => this.world.createCollider(RAPIER.ColliderDesc.cuboid(40, 0.5, 40).setTranslation(slotX(r.slot), y, 0).setCollisionGroups(groups(SOLID, 0xffff))); this.room = [...roomColliders(r).map((c) => this.put(c)), slab(DELVE_FLOOR - 0.5), slab(DELVE_CEIL + 0.5)]; }
+    this.world.step();
+  }
+
+  private home: RAPIER.Collider[] = [];
+  /** Puts the ground and walls of a homeland in place, or takes them away. */
+  setHome(race: LandId | null) {
+    for (const c of this.home) this.world.removeCollider(c, false); this.home = [];
+    if (race) {
+      const g = homeGrid(race), N = gridOf(race), H = halfOf(race), ox = homeX(race), verts = new Float32Array(N * N * 3), tris = new Uint32Array((N - 1) * (N - 1) * 6), B = boundOf(race);
+      for (let j = 0, n = 0; j < N; j++) for (let i = 0; i < N; i++) { verts[n++] = ox - H + i * HOME_CELL; verts[n++] = g[j * N + i]; verts[n++] = -H + j * HOME_CELL; }
+      for (let j = 0, n = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + 1, c = a + N; tris.set([a, c, b, b, c, c + 1], n); n += 6; }
+      this.home = [this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, tris).setCollisionGroups(groups(SOLID, 0xffff))), ...homeLayout(race).colliders.map((c) => this.put(c)), ...[[B + 1, 0, 1, H], [-B - 1, 0, 1, H], [0, B + 1, H, 1], [0, -B - 1, H, 1]].map(([x, z, hx, hz]) => this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, 120, hz).setTranslation(ox + x, 40, z).setCollisionGroups(groups(SMALL, 0xffff))))];
+    }
     this.world.step();
   }
 

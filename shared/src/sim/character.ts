@@ -9,6 +9,7 @@ import { newDelve, sanitizeDelve } from '../data/delve';
 import { SPOT_IDS } from '../data/spots';
 import { TALENTS, TALENT_TIERS } from '../data/talents';
 import { heightAt } from '../world/terrain';
+import { homeOf, inHome, inHomeBounds, isFar } from '../world/homeland';
 import { newFinds, sanitizeFinds } from './findSave';
 import { newPath, pathStats, sanitizePath } from './pathSave';
 import type { Appearance, CharacterSave, CharacterSummary, Stats } from './types';
@@ -69,7 +70,9 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
   // Quests added to the middle of the story later count as done for whoever is already past them.
   const past = (id: QuestId) => QUESTS[id].requires?.forEach((r) => { if (quests[r]?.status !== 'done') quests[r] = { status: 'done', progress: QUESTS[r].objectives.map((o) => o.count) }; past(r); });
   for (const id of Object.keys(quests) as QuestId[]) past(id);
-  if (!Object.keys(quests).length) quests.q1 = base.quests.q1;
+  // Whoever has not left home yet has not met Eldoria's first quest either.
+  const home = typeof r.pos?.x === 'number' && typeof r.pos.z === 'number' && inHome(r.pos.x) && inHomeBounds(r.pos.x, r.pos.z) && homeOf(r.pos.x) === base.race, far = typeof r.pos?.x === 'number' && typeof r.pos.z === 'number' && inHomeBounds(r.pos.x, r.pos.z) && isFar(homeOf(r.pos.x));
+  if (!quests.q1 && !(home && Object.keys(quests).length)) quests.q1 = base.quests.q1;
   const ranks: CharacterSave['ranks'] = {};
   for (const id of Object.keys(ABILITIES) as AbilityId[]) if (r.ranks?.[id]) ranks[id] = num(r.ranks[id], 1, 5, 1) | 0;
   // Before spells were taught by the story, they came with levels. Nobody loses one.
@@ -87,11 +90,11 @@ export function sanitizeSave(raw: unknown): CharacterSave | null {
     ...base, level, xp: num(r.xp, 0, Math.max(0, xpToNext(level) - 1), 0) | 0, gold: num(r.gold, 0, 1e7, 0) | 0, skillPoints: num(r.skillPoints, 0, MOST_POINTS, 0) | 0,
     spells, ranks, bag, equipment, quests, chests, talents, wards: Array.isArray(r.wards) ? [...new Set(r.wards)].filter((n) => Number.isInteger(n) && n >= 0 && n < WARDS.length) : [], crates: Array.isArray(r.crates) ? r.crates.filter((n) => Number.isInteger(n)) : [],
     found: Array.isArray(r.found) ? SPOT_IDS.filter((id) => r.found!.includes(id)) : [],
-    pos: { x: num(r.pos?.x, -190, 190, base.pos.x), y: num(r.pos?.y, -10, 90, base.pos.y), z: num(r.pos?.z, -190, 190, base.pos.z), yaw: num(r.pos?.yaw, -10, 10, 0) },
+    pos: { x: home || far ? r.pos!.x : num(r.pos?.x, -190, 190, base.pos.x), y: num(r.pos?.y, -10, 90, base.pos.y), z: num(r.pos?.z, -190, 190, base.pos.z), yaw: num(r.pos?.yaw, -10, 10, 0) },
     playedSeconds: num(r.playedSeconds, 0, 1e9, 0), updatedAt: num(r.updatedAt, 0, 1e15, Date.now()),
   };
   const known = (list: unknown, of: object): PlaceId[] => [...new Set<PlaceId>(['village', ...(Array.isArray(list) ? list.filter((v) => typeof v === 'string' && Object.hasOwn(of, v)) : [])])];
-  out.places = known(r.places, PLACE_BY_ID); out.stones = known(r.stones, WAYSTONE_BY_ID); out.memories = Array.isArray(r.memories) ? MEMORIES.map((m) => m.id).filter((id) => r.memories!.includes(id)) : [];
+  out.places = known(r.places, PLACE_BY_ID); if (!quests.q1) out.places = out.places.filter((v) => v !== 'village' || r.places?.includes('village')); out.stones = known(r.stones, WAYSTONE_BY_ID); out.memories = Array.isArray(r.memories) ? MEMORIES.map((m) => m.id).filter((id) => r.memories!.includes(id)) : [];
   out.path = sanitizePath(r.path, out); out.delve = sanitizeDelve(r.delve); out.finds = sanitizeFinds(r.finds, out);
   const s = computeStats(out);
   out.hp = num(r.hp, 0, s.maxHp, s.maxHp); out.mp = num(r.mp, 0, s.maxMp, s.maxMp);

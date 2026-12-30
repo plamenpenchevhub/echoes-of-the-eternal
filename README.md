@@ -1,7 +1,7 @@
 # Echoes of the Eternal
 
 A dark fantasy action RPG that runs in the browser, with an optional multiplayer server.
-You arrive in Hollowmere, the last lit village in Eldoria, and follow a three-chapter story from the
+You begin in the home village of your people, one for each of the six races, then arrive in Hollowmere, the last lit village in Eldoria, and follow a three-chapter story from the
 training dummies to the Crypt Guardian under the hill, and on to the king who wants what he was guarding.
 
 People, clothes and weapons are free public-domain (CC0) models by Quaternius. Creatures, buildings, trees and props are built from
@@ -60,7 +60,9 @@ Server settings are environment variables: `PORT` (8787), `DB_FILE` (`server/dat
 
 ## What is in the game
 
+- **Homelands.** Six starting zones, one for each race: Wickfield, Rootward Court, Late Carrow, Winterden, Lowest Landing and Kilnside. Each has its own land, buildings, people, enemies, map and a story in three quests, then a waystone to Hollowmere and back.
 - **World.** Hollowmere with its square, smithy, inn and chapel; the Gloamwood; Ashfang bandit camp; the lake Mirrormere; the ruins of Vael; a graveyard; and the crypt. Further out: the Withered Farm, the Drowned Mire, Harrow Keep with a tower to climb, the Broken Choir, Greymaw's Boneyard, the Heartwood, the Weeping Falls, Starfall Hollow, the Fallen King and the Shut Gate. One seamless map with a day and night cycle, footpaths, signposts, deer, rabbits and crows, and air and light of its own for each place.
+- **Beyond Eldoria.** Three larger lands for grown characters, reached from any waystone: the Rootward Reach (level 6), the Carrow Marches (level 8) and the Winter Run (level 10). Each has nine places, its own people, enemies, map, five quests, rewards and a world boss that fights in its own way.
 - **Exploring.** Sixteen places to find, each worth some experience the first time. Fifteen memories, pale figures who relive a moment of the old world; the map keeps them, and every fifth uncovers a rune. Nine waystones that carry you between those you have woken, outside fights. Fifteen hidden chests. The map (M) shows question marks where you have not been.
 - **Races.** Human, Highborn Elf, Vampyre (Upir), Werekin (Vargr), Nephilim and Ashborn. Each has its own attributes, a passive, two abilities (keys 8 and 9), an heirloom, a first quest and its own look, and can be male or female.
 - **Classes.** Templar, Arcanist, Nightblade, Bloodweaver, Warden and Soulbinder, and the two elder callings, Ranger and Reaver. Each has its own passive and ultimate, and most have a resource of their own: Resolve, Mana, Focus, Blood Essence, Spirit or Soul Fragments. Any race can be any class.

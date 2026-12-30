@@ -14,6 +14,7 @@ import { burst, damageEnemy, enemiesWithin, GRACE_SPEED, launchRaw, powerHit } f
 import { refreshStats } from './inventory';
 import { cursed, devotion, echoRankOf, fate, mastered, missingRunes, oathPlaces, passive, rankOf, tune } from './pathSave';
 import { duelHurt } from './duels';
+import { lordHurt } from './lords';
 import { stepCraft, strikeBack } from './craft';
 import { deepBoons, newDeep, RING_GUARD } from './deep';
 import { farCrit, findBoons, findDodge, findFelled, findHit, findHurt } from './finds';
@@ -131,7 +132,7 @@ export function guard(sim: GameSim, p: Player, src: Enemy): number {
 }
 /** Answers a hit that landed: practice, thorns and last-moment shields. */
 export function afterHurt(sim: GameSim, p: Player, src: Enemy, amount: number, raw: number) {
-  p.deep.hurtAt = sim.time; practise(sim, p, 'endurance', amount); findHurt(sim, p, amount); duelHurt(sim, src, amount);
+  p.deep.hurtAt = sim.time; practise(sim, p, 'endurance', amount); findHurt(sim, p, amount); duelHurt(sim, src, amount); lordHurt(sim, src, amount);
   p.save.mp = Math.min(p.stats.maxMp, p.save.mp + p.stats.maxMp * (resourceOf(p.save.cls).hurt ?? 0));
   if (p.save.cls === 'warden') strikeBack(sim, p, src, raw * CLASS_TRAITS.thornhide, 'nature'); if (on(sim, p, 'cinders') && src.state !== 'dead') sim.afflict(p, src, 'cinders', 'fire', powerHit(p, 0.7), 3);
   if (devotion(p.save, 'cernunnos') >= 3) damageEnemy(sim, p, src, raw * 0.5, false, 'nature', 'proc');

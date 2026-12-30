@@ -1,8 +1,10 @@
+import { HOME_NPCS } from './homes';
+import type { RaceId } from './races';
 import type { QuestId } from './quests';
 
 export interface NpcDef {
   id: string; name: string; title: string; x: number; z: number; facing: number;
-  look: { robe: string; trim: string; hair: string; skin: string; kind: 'elder' | 'smith' | 'keeper' | 'sister' | 'guard' | 'villager'; staff?: boolean; female?: boolean };
+  look: { robe: string; trim: string; hair: string; skin: string; kind: 'elder' | 'smith' | 'keeper' | 'sister' | 'guard' | 'villager'; staff?: boolean; female?: boolean; /** Human, if not said. */ race?: RaceId };
   greeting: string; idle: string[]; sells?: string[];
   /** What they say once parts of the story are over. The last finished quest wins. */
   later?: { after: QuestId; greeting: string }[];
@@ -16,5 +18,6 @@ export const NPCS: NpcDef[] = [
   { id: 'guard2', name: 'Ilka', title: 'Gate Warden', x: 3.2, z: 10.5, facing: Math.PI, look: { robe: '#2f4d6e', trim: '#b8c0ca', hair: '#c9a24d', skin: '#e6bb9a', kind: 'guard', female: true }, greeting: 'Practise on the dummies behind me before you try your luck outside.', idle: ['The archers aim at where you stand. So stop standing there.', 'I pay bounties. Same work every week, same coin. The dead do not take holidays.'], later: [{ after: 'q8', greeting: 'Quiet night. Quiet week. I may have to learn to knit. Do not tell Bram.' }] },
   { id: 'milo', name: 'Milo', title: 'Fishmonger', x: -10.2, z: 34.6, facing: 2.6, look: { robe: '#2f6b62', trim: '#e2c879', hair: '#3a2a1c', skin: '#cf9670', kind: 'villager' }, greeting: 'Fresh from Mirrormere! There is a chest out on the island, too. I do not go near it.', idle: ['Wade out from the south shore if you want that chest.'], later: [{ after: 'm3', greeting: 'I still put a trout aside on Fridays. She will want it when she is back. When, I said, not if. I am a fishmonger, I know about waiting.' }, { after: 'q8', greeting: 'She came for her trout! On a Tuesday! I did not say one word about it.' }] },
   { id: 'anwen', name: 'Anwen', title: 'Seamstress', x: 10, z: 33.6, facing: -2.6, look: { robe: '#8f3f5c', trim: '#f0d8b8', hair: '#b5502a', skin: '#e8bd9d', kind: 'villager', female: true }, greeting: 'My brother went to the crypt road and did not come back. You have a kind face. Do not go alone.', idle: ['Old Vael still stands, out east. What is left of it. Someone hid things there.'], later: [{ after: 'm1', greeting: 'He put his knife down. Why would he put his knife down? I keep his supper warm. I know that it is foolish.' }, { after: 'm3', greeting: 'He mends the nets, and he hums, and it is always the same tune. It is one of Ilse\'s. He does not know where he learned it.' }, { after: 'q8', greeting: 'Tobin and Ilse are building something behind the well. They will not say what it is. It has nine seats.' }] },
+  ...HOME_NPCS,
 ];
 export const NPC_BY_ID = Object.fromEntries(NPCS.map((n) => [n.id, n]));

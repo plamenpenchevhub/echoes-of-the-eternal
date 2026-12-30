@@ -26,6 +26,29 @@ The player is an ordinary adventurer. *A New Beginning* and Elder Maren are unch
 
 The levels in the list are when a quest opens. Bounties from Ilka come between them.
 
+## A beginning for each people (In the game)
+
+Three short quests at home, before the road to Hollowmere. The first teaches walking, dodging and a first ability, the second is about the local trouble, and the third ends in the den. They bring a new character to level 2. Whoever would rather not can take the waystone at once, and then Maren teaches the first lessons as before. Characters made before the homelands existed stay where they were, and can visit.
+
+| Race | Quests |
+| --- | --- |
+| Human | A Light for the Late, Eleven Dark Windows, The Man Who Put Out Lamps |
+| Highborn Elf | The Proper Way to Stand, Eaten in the Margins, The Closed Shelf |
+| Vampyre | Awake, More or Less; Hounds at the Door; Arrears |
+| Werekin | Warm Your Legs, What the Cold Took, The One Who Stayed Out |
+| Nephilim | Before the Others Are Up, It Still Salutes, Relieved of Duty |
+| Ashborn | Count to Ten, Hot and Not Wicked, Nobody's Servant |
+
+## Beyond Eldoria (In the game)
+
+Five quests in each far land. Somebody in Eldoria sends you, the third or fourth quest ends with the land's chief, and the last with its world boss and a choice.
+
+| Land | Opens at | Sent by | Quests |
+| --- | --- | --- | --- |
+| The Rootward Reach | Level 6 | Maren | Overdue, One Rule, Not Even to Sleep, See Note, The Librarian Who Stayed |
+| The Carrow Marches | Level 8 | Dobrava | A Dinner Invitation, Those Who Declined, What the Cook Heard, The Heir, The Third Seat |
+| The Winter Run | Level 10 | The guard at the gate | Seven, Rounds, Aged Six, Who Runs in Front, Turned Aside |
+
 ## A story for each people (In the game)
 
 One short quest for each race, open after *A New Beginning*. It teaches a racial ability and shows how the village takes that people.

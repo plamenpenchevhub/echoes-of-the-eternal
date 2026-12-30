@@ -1,3 +1,5 @@
+import { HOME_QUESTS, type HomeQuestId, type LocalId } from './homes';
+import { FAR_QUESTS, type FarQuestId } from './lands';
 import { everyClass, perClass, xpToNext, type ClassId, type RaceId } from './progression';
 import { CHAMPIONS, SEAL, WARDS, type ChampionId, type EnemyType } from './enemies';
 import { NPC_BY_ID } from './npcs';
@@ -18,7 +20,7 @@ export const textOf = (t: Text, s: CharacterSave) => (typeof t === 'string' ? t 
 /** `at` moves the map marker to one objective while it is unfinished. */
 export type Objective = { at?: Marker } & (
   | { type: 'move' | 'jump' | 'dodge' | 'strike' | 'enter' | 'artifact' | 'ward' | 'seal'; label: string; count: number }
-  | { type: 'kill'; enemy: EnemyType; label: string; count: number }
+  | { type: 'kill'; enemy: EnemyType; /** Only as it looks in one homeland. */ local?: LocalId; label: string; count: number }
   | { type: 'champion'; champion: ChampionId; label: string; count: number }
   /** Arriving at a place. Having been there before counts too. */
   | { type: 'visit'; place: PlaceId; label: string; count: number }
@@ -31,12 +33,12 @@ export type Objective = { at?: Marker } & (
   | { type: 'power'; power: PowerId; label: string; count: number }
   | { type: 'cast'; ability: AbilityId; label: string; count: number });
 export interface Marker { x: number; z: number; r: number }
-export type QuestId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'b1' | 'b2' | 'b3' | 'b4' | EchoQuestId | KinQuestId | CallingId | LessonId;
+export type QuestId = 'q1' | 'q2' | 'q3' | 'q4' | 'q5' | 'q6' | 'q7' | 'q8' | 'm1' | 'm2' | 'm3' | 'm4' | 'm5' | 'b1' | 'b2' | 'b3' | 'b4' | EchoQuestId | KinQuestId | CallingId | LessonId | HomeQuestId | FarQuestId;
 /** A question asked when the quest is handed in. The answer is remembered, and can leave a rune. */
 export interface QuestChoice { ask: string; options: [QuestOption, QuestOption] }
 export interface QuestOption { label: string; after: string; rune?: RuneId }
 export interface QuestDef {
-  id: QuestId; order: number; /** Bounties can be taken again after each turn-in. */ chapter: 1 | 2 | 3 | 'kin' | 'calling' | 'deep' | 'bounty'; /** Only this class, or this people, can take it. */ cls?: ClassId; race?: RaceId; name: string; giver: string; turnIn: string; level: number; /** All of these must be done. */ requires?: QuestId[];
+  id: QuestId; order: number; /** Bounties can be taken again after each turn-in. */ chapter: 1 | 2 | 3 | 'kin' | 'calling' | 'deep' | 'bounty' | 'home' | 'far'; /** Only this class, or this people, can take it. */ cls?: ClassId; race?: RaceId; name: string; giver: string; turnIn: string; level: number; /** All of these must be done. */ requires?: QuestId[];
   offer: Text; progress: Text; complete: Text; summary: string; choice?: QuestChoice; /** Spell learned when it is handed in. */ teaches?: AbilityId | 'ultimate'; /** Spell learned at the start, so that it can be practised. The five ordinary ones come first. */ lends?: DeepId;
   objectives: Objective[];
   rewards: { xp: number; gold: number; /** Skill points. */ points?: number; items: Record<ClassId, [string, number][]> };
@@ -44,7 +46,7 @@ export interface QuestDef {
   marker: Marker;
 }
 const both = (l: [string, number][]) => everyClass(l), own = (...l: Parameters<typeof perClass<[string, number][]>>) => perClass<[string, number][]>(...l);
-export const CHAPTERS: Record<QuestDef['chapter'], string> = { 1: 'The Awakening of the Crypt', 2: 'The King at the Door', 3: 'After the Door', kin: 'Your People', calling: 'Your Calling', deep: 'Deep Spells', bounty: 'Bounties' };
+export const CHAPTERS: Record<QuestDef['chapter'], string> = { 1: 'The Awakening of the Crypt', 2: 'The King at the Door', 3: 'After the Door', kin: 'Your People', calling: 'Your Calling', deep: 'Deep Spells', bounty: 'Bounties', home: 'Where You Come From', far: 'Beyond Eldoria' };
 const bounty = (id: 'b1' | 'b2' | 'b3' | 'b4', order: number, requires: QuestId, level: number, enemy: EnemyType, count: number, gold: number, marker: Marker, name: string, label: string, offer: string): QuestDef => ({
   id, order, chapter: 'bounty', name, giver: 'guard2', turnIn: 'guard2', level, requires: [requires], offer, summary: `${label}: ${count}. Ilka at the north gate pays for this as often as you like.`,
   progress: 'Coin when the work is done. Those are the rules, and I did not write them.', complete: 'Clean work. Here is your pay. Come back when you want more; there is always more.',
@@ -191,7 +193,7 @@ export const QUESTS: Record<QuestId, QuestDef> = {
     rewards: { xp: 500, gold: 120, items: both([['health_potion', 3], ['mana_potion', 3]]) }, marker: { x: 0, z: 50, r: 20 },
   },
   ...ECHO_QUESTS,
-  ...KIN_QUESTS,
+  ...KIN_QUESTS, ...HOME_QUESTS, ...FAR_QUESTS,
   ...CALLING_QUESTS,
   ...LESSON_QUESTS,
   b1: bounty('b1', 11, 'q2', 2, 'wolf', 6, 18, { x: 62, z: 24, r: 24 }, 'Bounty: Pelts', 'Forest Wolves slain', 'Six wolves, any size, any temper. The traders will not use the east road until it is quieter.'),

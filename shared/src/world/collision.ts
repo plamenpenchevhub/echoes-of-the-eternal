@@ -1,16 +1,17 @@
 import type { Collider } from './layout';
 import { worldLayout } from './layout';
 import { DELVE_SLOT, DELVE_X, inDelve } from './terrain';
+import { homeOf, inHome, type LandId } from './homeland';
+import { homeLayout } from './homeLayout';
 
 /** 2D collision queries for the headless simulation, backed by a uniform grid. */
 const CELL = 8, slotAt = (x: number) => Math.round((x - DELVE_X) / DELVE_SLOT);
 let hash: Map<number, Collider[]> | null = null;
 const key = (i: number, j: number) => (i + 500) * 1000 + (j + 500);
 
-function buckets() {
-  if (hash) return hash;
-  hash = new Map();
-  for (const c of worldLayout().colliders) {
+const sorted = (list: Collider[]) => {
+  const hash = new Map<number, Collider[]>();
+  for (const c of list) {
     const r = c.k === 'cyl' ? c.r : Math.hypot(c.hx, c.hz);
     for (let i = Math.floor((c.x - r - 1.5) / CELL); i <= Math.floor((c.x + r + 1.5) / CELL); i++)
       for (let j = Math.floor((c.z - r - 1.5) / CELL); j <= Math.floor((c.z + r + 1.5) / CELL); j++) {
@@ -20,13 +21,17 @@ function buckets() {
       }
   }
   return hash;
-}
+};
+const buckets = () => (hash ??= sorted(worldLayout().colliders));
+/** The homelands are only looked at once somebody lives there. */
+const homes = new Map<LandId, Map<number, Collider[]>>();
+const homeBuckets = (race: LandId) => { let h = homes.get(race); if (!h) homes.set(race, (h = sorted(homeLayout(race).colliders))); return h; };
 /** Colliders of rooms that come and go, by slot. */
 const rooms = new Map<number, Collider[]>();
 export function setRoomColliders(slot: number, list: Collider[] | null) { if (list) rooms.set(slot, list); else rooms.delete(slot); }
 /** Takes a free place for a new run. Shared by every simulation in this process, because the colliders are. */
 export function claimSlot(): number { let s = 0; while (rooms.has(s)) s++; rooms.set(s, []); return s; }
-const near = (x: number, z: number) => inDelve(x) ? rooms.get(slotAt(x)) ?? [] : buckets().get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
+const near = (x: number, z: number) => inDelve(x) ? rooms.get(slotAt(x)) ?? [] : (inHome(x) ? homeBuckets(homeOf(x)!) : buckets()).get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [];
 
 /** Pushes a circle out of every collider it overlaps. */
 export function resolveCircle(x: number, y: number, z: number, r: number): { x: number; z: number; hit: boolean } {
